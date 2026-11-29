@@ -9,6 +9,7 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ShieldCheck, AlertTriangle, Loader2, FlaskConical, Pencil, Check, Info, Thermometer, Cpu, Gpu, Droplets, Plus, Minus, ChevronDown, Sparkles, Wand2, Bot, Fan } from 'lucide-react';
 import { FanWizard } from './FanWizard';
 import { FanHelp } from './FanHelp';
+import { setAlert, fanAlert } from '../lib/alerts';
 import { cc, FanConfig, FanControlInfo, FanRival, FanState, FanTempSource } from '../lib/api';
 import { useApp } from '../lib/store';
 import { PageBody } from './common';
@@ -125,6 +126,8 @@ export default function FansPage() {
   const openActivation = () => { go('hardware'); setTimeout(() => window.dispatchEvent(new Event(OPEN_ADVANCED)), 400); };
 
   const controls = state?.controls || [];
+  // o alerta do menu segue a mesma leitura desta tela (a cada 1,5 segundo), para os dois nunca discordarem
+  useEffect(() => { if (state) setAlert('fans', fanAlert(state, draft)); }, [state, draft]);
   const hidden = controls.filter((c) => c.kind === 'board' && !c.rpm && (draft[c.id]?.mode || 'auto') === 'auto');
   const visible = showEmpty ? controls : controls.filter((c) => !hidden.includes(c));
   const sel = visible.find((c) => c.id === selected) || visible[0];

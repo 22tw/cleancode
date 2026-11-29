@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   LayoutDashboard, FolderTree, LayoutGrid, FileType2, CalendarClock, Users, ArrowDownWideNarrow, Copy, Search, History,
   Radar, PackageX, Settings as Cog, PanelLeftClose, PanelLeftOpen, Sun, Moon, Monitor, X, HardDrive, ShieldCheck, ShieldAlert,
@@ -13,8 +14,8 @@ import { t as tr, LOCALE } from '../lib/i18n';
 import { useAlerts, useBackgroundAlerts } from '../lib/alerts';
 
 /** Triângulo vermelho com exclamação e um brilho que pulsa: a tela tem uma ação para você fazer. */
-const AlertMark = ({ title, small }: { title: string; small?: boolean }) => (
-  <span title={title} aria-label={title} className={cx('nav-alert shrink-0', small ? 'absolute -right-1.5 -top-1.5' : 'ml-auto')}>
+const AlertMark = ({ small, inline }: { small?: boolean; inline?: boolean }) => (
+  <span aria-hidden className={cx('nav-alert shrink-0', small ? 'absolute -right-1.5 -top-1.5' : !inline && 'ml-auto')}>
     <svg width={small ? 11 : 15} height={small ? 11 : 15} viewBox="0 0 24 24" aria-hidden>
       <path d="M12 2.6 22.6 21H1.4L12 2.6Z" fill="#ef4444" stroke="#ef4444" strokeWidth="1.6" strokeLinejoin="round" />
       <path d="M12 9v5.2" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" />
@@ -22,6 +23,25 @@ const AlertMark = ({ title, small }: { title: string; small?: boolean }) => (
     </svg>
   </span>
 );
+
+/** Popup ao lado do triângulo, com uma setinha apontando para ele, que diz o que precisa ser resolvido na tela. */
+function AlertPopup({ at, title, lines }: { at: DOMRect; title: string; lines: string[] }) {
+  const top = at.top + at.height / 2, left = at.right + 14;
+  return createPortal(
+    <div className="anim-pop pointer-events-none fixed z-[200] w-[300px] -translate-y-1/2" style={{ top, left }}>
+      {/* setinha apontando para o triângulo */}
+      <span className="absolute -left-[6px] top-1/2 h-3 w-3 -translate-y-1/2 rotate-45 border-b border-l border-[color-mix(in_srgb,#ef4444_45%,var(--line))] bg-[var(--surface)]" />
+      <div className="rounded-xl border border-[color-mix(in_srgb,#ef4444_45%,var(--line))] bg-[var(--surface)] px-3.5 py-3 shadow-[0_12px_32px_-8px_rgb(0_0_0/.6)]">
+        <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-fg"><AlertMark inline />{title}</div>
+        <ul className="mt-1.5 space-y-1 text-[12px] leading-snug text-muted">
+          {lines.map((l, i) => <li key={i} className="flex gap-1.5"><span className="mt-[6px] h-1 w-1 shrink-0 rounded-full bg-[#ef4444]" />{l}</li>)}
+        </ul>
+        <div className="mt-2 text-[11px] text-faint">{tr("Clique para abrir esta tela.")}</div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
 
 const NAV: { group: string; items: { page: Page; label: string; icon: React.ReactNode; needsScan?: boolean }[] }[] = [
   { group: '', items: [
@@ -134,6 +154,8 @@ export function Sidebar() {
   const busyPages = new Set<string>(tasks.filter((t) => t.status === 'running').map((t) => t.page));
   const alerts = useAlerts();
   useBackgroundAlerts();
+  // item do menu com alerta sob o mouse, e onde fica o triângulo dele
+  const [alertHover, setAlertHover] = useState<{ page: Page; label: string; at: DOMRect } | null>(null);
   Object.keys(running).forEach((p) => busyPages.add(p));
   if (scans.some((s) => !s.done)) busyPages.add('explorer');
   const width = open ? 232 : 60;
@@ -162,8 +184,10 @@ export function Sidebar() {
               return (
                 <button
                   key={it.page}
-                  title={!open ? it.label : undefined}
-                  onClick={() => go(it.page)}
+                  title={!open && !alerts.has(it.page) ? it.label : undefined}
+                  onClick={() => { setAlertHover(null); go(it.page); }}
+                  onMouseEnter={(e) => { const m = e.currentTarget.querySelector('.nav-alert'); if (alerts.has(it.page) && m) setAlertHover({ page: it.page, label: it.label, at: m.getBoundingClientRect() }); }}
+                  onMouseLeave={() => setAlertHover(null)}
                   className={cx(
                     'side-item group mb-0.5 flex h-9 items-center overflow-hidden rounded-[10px] text-[13px]',
                     'side-row w-full gap-2.5',
@@ -173,10 +197,10 @@ export function Sidebar() {
                   <span className="side-icon relative shrink-0 transition-[color,filter] duration-200">
                     {it.icon}
                     {busyPages.has(it.page) && !open && <span className="absolute -right-1 -top-1 h-2 w-2 animate-pulse rounded-full bg-accent ring-2 ring-surface" />}
-                    {alerts.has(it.page) && !open && !busyPages.has(it.page) && <AlertMark small title={alerts.get(it.page)!} />}
+                    {alerts.has(it.page) && !open && !busyPages.has(it.page) && <AlertMark small />}
                   </span>
                   <span className={cx('side-label truncate whitespace-nowrap', !open && 'opacity-0')}>{it.label}</span>
-                  {alerts.has(it.page) && open && !busyPages.has(it.page) && <AlertMark title={alerts.get(it.page)!} />}
+                  {alerts.has(it.page) && open && !busyPages.has(it.page) && <AlertMark />}
                   {busyPages.has(it.page) && open
                     ? <span className="ml-auto flex shrink-0 items-center" title={running[it.page]?.label || tr("Em andamento")}><span className="relative flex h-2.5 w-2.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60" /><span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-accent" /></span></span>
                     : it.needsScan && !active && open && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-line-strong" title={tr("Requer uma varredura")} />}
@@ -187,6 +211,7 @@ export function Sidebar() {
         ))}
           </div>
         </nav>
+        {alertHover && alerts.has(alertHover.page) && <AlertPopup at={alertHover.at} title={alertHover.label} lines={alerts.get(alertHover.page)!} />}
         <div className="relative overflow-hidden border-t border-[color-mix(in_srgb,var(--line)_80%,transparent)] px-2 py-2">
           <button
             onClick={() => go('settings')}
