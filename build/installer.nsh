@@ -22,6 +22,16 @@
 !macro customUnInstall
   nsExec::Exec 'schtasks.exe /End /TN CleanCodeSensors'
   Pop $0
+  ; desinstalação de verdade (não uma atualização): apaga as tarefas e as cópias dos programas auxiliares
+  ${ifNot} ${isUpdated}
+    nsExec::Exec 'schtasks.exe /End /TN CleanCodeLcd'
+    Pop $0
+    nsExec::Exec 'schtasks.exe /Delete /TN CleanCodeSensors /F'
+    Pop $0
+    nsExec::Exec 'schtasks.exe /Delete /TN CleanCodeLcd /F'
+    Pop $0
+    RMDir /r "$PROGRAMFILES64\CleanCode Helpers"
+  ${endIf}
   DeleteRegKey HKCU "Software\Classes\Directory\shell\CleanCode"
   DeleteRegKey HKCU "Software\Classes\Drive\shell\CleanCode"
   DeleteRegKey HKCU "Software\Classes\Directory\Background\shell\CleanCode"

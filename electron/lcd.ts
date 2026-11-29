@@ -40,7 +40,8 @@ export function lcdAllowed(): boolean {
 }
 
 const TASK = 'CleanCodeLcd';
-const LCD_DIR = path.join(process.env.ProgramW6432 || process.env.ProgramFiles || 'C:\\Program Files', 'CleanCode', 'Lcd');
+// fora da pasta do app, pelo mesmo motivo da cópia do leitor de sensores (a atualização apaga a pasta de instalação)
+const LCD_DIR = path.join(process.env.ProgramW6432 || process.env.ProgramFiles || 'C:\\Program Files', 'CleanCode Helpers', 'Lcd');
 const PIPE = 'CleanCode-LCD-' + crypto.createHash('sha1').update(os.userInfo().username.toLowerCase()).digest('hex').slice(0, 8);
 const MAX_MEDIA = 40 * 1024 * 1024;
 

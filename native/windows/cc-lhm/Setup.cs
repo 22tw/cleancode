@@ -140,9 +140,10 @@ static class Setup
         {
             if (!IsAdmin()) { Result(result, false, step, "o programa não está rodando como administrador"); return 10; }
             if (string.IsNullOrEmpty(task) || string.IsNullOrEmpty(data) || string.IsNullOrEmpty(dest)) { Result(result, false, step, "faltam argumentos"); return 11; }
-            // a cópia só vai para Arquivos de Programas\CleanCode (pasta que só um administrador altera)
+            // a cópia só vai para Arquivos de Programas\CleanCode Helpers (pasta que só um administrador altera e que a
+            // atualização do CleanCode não apaga)
             string pf = Environment.GetEnvironmentVariable("ProgramW6432") ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-            if (!Path.GetFullPath(dest).StartsWith(Path.Combine(pf, "CleanCode") + "\\", StringComparison.OrdinalIgnoreCase)) { Result(result, false, step, "pasta de destino não permitida"); return 12; }
+            if (!Path.GetFullPath(dest).StartsWith(Path.Combine(pf, "CleanCode Helpers") + "\\", StringComparison.OrdinalIgnoreCase)) { Result(result, false, step, "pasta de destino não permitida"); return 12; }
             string dataDir = Path.GetDirectoryName(data);
             Directory.CreateDirectory(dataDir);
             string rebootMark = Path.Combine(dataDir, "reboot");

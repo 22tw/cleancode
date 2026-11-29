@@ -26,7 +26,8 @@ const DATA = path.join(process.env.ProgramData || 'C:\\ProgramData', 'CleanCode'
 // cópia do helper usada pela tarefa elevada: em Arquivos de Programas (só administradores alteram),
 // fora da pasta do app. Assim a atualização do app nunca encontra o helper travado e um programa comum
 // do usuário não consegue trocar o executável que roda elevado.
-const SENSORS_DIR = path.join(process.env.ProgramW6432 || process.env.ProgramFiles || 'C:\\Program Files', 'CleanCode', 'Sensors');
+// fora da pasta do app: a atualização do CleanCode apaga a pasta de instalação inteira, e a cópia sumia a cada versão nova
+const SENSORS_DIR = path.join(process.env.ProgramW6432 || process.env.ProgramFiles || 'C:\\Program Files', 'CleanCode Helpers', 'Sensors');
 const PAWNIO_URL = 'https://github.com/namazso/PawnIO.Setup/releases/latest/download/PawnIO_setup.exe';
 
 function run(cmd: string, args: string[], timeout = 60000): Promise<{ ok: boolean; out: string; err: string }> {
