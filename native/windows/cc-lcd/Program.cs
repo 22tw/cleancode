@@ -202,7 +202,10 @@ static class Program
             var w = new StreamWriter(pipe, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
             var status = Status();
             try { w.WriteLine(status); } catch { return 0; }
-            if (update == null) return 4;
+            // Ryujin III: envio direto (uns 30 quadros por segundo); a biblioteca da ASUS fica de reserva (ver Fast)
+            bool fast = Fast.Open();
+            int fastFails = 0;
+            if (update == null && !fast) return 4;
 
             var head = new byte[12];
             var frame = new byte[320 * 240 * 3];
@@ -245,15 +248,25 @@ static class Program
                     ReadExact(pipe, frame, len);
                     var sw = Stopwatch.StartNew();
                     bool ok;
-                    handle = GCHandle.Alloc(frame, GCHandleType.Pinned);
-                    try { ok = update(0, handle.AddrOfPinnedObject(), len); }
-                    catch { ok = false; }
-                    finally { handle.Free(); }
+                    if (fast)
+                    {
+                        ok = Fast.Send(frame, len);
+                        fastFails = ok ? 0 : fastFails + 1;
+                        // o envio direto falhou várias vezes seguidas: volta para a biblioteca da ASUS, se ela existir
+                        if (fastFails >= 10 && update != null) { fast = false; Fast.Close(); }
+                    }
+                    else
+                    {
+                        handle = GCHandle.Alloc(frame, GCHandleType.Pinned);
+                        try { ok = update(0, handle.AddrOfPinnedObject(), len); }
+                        catch { ok = false; }
+                        finally { handle.Free(); }
+                    }
                     n++;
                     fails = ok ? 0 : fails + 1;
-                    w.WriteLine("{\"ack\":" + n + ",\"ok\":" + (ok ? "true" : "false") + ",\"ms\":" + sw.ElapsedMilliseconds + "}");
+                    w.WriteLine("{\"ack\":" + n + ",\"ok\":" + (ok ? "true" : "false") + ",\"ms\":" + sw.ElapsedMilliseconds + ",\"fast\":" + (fast ? "true" : "false") + "}");
                     // falha (por exemplo, o Armoury Crate ou o AIDA64 estão usando a tela): espera um pouco antes do próximo quadro
-                    if (!ok) Thread.Sleep(500);
+                    if (!ok) Thread.Sleep(fast ? 100 : 500);
                     // 30 falhas seguidas (uns 15 segundos): a biblioteca só abre a conexão USB uma vez, quando começa. Se ela abriu
                     // enquanto outro programa da ASUS segurava a bomba, a conexão fica inválida para sempre. O programa fecha, e o
                     // CleanCode abre outro em até 8 segundos, com a biblioteca começando do zero.
@@ -261,8 +274,8 @@ static class Program
                 }
             }
             // o CleanCode fechou, desligou o envio ou caiu: apaga a tela (quadro preto) em vez de deixar a última imagem parada
-            catch (EndOfStreamException) { Blank(frame.Length); return 0; }
-            catch (IOException) { Blank(frame.Length); return 0; }
+            catch (EndOfStreamException) { if (fast) Fast.Send(new byte[frame.Length], frame.Length); else Blank(frame.Length); Fast.Close(); return 0; }
+            catch (IOException) { if (fast) Fast.Send(new byte[frame.Length], frame.Length); else Blank(frame.Length); Fast.Close(); return 0; }
         }
     }
 }
@@ -304,11 +317,27 @@ static class Holder
         try
         {
             int pid = OwnerPid();
-            if (pid <= 0) return "livre";
+            if (pid <= 0) return StuckByAsus() ? "asus_framework (a trava está presa)" : "livre";
             if (pid == Process.GetCurrentProcess().Id) return "cc-lcd";
             try { return Process.GetProcessById(pid).ProcessName + " (PID " + pid + ")"; } catch { return "PID " + pid; }
         }
         catch { return "desconhecido"; }
+    }
+
+    /// A trava ficou presa por mais de 1,5 segundo (um quadro leva bem menos) e o asus_framework está aberto?
+    /// Usado quando o Windows não informa o dono da trava.
+    static bool StuckByAsus()
+    {
+        if (Process.GetProcessesByName("asus_framework").Length == 0) return false;
+        try
+        {
+            var m = Mutex.OpenExisting(@"Global\AIOFanFWUpdate");
+            bool got;
+            try { got = m.WaitOne(1500); } catch (AbandonedMutexException) { got = true; }
+            if (got) { m.ReleaseMutex(); return false; }
+            return true;
+        }
+        catch { return false; }
     }
 
     /// Encerra o asus_framework do Armoury Crate, mas só se ele for o dono do bloqueio. Nenhum outro processo é encerrado.
@@ -317,7 +346,12 @@ static class Holder
         try
         {
             int pid = OwnerPid();
-            if (pid <= 0) return "";
+            if (pid <= 0)
+            {
+                if (!StuckByAsus()) return "";
+                foreach (var a in Process.GetProcessesByName("asus_framework")) { try { a.Kill(); a.WaitForExit(3000); } catch { } }
+                return "asus_framework";
+            }
             var p = Process.GetProcessById(pid);
             if (!string.Equals(p.ProcessName, "asus_framework", StringComparison.OrdinalIgnoreCase)) return "";
             p.Kill();
@@ -396,4 +430,156 @@ static class SelfUpdate
             return false;
         }
     }
+}
+
+/// Envio direto para a ROG Ryujin III (firmware S750), sem a biblioteca da ASUS. Chega a uns 30 quadros por segundo.
+/// A bomba tem dois canais USB: um de comandos (HID, interface 1, relatórios de 65 bytes que começam com EC) e um rápido
+/// de imagens (WinUSB, interface 0, USB High Speed). Depois de cada quadro, a bomba sai do modo ao vivo. Por isso, cada
+/// quadro repete a mesma conversa, sempre esperando a resposta de cada passo:
+///   EC 51 20 00 00          liga o modo ao vivo          -> resposta EC 51
+///   EC 7F 03 <tamanho>      avisa o tamanho do quadro    -> resposta EC 7F
+///   <tamanho bytes>         o quadro (BGR, 320 x 240)    -> aviso EE 20 quando a bomba termina
+/// Sem esperar essas respostas, a bomba cancela o quadro seguinte. A biblioteca da ASUS faz a mesma conversa com esperas
+/// fixas e chega só a uns 6 quadros por segundo. Cada quadro segura a trava Global\AIOFanFWUpdate, a mesma que o Armoury
+/// Crate e a biblioteca da ASUS respeitam, para nenhum outro programa falar com a bomba no meio de um quadro.
+static class Fast
+{
+    [StructLayout(LayoutKind.Sequential)] struct IfData { public int cbSize; public Guid g; public int flags; public IntPtr reserved; }
+    [StructLayout(LayoutKind.Sequential)] struct Pipe { public int type; public byte id; public ushort maxPacket; public byte interval; }
+    [DllImport("setupapi.dll", SetLastError = true)] static extern IntPtr SetupDiGetClassDevs(ref Guid g, IntPtr e, IntPtr h, int f);
+    [DllImport("setupapi.dll", SetLastError = true)] static extern bool SetupDiEnumDeviceInterfaces(IntPtr s, IntPtr d, ref Guid g, int i, ref IfData o);
+    [DllImport("setupapi.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool SetupDiGetDeviceInterfaceDetail(IntPtr s, ref IfData d, IntPtr detail, int size, out int req, IntPtr info);
+    [DllImport("setupapi.dll")] static extern bool SetupDiDestroyDeviceInfoList(IntPtr s);
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFile(string n, uint a, uint s, IntPtr sa, uint c, uint f, IntPtr t);
+    [DllImport("winusb.dll", SetLastError = true)] static extern bool WinUsb_Initialize(Microsoft.Win32.SafeHandles.SafeFileHandle h, out IntPtr w);
+    [DllImport("winusb.dll", SetLastError = true)] static extern bool WinUsb_Free(IntPtr w);
+    [DllImport("winusb.dll", SetLastError = true)] static extern bool WinUsb_QueryPipe(IntPtr w, byte alt, byte idx, out Pipe p);
+    [DllImport("winusb.dll", SetLastError = true)] static extern bool WinUsb_WritePipe(IntPtr w, byte pipe, byte[] buf, int len, out int sent, IntPtr ov);
+
+    static readonly Guid HidGuid = new Guid("4D1E55B2-F16F-11CF-88CB-001111000030");
+    static readonly Guid UsbGuid = new Guid("7CE0CDDA-29CD-44BC-B15B-CA6EF95EFC09");
+    static Microsoft.Win32.SafeHandles.SafeFileHandle usbFile;
+    static IntPtr usb = IntPtr.Zero;
+    static byte outPipe;
+    static FileStream hid;
+    static Thread reader;
+    static readonly System.Collections.Concurrent.BlockingCollection<byte[]> replies = new System.Collections.Concurrent.BlockingCollection<byte[]>();
+    static Mutex asusLock;
+    public static string LastError = "";
+
+    static string FindPath(Guid g, string must)
+    {
+        IntPtr set = SetupDiGetClassDevs(ref g, IntPtr.Zero, IntPtr.Zero, 0x12);
+        if (set == new IntPtr(-1)) return null;
+        try
+        {
+            for (int i = 0; i < 512; i++)
+            {
+                var d = new IfData(); d.cbSize = Marshal.SizeOf(typeof(IfData));
+                if (!SetupDiEnumDeviceInterfaces(set, IntPtr.Zero, ref g, i, ref d)) return null;
+                int req; SetupDiGetDeviceInterfaceDetail(set, ref d, IntPtr.Zero, 0, out req, IntPtr.Zero);
+                if (req <= 0) continue;
+                IntPtr buf = Marshal.AllocHGlobal(req);
+                try
+                {
+                    Marshal.WriteInt32(buf, IntPtr.Size == 8 ? 8 : 6);
+                    if (!SetupDiGetDeviceInterfaceDetail(set, ref d, buf, req, out req, IntPtr.Zero)) continue;
+                    string p = Marshal.PtrToStringUni(new IntPtr(buf.ToInt64() + 4));
+                    if (p != null && p.ToLowerInvariant().Contains(must)) return p;
+                }
+                finally { Marshal.FreeHGlobal(buf); }
+            }
+            return null;
+        }
+        finally { SetupDiDestroyDeviceInfoList(set); }
+    }
+
+    /// A bomba tem os dois canais? (só procura, não abre nada)
+    public static bool Present()
+    {
+        return FindPath(HidGuid, "vid_0b05&pid_1ada&mi_01") != null && FindPath(UsbGuid, "vid_0b05&pid_1ada&mi_00") != null;
+    }
+
+    public static bool Open()
+    {
+        Close();
+        try
+        {
+            string hp = FindPath(HidGuid, "vid_0b05&pid_1ada&mi_01"), up = FindPath(UsbGuid, "vid_0b05&pid_1ada&mi_00");
+            if (hp == null || up == null) { LastError = "a Ryujin III não foi encontrada no USB"; return false; }
+            var hh = CreateFile(hp, 0xC0000000, 3, IntPtr.Zero, 3, 0x40000000, IntPtr.Zero);
+            if (hh.IsInvalid) { LastError = "o canal de comandos não abriu (erro " + Marshal.GetLastWin32Error() + ")"; return false; }
+            hid = new FileStream(hh, FileAccess.ReadWrite, 65, true);
+            usbFile = CreateFile(up, 0xC0000000, 3, IntPtr.Zero, 3, 0x40000080, IntPtr.Zero);
+            if (usbFile.IsInvalid || !WinUsb_Initialize(usbFile, out usb)) { LastError = "o canal de imagens não abriu (erro " + Marshal.GetLastWin32Error() + ")"; Close(); return false; }
+            outPipe = 0;
+            for (byte i = 0; i < 8; i++) { Pipe p; if (!WinUsb_QueryPipe(usb, 0, i, out p)) break; if (p.type == 2 && (p.id & 0x80) == 0) { outPipe = p.id; break; } }
+            if (outPipe == 0) { LastError = "o canal de imagens não tem saída"; Close(); return false; }
+            var stream = hid;
+            reader = new Thread(() =>
+            {
+                var b = new byte[65];
+                try { while (true) { int r = stream.Read(b, 0, 65); if (r <= 0) break; var c = new byte[r]; Array.Copy(b, c, r); replies.Add(c); } } catch { }
+            }) { IsBackground = true };
+            reader.Start();
+            if (asusLock == null) asusLock = new Mutex(false, @"Global\AIOFanFWUpdate");
+            return true;
+        }
+        catch (Exception e) { LastError = e.Message; Close(); return false; }
+    }
+
+    public static void Close()
+    {
+        try { if (usb != IntPtr.Zero) WinUsb_Free(usb); } catch { }
+        usb = IntPtr.Zero;
+        try { if (usbFile != null) usbFile.Dispose(); } catch { }
+        usbFile = null;
+        try { if (hid != null) hid.Dispose(); } catch { }
+        hid = null;
+        byte[] x; while (replies.TryTake(out x)) { }
+    }
+
+    static void Cmd(params byte[] c)
+    {
+        var b = new byte[65]; Array.Copy(c, b, c.Length);
+        hid.Write(b, 0, 65); hid.Flush();
+    }
+
+    static bool WaitFor(byte a, byte b, int ms)
+    {
+        var w = Stopwatch.StartNew();
+        while (w.ElapsedMilliseconds < ms)
+        {
+            byte[] r;
+            if (!replies.TryTake(out r, (int)Math.Max(1, ms - w.ElapsedMilliseconds))) return false;
+            if (r.Length > 1 && r[0] == a && r[1] == b) return true;
+        }
+        return false;
+    }
+
+    /// Envia um quadro. Devolve false se a bomba recusou (o canal é fechado e abre de novo no próximo quadro).
+    public static bool Send(byte[] frame, int len)
+    {
+        if (hid == null && !Open()) return false;
+        bool locked = false;
+        try
+        {
+            try { locked = asusLock.WaitOne(250); } catch (AbandonedMutexException) { locked = true; }
+            if (!locked) { LastError = "outro programa da ASUS está usando a tela"; return false; }
+            byte[] x; while (replies.TryTake(out x)) { }
+            Cmd(0xEC, 0x51, 0x20, 0, 0);
+            if (!WaitFor(0xEC, 0x51, 300)) { LastError = "a bomba não confirmou o modo ao vivo"; return Fail(); }
+            Cmd(0xEC, 0x7F, 0x03, (byte)len, (byte)(len >> 8), (byte)(len >> 16), (byte)(len >> 24));
+            if (!WaitFor(0xEC, 0x7F, 300)) { LastError = "a bomba não confirmou o tamanho do quadro"; return Fail(); }
+            int sent;
+            if (!WinUsb_WritePipe(usb, outPipe, frame, len, out sent, IntPtr.Zero) || sent != len) { LastError = "a bomba recusou o quadro (erro " + Marshal.GetLastWin32Error() + ")"; return Fail(); }
+            // o aviso de fim chega uns 5 ms depois; sem ele, o próximo quadro ainda funciona na maioria das vezes
+            WaitFor(0xEE, 0x20, 200);
+            return true;
+        }
+        catch (Exception e) { LastError = e.Message; return Fail(); }
+        finally { if (locked) try { asusLock.ReleaseMutex(); } catch { } }
+    }
+
+    static bool Fail() { Close(); return false; }
 }

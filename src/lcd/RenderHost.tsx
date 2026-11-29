@@ -1,5 +1,5 @@
 // Janela escondida (#lcd-render) que toca o projeto salvo (as telas em rotação, com as transições e as animações)
-// e manda cada quadro para a tela da bomba. Ela desenha cerca de 7 vezes por segundo. O processo principal guarda só o
+// e manda cada quadro para a tela da bomba. Ela desenha cerca de 30 vezes por segundo. O processo principal guarda só o
 // quadro mais recente e envia quando a bomba confirma o anterior (a Ryujin III recebe uns 5 ou 6 quadros por segundo).
 import React, { useEffect, useRef } from 'react';
 import { cc } from '../lib/api';
@@ -30,6 +30,7 @@ export default function RenderHost() {
     const devTimer = setInterval(refreshDevice, 15000);
     const loop = () => {
       if (!alive) return;
+      const started = performance.now();
       const target = project.rotate % 180 ? { w: dev.h, h: dev.w } : dev;
       const p = fitProject(project, target.w, target.h);
       if (off.width !== p.width || off.height !== p.height) { off.width = p.width; off.height = p.height; }
@@ -45,7 +46,9 @@ export default function RenderHost() {
       blitRotated(ctx, off, p);
       const img = ctx.getImageData(0, 0, size.w, size.h);
       cc.lcdFrame(size.w, size.h, new Uint8Array(img.data.buffer));
-      setTimeout(loop, 140);
+      // uns 30 quadros por segundo: a Ryujin III recebe isso pelo envio direto (ver Fast no cc-lcd); com a biblioteca da
+      // ASUS, que aceita uns 6, o processo principal descarta os quadros que sobram e manda sempre o mais recente
+      setTimeout(loop, Math.max(5, 33 - (performance.now() - started)));
     };
     // espera as fontes carregarem, para o primeiro quadro não sair com a fonte padrão
     document.fonts.ready.then(loop);
