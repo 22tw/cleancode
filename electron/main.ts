@@ -844,7 +844,8 @@ function createWindow(initialPath?: string | null) {
   const win = new BrowserWindow({
     width: 1400, height: 880, minWidth: 1280, minHeight: 720, show: false,
     backgroundColor: c.color, ...system.windowChrome(c),
-    icon: path.join(__dirname, '..', 'build', 'icon.ico'),
+    // o app de teste (fora do instalador) usa um ícone cinza com uma chave de fenda, para não confundir com o instalado
+    icon: path.join(__dirname, '..', 'build', !app.isPackaged && fs.existsSync(path.join(__dirname, '..', 'build', 'icon-test.ico')) ? 'icon-test.ico' : 'icon.ico'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   windows.add(win);

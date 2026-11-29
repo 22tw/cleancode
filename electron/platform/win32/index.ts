@@ -315,7 +315,9 @@ const win32: SystemApi = {
     try { win.setTitleBarOverlay({ ...c, height: 40 }); } catch { /* */ }
   },
   trayImage(baseDir) {
-    const img = nativeImage.createFromPath(path.join(baseDir, 'build', 'icon.ico'));
+    // o app de teste usa o ícone cinza com a chave de fenda (build/icon-test.ico), que não vai para o instalador
+    const test = path.join(baseDir, 'build', 'icon-test.ico');
+    const img = nativeImage.createFromPath(!app.isPackaged && fs.existsSync(test) ? test : path.join(baseDir, 'build', 'icon.ico'));
     return img.isEmpty() ? nativeImage.createEmpty() : img.resize({ width: 16, height: 16 });
   },
   popupCorner: 'bottom-right',
