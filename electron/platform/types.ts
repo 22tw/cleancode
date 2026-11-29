@@ -261,7 +261,11 @@ export interface MetricsApi {
 /** Resultado da identificação automática de uma saída: o sensor de RPM que reagiu, o RPM máximo, o RPM medido em cada
  *  porcentagem (de 100% a 0%), onde a fan para e onde ela volta a girar. */
 export interface FanCalib { sensor?: string; maxRpm?: number; points: [number, number][]; stopPct?: number; startPct?: number; result: 'ok' | 'empty' | 'nofollow'; at: number }
-export interface FanConfig { mode: 'auto' | 'fixed' | 'curve'; value?: number; source?: string; points?: [number, number][]; label?: string; pump?: boolean; calib?: FanCalib }
+/** Ajustes finos da curva: up e down, pontos por segundo que a velocidade pode subir e descer; hyst, graus que a temperatura
+ *  precisa mudar para a curva recalcular; resp, segundos que a mudança precisa durar antes de valer. */
+export interface FanTune { up?: number; down?: number; hyst?: number; resp?: number }
+/** useCalib: usar a calibração do teste (false desliga; sem o campo, vale ligada) */
+export interface FanConfig { mode: 'auto' | 'fixed' | 'curve'; value?: number; source?: string; points?: [number, number][]; label?: string; pump?: boolean; calib?: FanCalib; tune?: FanTune; useCalib?: boolean }
 export interface FanControlInfo {
   id: string; name: string; hw: string; kind: 'board' | 'gpu' | 'cooler' | 'other'; pct?: number; rpm?: number; locked?: boolean;
   /** o que a tarefa de administrador aplicou: modo, porcentagem e erro (notfound, nosource ou error: mensagem) */

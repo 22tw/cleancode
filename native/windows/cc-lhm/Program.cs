@@ -64,6 +64,27 @@ static class Program
         foreach (var ch in s) if (ch >= 0x20 && ch != 0x7f) sb.Append(ch);
         return (sb.ToString().Trim() + suffix).Trim();
     }
+    /// <summary>
+    /// Trava do barramento ISA, por onde passa o chip das fans da placa-mãe. É uma trava do Windows com nome fixo, que o
+    /// HWiNFO, o AIDA64, o Fan Control e a própria biblioteca de sensores respeitam. A biblioteca cria a trava ao abrir, com
+    /// acesso para todos; aqui ela só é aberta (criar uma com outro acesso poderia bloquear os outros programas).
+    /// </summary>
+    internal static class IsaBus
+    {
+        static Mutex m; static bool tried;
+        internal static bool Enter(int ms)
+        {
+            try
+            {
+                if (m == null && !tried) { tried = true; try { m = Mutex.OpenExisting(@"Global\Access_ISABUS.HTP.Method"); } catch { m = null; } }
+                return m != null && m.WaitOne(ms);
+            }
+            catch (AbandonedMutexException) { return true; }
+            catch { return false; }
+        }
+        internal static void Exit() { try { m?.ReleaseMutex(); } catch { /* a trava não era nossa */ } }
+    }
+
     static string Num(float? v) => v.HasValue && !float.IsNaN(v.Value) && !float.IsInfinity(v.Value) ? v.Value.ToString("0.###", CultureInfo.InvariantCulture) : "null";
 
     // estado de cada etapa: "pending", "ok", "timeout", "skipped" (travou ou caiu antes) ou "error: mensagem"
@@ -512,7 +533,10 @@ static class Program
 
     internal static class Fans
     {
-        internal class Want { public string Mode; public string Id; public float Value; public string Source; public List<KeyValuePair<float, float>> Points; public string Sig; }
+        // Start: menor porcentagem em que a fan volta a girar (medida no teste Identificar fans); pedidos entre 0 e ela sobem
+        // para ela. Up/Down: quantos pontos por segundo a curva pode subir e descer. Hyst: quantos °C a temperatura precisa
+        // mudar para a curva recalcular. Resp: por quantos segundos a mudança precisa durar antes de ser aplicada.
+        internal class Want { public string Mode; public string Id; public float Value; public string Source; public List<KeyValuePair<float, float>> Points; public string Sig; public float Start; public float Up = 100; public float Down = 3; public float Hyst; public int Resp; }
         class State { public string Id; public string Mode; public float Pct = -1; public float Read = -1; public string Error; }
 
         static readonly object L = new object();
@@ -549,8 +573,19 @@ static class Program
         /// </summary>
         static void ForceWrite(IControl ctl, float pct)
         {
-            ctl.SetSoftware(pct < 99 ? pct + 1 : pct - 1);
-            ctl.SetSoftware(pct);
+            // os dois passos acontecem com a trava do chip: nenhum outro programa lê ou escreve no chip no meio deles
+            bool locked = IsaBus.Enter(100);
+            try { ctl.SetSoftware(pct < 99 ? pct + 1 : pct - 1); ctl.SetSoftware(pct); }
+            finally { if (locked) IsaBus.Exit(); }
+        }
+        // última temperatura que recalculou a curva (histerese) e há quantas leituras uma mudança está esperando (tempo de resposta)
+        static readonly Dictionary<string, float> LastTemp = new Dictionary<string, float>();
+        static readonly Dictionary<string, int> Pending = new Dictionary<string, int>();
+
+        /// <summary>Antes de reabrir a leitura do hardware (ao acordar), as referências antigas das fans deixam de valer.</summary>
+        internal static void BeforeReopen()
+        {
+            lock (L) { Touched.Clear(); Applied.Clear(); Mismatch.Clear(); Refused.Clear(); RefusedAt.Clear(); RpmRef.Clear(); Flag.Clear(); Released.Clear(); LastTemp.Clear(); Pending.Clear(); }
         }
         static int tickN;
         // hora da última leitura: um intervalo grande entre duas leituras quer dizer que o PC suspendeu ou hibernou
@@ -566,6 +601,26 @@ static class Program
         static string ConfigPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CleanCode", "fans.txt");
         static float F(string s) { float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v); return v; }
 
+        /// <summary>Campos opcionais no fim da linha do pedido, no formato nome=valor.</summary>
+        static Want Extras(Want w, string[] p, int from)
+        {
+            for (int i = from; i < p.Length; i++)
+            {
+                var kv = p[i].Split('=');
+                if (kv.Length != 2) continue;
+                float v = F(kv[1]);
+                switch (kv[0])
+                {
+                    case "start": w.Start = Math.Max(0, Math.Min(100, v)); break;
+                    case "up": if (v >= 1) w.Up = v; break;
+                    case "down": if (v >= 1) w.Down = v; break;
+                    case "hyst": w.Hyst = Math.Max(0, v); break;
+                    case "resp": w.Resp = Math.Max(0, (int)v); break;
+                }
+            }
+            return w;
+        }
+
         internal static List<Want> Parse(string text, out long until)
         {
             until = 0;
@@ -575,7 +630,7 @@ static class Program
                 var p = raw.TrimEnd('\r').Split('\t');
                 var sig = raw.TrimEnd('\r');
                 if (p.Length >= 2 && p[0] == "until") long.TryParse(p[1], out until);
-                else if (p.Length >= 3 && p[0] == "fixed") list.Add(new Want { Mode = "fixed", Id = p[1], Value = F(p[2]), Sig = sig });
+                else if (p.Length >= 3 && p[0] == "fixed") list.Add(Extras(new Want { Mode = "fixed", Id = p[1], Value = F(p[2]), Sig = sig }, p, 3));
                 else if (p.Length >= 4 && p[0] == "curve")
                 {
                     var pts = new List<KeyValuePair<float, float>>();
@@ -585,7 +640,7 @@ static class Program
                         if (tp.Length == 2) pts.Add(new KeyValuePair<float, float>(F(tp[0]), F(tp[1])));
                     }
                     pts.Sort((a, b) => a.Key.CompareTo(b.Key));
-                    if (pts.Count > 0) list.Add(new Want { Mode = "curve", Id = p[1], Source = p[2], Points = pts, Sig = sig });
+                    if (pts.Count > 0) list.Add(Extras(new Want { Mode = "curve", Id = p[1], Source = p[2], Points = pts, Sig = sig }, p, 4));
                 }
             }
             return list;
@@ -722,14 +777,32 @@ static class Program
                         // na curva, a velocidade sobe na hora e desce até 3 pontos por segundo, para a ventoinha não ficar oscilando
                         // quando a temperatura oscila. Numa troca de modo ou de curva, a velocidade nova entra na hora: sem isso,
                         // sair de 100% fixo para uma curva em 0% levava uns 33 segundos.
-                        else if (w.Mode == "curve" && AppliedSig.TryGetValue(w.Id, out var sigBefore) && sigBefore == w.Sig
-                                 && Applied.TryGetValue(w.Id, out var before) && pct < before - 3) pct = before - 3;
+                        else if (w.Mode == "curve" && AppliedSig.TryGetValue(w.Id, out var sigBefore) && sigBefore == w.Sig && Applied.TryGetValue(w.Id, out var before))
+                        {
+                            float tNow = sensors.TryGetValue(w.Source ?? "", out var srcNow) && srcNow.Value.HasValue ? srcNow.Value.Value : 0;
+                            // histerese: a curva só recalcula quando a temperatura muda pelo menos esses graus
+                            if (w.Hyst > 0 && LastTemp.TryGetValue(w.Id, out var tLast) && Math.Abs(tNow - tLast) < w.Hyst) pct = before;
+                            else LastTemp[w.Id] = tNow;
+                            // tempo de resposta: a mudança precisa durar esses segundos antes de ser aplicada
+                            if (w.Resp > 0 && Math.Abs(pct - before) >= 1)
+                            {
+                                Pending[w.Id] = (Pending.TryGetValue(w.Id, out var waited) ? waited : 0) + 1;
+                                if (Pending[w.Id] < w.Resp) pct = before; else Pending.Remove(w.Id);
+                            }
+                            else Pending.Remove(w.Id);
+                            // passos: a velocidade sobe e desce no máximo esses pontos por segundo
+                            if (pct > before + w.Up) pct = before + w.Up;
+                            if (pct < before - w.Down) pct = before - w.Down;
+                        }
                         // configuração nova (outro modo ou outra curva): o aviso de RPM é conferido de novo
                         if (AppliedSig.TryGetValue(w.Id, out var sigOld) && sigOld != w.Sig && Flag.TryGetValue(w.Id, out var flOld) && flOld == "norpm") Flag.Remove(w.Id);
                         AppliedSig[w.Id] = w.Sig;
                         // placa AMD: o 0% precisa chegar até o ADLX (ele vira Zero RPM), então o mínimo da biblioteca não corta o pedido
                         float lo = amd ? 0 : Math.Max(0, ctl.MinSoftwareValue), hi = ctl.MaxSoftwareValue > lo ? Math.Min(100, ctl.MaxSoftwareValue) : 100;
                         pct = Math.Max(lo, Math.Min(hi, pct));
+                        // calibração: entre 0% e a porcentagem em que a fan volta a girar, ela ficaria parada; o pedido sobe para essa
+                        // porcentagem (0% continua sendo 0%, e a proteção de temperatura já pede 100%)
+                        if (w.Start > 0 && pct > 0.5f && pct < w.Start) pct = w.Start;
                         bool changed = false;
                         // reescrever o mesmo valor: quando a placa informa outro valor (a conferência está contando) e, nas
                         // ventoinhas da placa-mãe, a cada 5 leituras. Isso não conta como mudança para a conferência pelo RPM
@@ -910,8 +983,24 @@ static class Program
             AppDomain.CurrentDomain.ProcessExit += (s, e) => Fans.RestoreAll("o helper está fechando");
             AppDomain.CurrentDomain.UnhandledException += (s, e) => Fans.RestoreAll("erro inesperado no helper");
         }
+        var lastLoop = DateTime.UtcNow;
         do
         {
+            // o PC voltou da suspensão: como o Fan Control, a leitura do hardware é reaberta inteira (o chip das fans volta ao
+            // modo da BIOS ao acordar, e algumas peças só respondem certo depois de reabertas). As fans são aplicadas de novo
+            // logo depois, na leitura seguinte
+            if (fanControl && (DateTime.UtcNow - lastLoop).TotalSeconds > 30)
+            {
+                Log("o PC voltou da suspensão (" + (int)(DateTime.UtcNow - lastLoop).TotalSeconds + " segundos sem leituras); a leitura do hardware é reaberta");
+                Thread.Sleep(3000);
+                Fans.BeforeReopen();
+                var reopen = new Thread(() => { try { c.Reset(); } catch (Exception e) { Log("erro ao reabrir a leitura do hardware: " + e.Message); } }) { IsBackground = true };
+                reopen.Start();
+                if (!reopen.Join(30000)) Log("a reabertura passou de 30 segundos; a leitura continua com o que já estava aberto");
+                else Log("leitura do hardware reaberta");
+                Stuck.Clear();
+            }
+            lastLoop = DateTime.UtcNow;
             string json;
             try { json = Snapshot(c, pawnio, fanControl); } catch (Exception e) { json = "{\"error\":\"" + Esc(e.Message) + "\"}"; Log("erro na leitura: " + e); }
             reads++;

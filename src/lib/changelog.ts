@@ -5,6 +5,17 @@ export interface Release { version: string; date: string; headline: string; grou
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.4.41', date: '2026-11-28', headline: 'Airflow Control mais completo',
+    groups: [
+      { title: 'Airflow Control', icon: 'chip', items: [
+        'Quando o PC volta da suspensão, o CleanCode reabre a leitura do hardware inteira e aplica todas as fans de novo, do zero.',
+        'A escrita nas fans usa a mesma trava do chip que o HWiNFO, o AIDA64 e o Fan Control respeitam, para nenhum programa ler o chip no meio de uma escrita.',
+        'O CleanCode usa a calibração do teste Identificar fans: ele nunca pede uma porcentagem em que a fan ficaria parada, a não ser 0%. Dá para desligar isso em cada fan.',
+        'A curva ganhou ajustes finos: subida máxima e descida máxima por segundo, histerese e tempo de resposta.',
+      ] },
+    ],
+  },
+  {
     version: '1.4.40', date: '2026-11-28', headline: 'Resultado do teste das fans mais claro',
     groups: [
       { title: 'Airflow Control', icon: 'chip', items: [

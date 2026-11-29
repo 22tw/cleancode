@@ -36,10 +36,23 @@ function lines(until: number): string {
   if (!until) return out.join('\n') + '\n';
   const floor = (id: string, p: number) => (config[id]?.pump ? Math.max(PUMP_MIN, p) : p);
   for (const [id, pct] of tests) if (!gpuLocked(id)) out.push(`fixed\t${id}\t${num(floor(id, pct))}`);
+  // campos opcionais no fim da linha: o início mínimo medido no teste Identificar fans e os ajustes finos da curva
+  const extras = (c: FanConfig) => {
+    const e: string[] = [];
+    if (c.useCalib !== false && c.calib?.result === 'ok' && c.calib.startPct) e.push(`start=${num(c.calib.startPct)}`);
+    if (c.mode === 'curve' && c.tune) {
+      const t = c.tune;
+      if (t.up) e.push(`up=${num(t.up)}`);
+      if (t.down) e.push(`down=${num(t.down)}`);
+      if (t.hyst) e.push(`hyst=${num(t.hyst)}`);
+      if (t.resp) e.push(`resp=${num(t.resp)}`);
+    }
+    return e.length ? '\t' + e.join('\t') : '';
+  };
   for (const [id, c] of Object.entries(config)) {
     if (tests.has(id) || !c || c.mode === 'auto' || gpuLocked(id)) continue;
-    if (c.mode === 'fixed' && typeof c.value === 'number') out.push(`fixed\t${id}\t${num(floor(id, c.value))}`);
-    else if (c.mode === 'curve' && c.source && c.points?.length) out.push(`curve\t${id}\t${c.source}\t${c.points.map(([t, p]) => `${num(t)}:${num(floor(id, p))}`).join(',')}`);
+    if (c.mode === 'fixed' && typeof c.value === 'number') out.push(`fixed\t${id}\t${num(floor(id, c.value))}${extras(c)}`);
+    else if (c.mode === 'curve' && c.source && c.points?.length) out.push(`curve\t${id}\t${c.source}\t${c.points.map(([t, p]) => `${num(t)}:${num(floor(id, p))}`).join(',')}${extras(c)}`);
   }
   return out.join('\n') + '\n';
 }

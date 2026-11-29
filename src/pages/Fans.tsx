@@ -10,7 +10,7 @@ import { ShieldCheck, AlertTriangle, Loader2, FlaskConical, Pencil, Check, Info,
 import { FanWizard } from './FanWizard';
 import { FanHelp } from './FanHelp';
 import { setAlert, fanAlert } from '../lib/alerts';
-import { cc, FanConfig, FanControlInfo, FanRival, FanState, FanTempSource } from '../lib/api';
+import { cc, FanConfig, FanControlInfo, FanRival, FanState, FanTempSource, FanTune } from '../lib/api';
 import { useApp } from '../lib/store';
 import { PageBody } from './common';
 import { Button, Select, cx } from '../components/ui';
@@ -240,6 +240,41 @@ function HeroStat({ icon, label, value }: { icon: React.ReactNode; label: string
     <div className="min-w-[118px] rounded-xl border border-[var(--line)] bg-[color-mix(in_srgb,var(--surface)_70%,transparent)] px-3 py-2 backdrop-blur-md">
       <div className="flex items-center gap-1.5 text-[11px] text-muted">{icon}{label}</div>
       <div className="mt-0.5 text-[18px] font-semibold tabular-nums">{value}</div>
+    </div>
+  );
+}
+
+// ---------- ajustes finos da curva ----------
+// Os valores padrão repetem o comportamento de sempre: a velocidade sobe na hora, desce até 3 pontos por segundo, e a curva
+// recalcula a cada mudança de temperatura.
+function FineTune({ tune, onChange }: { tune?: FanTune; onChange: (t: FanTune) => void }) {
+  const [open, setOpen] = useState(false);
+  const t = { up: tune?.up ?? 100, down: tune?.down ?? 3, hyst: tune?.hyst ?? 0, resp: tune?.resp ?? 0 };
+  const rows: { key: keyof FanTune; label: string; min: number; max: number; step: number; show: (v: number) => string; help: string }[] = [
+    { key: 'up', label: tr("Subida máxima"), min: 1, max: 100, step: 1, show: (v) => (v >= 100 ? tr("na hora") : tr("{0} pontos por segundo", v)), help: tr("Quanto a velocidade pode subir a cada segundo. Valores baixos evitam que a fan acelere de repente.") },
+    { key: 'down', label: tr("Descida máxima"), min: 1, max: 30, step: 1, show: (v) => tr("{0} pontos por segundo", v), help: tr("Quanto a velocidade pode descer a cada segundo. Valores baixos deixam a fan desacelerar devagar.") },
+    { key: 'hyst', label: tr("Histerese"), min: 0, max: 10, step: 0.5, show: (v) => (v ? tr("{0} °C", v) : tr("desligada")), help: tr("A curva só muda a velocidade quando a temperatura sobe ou desce pelo menos esses graus. Isso evita que a fan fique acelerando e desacelerando por variações pequenas.") },
+    { key: 'resp', label: tr("Tempo de resposta"), min: 0, max: 15, step: 1, show: (v) => (v ? tr("{0} segundos", v) : tr("na hora")), help: tr("A mudança de velocidade só vale quando dura esses segundos. Picos curtos de temperatura não mexem na fan.") },
+  ];
+  return (
+    <div className="rounded-xl border border-[var(--line)]">
+      <button className="flex w-full items-center gap-2 px-3 py-2 text-left text-[12.5px] font-semibold" onClick={() => setOpen((v) => !v)}>
+        <Sparkles size={14} className="text-[var(--accent)]" />{tr("Ajustes finos")}
+        <span className="text-[11.5px] font-normal text-muted">{tr("Subida, descida, histerese e tempo de resposta.")}</span>
+        <ChevronDown size={15} className={cx('ml-auto text-faint transition-transform', open && 'rotate-180')} />
+      </button>
+      {open && (
+        <div className="grid gap-x-6 gap-y-3 px-3 pb-3 sm:grid-cols-2">
+          {rows.map((r) => (
+            <div key={r.key}>
+              <div className="flex items-baseline justify-between text-[12px]"><span className="font-medium">{r.label}</span><span className="tabular-nums text-[var(--accent)]">{r.show(t[r.key] as number)}</span></div>
+              <input type="range" min={r.min} max={r.max} step={r.step} value={t[r.key] as number} onChange={(e) => onChange({ ...t, [r.key]: Number(e.target.value) })} className="mt-1 w-full accent-[var(--accent)]" />
+              <div className="text-[11px] leading-snug text-muted">{r.help}</div>
+            </div>
+          ))}
+          <div className="sm:col-span-2"><button className="text-[11.5px] font-semibold text-[var(--accent)] hover:underline" onClick={() => onChange({})}>{tr("Voltar ao padrão")}</button></div>
+        </div>
+      )}
     </div>
   );
 }
@@ -575,7 +610,14 @@ function Editor({ fan, cfg, temps, onChange, live }: { fan: FanControlInfo; cfg?
               </div>
             </div>
             <div className="text-[11.5px] text-muted">{tr("Arraste os pontos. Clique duas vezes para criar um ponto e use o botão direito para apagar.")}</div>
+            <FineTune tune={cfg?.tune} onChange={(t) => onChange({ tune: t })} />
           </div>
+        )}
+        {(mode === 'fixed' || mode === 'curve') && cfg?.calib?.result === 'ok' && !!cfg.calib.startPct && (
+          <label className="mt-3 flex cursor-pointer items-start gap-2 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-3 py-2 text-[12px]">
+            <input type="checkbox" className="mt-0.5 accent-[var(--accent)]" checked={cfg.useCalib !== false} onChange={(e) => onChange({ useCalib: e.target.checked })} />
+            <span><span className="font-semibold">{tr("Usar a calibração do teste")}</span><br /><span className="text-muted">{tr("O teste mediu que esta fan só volta a girar a partir de {0}%. Com esta opção ligada, o CleanCode nunca pede menos que isso, a não ser 0%. Assim, a fan não fica parada sem querer.", cfg.calib.startPct)}</span></span>
+          </label>
         )}
         </div>
         </div>
