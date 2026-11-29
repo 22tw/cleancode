@@ -424,6 +424,20 @@ function startColorTest() {
   testTimer = setInterval(push, 150); push();
 }
 
+// ---------- leitura rápida dos sensores ----------
+// A tela da bomba pode atualizar os valores a cada 0,5 segundo. O programa dos sensores lê o hardware a cada 1 segundo;
+// enquanto o pedido estiver valendo, ele lê no intervalo pedido (ver ReadInterval no cc-lhm).
+const RATE_FILE = path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'CleanCode', 'lhm-rate.txt');
+let rateMs = 1000, rateTimer: ReturnType<typeof setInterval> | null = null;
+function writeRate() {
+  try { fs.mkdirSync(path.dirname(RATE_FILE), { recursive: true }); fs.writeFileSync(RATE_FILE, `${rateMs}\t${Date.now() + 15000}`); } catch { /* */ }
+}
+function setSensorRate(ms: number) {
+  rateMs = Math.max(250, Math.min(10000, Math.round(ms) || 1000));
+  if (rateMs < 1000) { writeRate(); if (!rateTimer) rateTimer = setInterval(writeRate, 5000); }
+  else { if (rateTimer) clearInterval(rateTimer); rateTimer = null; try { fs.unlinkSync(RATE_FILE); } catch { /* */ } }
+}
+
 export function setupLcd(opts: { url: (hash: string) => { url?: string; file?: string; hash?: string } }) {
   rendererUrl = opts.url;
   try { const j = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); enabled = !!j.enabled; if (j.colorOrder === 'rgb') colorOrder = 'rgb'; } catch { /* primeira vez */ }
@@ -448,6 +462,7 @@ export function setupLcd(opts: { url: (hash: string) => { url?: string; file?: s
     return { ok: true, message: t("A bomba mostra as faixas de teste por 10 segundos.") };
   });
   ipcMain.handle('lcd:fonts', () => systemFonts());
+  ipcMain.on('lcd:sensorRate', (_e, ms: number) => setSensorRate(+ms));
   ipcMain.handle('lcd:getLayout', () => readLayout());
   ipcMain.handle('lcd:saveLayout', (_e, layout: any) => { writeLayout(layout); return true; });
   ipcMain.handle('lcd:addMedia', (_e, name: string, data: ArrayBuffer) => addMedia(String(name), data));

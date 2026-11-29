@@ -5,6 +5,8 @@ import { poseAt, sceneDuration, sceneTransition } from './model';
 import { sensors, fmtValue } from './sensors';
 import { mediaNow, frameAt } from './media';
 import { LOCALE } from '../lib/i18n';
+import { fillOf, parseGrad, firstColor, lastColor } from './paint';
+import { drawBackground, bgById } from './backgrounds';
 
 const fontOf = (s: Pick<TextStyle, 'font' | 'size' | 'weight' | 'italic'>, size = s.size) => `${s.italic ? 'italic ' : ''}${s.weight} ${size}px "${s.font}", "Inter Variable", "Segoe UI", sans-serif`;
 
@@ -14,6 +16,7 @@ function rounded(ctx: CanvasRenderingContext2D, x: number, y: number, w: number,
 }
 /** Degradê linear no ângulo dado (graus; 90 = de cima para baixo). Sem a segunda cor, devolve a cor sólida. */
 function grad(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, a: string, b: string, angle = 90): string | CanvasGradient {
+  if (parseGrad(a)) return fillOf(ctx, a, x, y, w, h);
   if (!b) return a;
   const rad = ((angle - 90) * Math.PI) / 180;
   const cx = x + w / 2, cy = y + h / 2, len = (Math.abs(w * Math.cos(rad)) + Math.abs(h * Math.sin(rad))) / 2;
@@ -27,21 +30,57 @@ function drawImageFit(ctx: CanvasRenderingContext2D, img: CanvasImageSource & { 
   const dw = img.width * s, dh = img.height * s;
   ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
 }
+/** Aplica a caixa das letras escolhida. O versalete é feito pela fonte (fontVariantCaps), então o texto fica igual. */
+/** Estilo da legenda do valor do sensor. Ela tem fonte, peso, cor e alinhamento próprios. */
+export function labelStyle(e: SensorEl): TextStyle {
+  return { ...e, font: e.labelFont || e.font, size: e.labelSize, weight: e.labelWeight ?? 500, color: e.labelColor, align: e.labelAlign || e.align, shadow: false, case: '', upper: false, underline: false, strike: false, outline: '', outlineW: 0 };
+}
+/** Largura do texto escrito com o estilo dado. */
+function measure(ctx: CanvasRenderingContext2D, s: TextStyle, str: string) {
+  ctx.font = fontOf(s, s.size); (ctx as any).letterSpacing = `${s.spacing || 0}px`; (ctx as any).fontVariantCaps = s.case === 'small' ? 'small-caps' : 'normal';
+  const w = ctx.measureText(caseText(s, str)).width + (s.outlineW || 0) * 2;
+  (ctx as any).letterSpacing = '0px'; (ctx as any).fontVariantCaps = 'normal';
+  return w;
+}
+export function caseText(s: Pick<TextStyle, 'case' | 'upper'>, str: string) {
+  const c = s.case || (s.upper ? 'upper' : '');
+  if (c === 'upper') return str.toLocaleUpperCase();
+  if (c === 'lower') return str.toLocaleLowerCase();
+  if (c === 'title') return str.toLocaleLowerCase().replace(/(^|[\s\-(])(\p{L})/gu, (_m, a: string, b: string) => a + b.toLocaleUpperCase());
+  return str;
+}
 function text(ctx: CanvasRenderingContext2D, s: TextStyle, str: string, x: number, y: number, w: number, h: number, size = s.size) {
   ctx.font = fontOf(s, size);
-  ctx.fillStyle = s.color;
+  (ctx as any).fontVariantCaps = s.case === 'small' ? 'small-caps' : 'normal';
+  ctx.fillStyle = fillOf(ctx, s.color, x, y, w, h);
   ctx.textBaseline = 'middle';
   ctx.textAlign = s.align;
+  (ctx as any).letterSpacing = `${s.spacing || 0}px`;
+  str = caseText(s, str);
   if (s.shadow) { ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = Math.max(2, size / 6); ctx.shadowOffsetY = Math.max(1, size / 18); }
   const tx = s.align === 'left' ? x : s.align === 'right' ? x + w : x + w / 2;
+  // contorno por baixo do preenchimento (fica do lado de fora das letras)
+  if (s.outline && (s.outlineW || 0) > 0) {
+    ctx.lineJoin = 'round'; ctx.lineWidth = (s.outlineW || 0) * 2; ctx.strokeStyle = fillOf(ctx, s.outline, x, y, w, h);
+    ctx.strokeText(str, tx, y + h / 2);
+  }
   ctx.fillText(str, tx, y + h / 2);
+  // sublinhado e tachado: linhas da largura do texto, na cor do texto
+  if (s.underline || s.strike) {
+    const tw = ctx.measureText(str).width, x0 = s.align === 'left' ? tx : s.align === 'right' ? tx - tw : tx - tw / 2;
+    const th = Math.max(1, Math.round(size / 14)), mid = y + h / 2;
+    if (s.underline) ctx.fillRect(x0, mid + size * 0.36, tw, th);
+    if (s.strike) ctx.fillRect(x0, mid - th / 2 + size * 0.02, tw, th);
+  }
   ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+  (ctx as any).letterSpacing = '0px';
+  (ctx as any).fontVariantCaps = 'normal';
 }
 /** A cor com transparência (a = 0 a 1), para qualquer formato de cor do CSS. */
-const alpha = (c: string, a: number) => `color-mix(in srgb, ${c} ${Math.round(a * 100)}%, transparent)`;
+const alpha = (c: string, a: number) => `color-mix(in srgb, ${firstColor(c)} ${Math.round(a * 100)}%, transparent)`;
 const pct = (v: number | null, min: number, max: number) => (v === null || max <= min ? 0 : Math.max(0, Math.min(1, (v - min) / (max - min))));
 
-function clockText(format: ClockEl['format'], now: Date) {
+export function clockText(format: ClockEl['format'], now: Date) {
   const hh = String(now.getHours()).padStart(2, '0'), mm = String(now.getMinutes()).padStart(2, '0'), ss = String(now.getSeconds()).padStart(2, '0');
   switch (format) {
     case 'HH:mm': return `${hh}:${mm}`;
@@ -61,6 +100,7 @@ function zone(el: El, v: number | null, base: string) {
 }
 /** Mistura duas cores em hexadecimal (#rrggbb) no ponto k (0 a 1). Outras cores ficam como estão. */
 function mixHex(a: string, b: string, k: number) {
+  a = firstColor(a); b = lastColor(b);
   if (!/^#[0-9a-f]{6}$/i.test(a) || !/^#[0-9a-f]{6}$/i.test(b)) return k < 0.5 ? a : b || a;
   const pa = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16)), pb = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16));
   return '#' + pa.map((c, i) => Math.round(c + (pb[i] - c) * k).toString(16).padStart(2, '0')).join('');
@@ -77,7 +117,7 @@ function drawEl(ctx: CanvasRenderingContext2D, el: El, t: number) {
       else if (e.shape === 'line') { rounded(ctx, x, y + h / 2 - Math.max(1, e.strokeW || 2) / 2, w, Math.max(1, e.strokeW || 2), 99); ctx.fillStyle = fill; ctx.fill(); break; }
       else if (e.shape === 'ring') { ctx.beginPath(); ctx.ellipse(x + w / 2, y + h / 2, Math.max(1, w / 2 - (e.strokeW || 4) / 2), Math.max(1, h / 2 - (e.strokeW || 4) / 2), 0, 0, Math.PI * 2); ctx.lineWidth = e.strokeW || 4; ctx.strokeStyle = fill; ctx.stroke(); break; }
       else { rounded(ctx, x, y, w, h, e.radius); ctx.fillStyle = fill; ctx.fill(); }
-      if (e.stroke && e.strokeW > 0) { ctx.shadowColor = 'transparent'; ctx.lineWidth = e.strokeW; ctx.strokeStyle = e.stroke; ctx.stroke(); }
+      if (e.stroke && e.strokeW > 0) { ctx.shadowColor = 'transparent'; ctx.setLineDash(e.dashed ? [e.strokeW * 3, e.strokeW * 2] : []); ctx.lineWidth = e.strokeW; ctx.strokeStyle = fillOf(ctx, e.stroke, x, y, w, h); ctx.stroke(); }
       break;
     }
     case 'text': { const e = el as TextEl; text(ctx, e, e.text, x, y, w, h); break; }
@@ -88,9 +128,20 @@ function drawEl(ctx: CanvasRenderingContext2D, el: El, t: number) {
       const main = fmtValue(v.value, e.decimals) + (e.unit ? unitOf(v.unit) : '');
       const style = { ...e, color: zone(e, v.value, e.color) };
       if (e.label) {
-        const lh = e.labelSize * 1.25;
-        text(ctx, { ...e, size: e.labelSize, weight: 500, color: e.labelColor, shadow: false }, e.label, x, y, w, lh, e.labelSize);
-        text(ctx, style, main, x, y + lh, w, h - lh);
+        const ls = labelStyle(e), pos = e.labelPos || 'top';
+        if (pos === 'top' || pos === 'bottom') {
+          const lh = e.labelSize * 1.25 + (e.labelGap || 0);
+          const ly = pos === 'top' ? y : y + h - lh, vy = pos === 'top' ? y + lh : y;
+          text(ctx, ls, e.label, x, pos === 'top' ? ly : ly + (e.labelGap || 0), w, e.labelSize * 1.25, e.labelSize);
+          text(ctx, style, main, x, vy, w, h - lh);
+        } else {
+          // legenda antes ou depois do valor, na mesma linha: o conjunto segue o alinhamento do valor
+          const gap = e.labelGap ?? 6, lw = measure(ctx, ls, e.label), vw = measure(ctx, style, main);
+          const gw = lw + gap + vw, x0 = e.align === 'left' ? x : e.align === 'right' ? x + w - gw : x + (w - gw) / 2;
+          const lx = pos === 'left' ? x0 : x0 + vw + gap, vx = pos === 'left' ? x0 + lw + gap : x0;
+          text(ctx, { ...ls, align: 'left' }, e.label, lx, y, lw, h, e.labelSize);
+          text(ctx, { ...style, align: 'left' }, main, vx, y, vw, h);
+        }
       } else text(ctx, style, main, x, y, w, h);
       break;
     }
@@ -104,9 +155,17 @@ function drawEl(ctx: CanvasRenderingContext2D, el: El, t: number) {
       const start = Math.PI / 2 + (Math.PI * 2 - sweep) / 2;
       // o degradê começa um pouco antes do arco, na medida da ponta arredondada (metade da espessura). Sem isso, a ponta do
       // início caía no fim do degradê e aparecia com a cor final.
-      const conic = (lw: number, rr = r) => {
+      const conic = (lw: number, rr = r): string | CanvasGradient => {
         const pad = Math.min(Math.PI / 4, lw / 2 / Math.max(1, rr) + 0.02), full = Math.PI * 2;
         const g = ctx.createConicGradient(start - pad, cx, cy);
+        const pg = parseGrad(c1);
+        if (pg) {
+          // cada cor do degradê fica no ponto correspondente do arco
+          g.addColorStop(0, pg.stops[0].color);
+          for (const st of pg.stops) g.addColorStop(Math.min(1, (pad + (sweep * st.pos) / 100) / full), st.color);
+          g.addColorStop(1, pg.stops[pg.stops.length - 1].color);
+          return g;
+        }
         g.addColorStop(0, c1); g.addColorStop(pad / full, c1);
         g.addColorStop(Math.min(1, (pad + sweep) / full), c2); g.addColorStop(1, c2);
         return g;
@@ -119,12 +178,12 @@ function drawEl(ctx: CanvasRenderingContext2D, el: El, t: number) {
         for (let i = 0; i < n; i++) {
           const a0 = start + (i * sweep) / n + gap / 2, a1 = start + ((i + 1) * sweep) / n - gap / 2;
           ctx.beginPath(); ctx.arc(cx, cy, r, a0, a1);
-          ctx.strokeStyle = i < on ? mixHex(c1, c2, n > 1 ? i / (n - 1) : 0) : e.track; ctx.stroke();
+          ctx.strokeStyle = i < on ? mixHex(c1, c2, n > 1 ? i / (n - 1) : 0) : fillOf(ctx, e.track, x, y, w, h); ctx.stroke();
         }
       } else if (e.variant === 'needle') {
         // velocímetro: trilho fino, marcas, arco do valor e ponteiro
         const thin = Math.max(2, e.thickness * 0.35), rr = Math.min(w, h) / 2 - thin;
-        ctx.lineWidth = thin; ctx.beginPath(); ctx.arc(cx, cy, rr, start, start + sweep); ctx.strokeStyle = e.track; ctx.stroke();
+        ctx.lineWidth = thin; ctx.beginPath(); ctx.arc(cx, cy, rr, start, start + sweep); ctx.strokeStyle = fillOf(ctx, e.track, x, y, w, h); ctx.stroke();
         if (p > 0) { ctx.beginPath(); ctx.arc(cx, cy, rr, start, start + sweep * p); ctx.strokeStyle = conic(thin, rr); ctx.stroke(); }
         const n = Math.max(2, e.ticks || 10);
         ctx.lineCap = 'butt';
@@ -135,9 +194,9 @@ function drawEl(ctx: CanvasRenderingContext2D, el: El, t: number) {
           ctx.lineWidth = major ? 2 : 1; ctx.strokeStyle = alpha(e.valueColor, major ? 0.7 : 0.35); ctx.stroke();
         }
         const a = start + sweep * p, len = rr * 0.78;
-        ctx.lineCap = 'round'; ctx.lineWidth = Math.max(2, rr * 0.05); ctx.strokeStyle = c2;
+        ctx.lineCap = 'round'; ctx.lineWidth = Math.max(2, rr * 0.05); ctx.strokeStyle = lastColor(c2);
         ctx.beginPath(); ctx.moveTo(cx - Math.cos(a) * rr * 0.12, cy - Math.sin(a) * rr * 0.12); ctx.lineTo(cx + Math.cos(a) * len, cy + Math.sin(a) * len); ctx.stroke();
-        ctx.beginPath(); ctx.arc(cx, cy, Math.max(3, rr * 0.08), 0, Math.PI * 2); ctx.fillStyle = e.valueColor; ctx.fill();
+        ctx.beginPath(); ctx.arc(cx, cy, Math.max(3, rr * 0.08), 0, Math.PI * 2); ctx.fillStyle = fillOf(ctx, e.valueColor, x, y, w, h); ctx.fill();
         if (e.value) {
           const size = Math.max(8, rr * 0.34);
           const st: TextStyle = { font: e.font, size, weight: 700, color: e.valueColor, align: 'center', shadow: false };
@@ -148,12 +207,12 @@ function drawEl(ctx: CanvasRenderingContext2D, el: El, t: number) {
       } else {
         // arco (e arco fino com ponto na ponta)
         const lw = e.variant === 'dot' ? Math.max(2, e.thickness * 0.4) : e.thickness;
-        ctx.lineWidth = lw; ctx.beginPath(); ctx.arc(cx, cy, r, start, start + sweep); ctx.strokeStyle = e.track; ctx.stroke();
+        ctx.lineWidth = lw; ctx.beginPath(); ctx.arc(cx, cy, r, start, start + sweep); ctx.strokeStyle = fillOf(ctx, e.track, x, y, w, h); ctx.stroke();
         if (p > 0) { ctx.beginPath(); ctx.arc(cx, cy, r, start, start + sweep * p); ctx.strokeStyle = conic(lw); ctx.stroke(); }
         if (e.variant === 'dot') {
           const a = start + sweep * p;
           ctx.beginPath(); ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, e.thickness * 0.55, 0, Math.PI * 2);
-          ctx.fillStyle = c2; ctx.shadowColor = c2; ctx.shadowBlur = e.thickness; ctx.fill(); ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';
+          ctx.fillStyle = lastColor(c2); ctx.shadowColor = lastColor(c2); ctx.shadowBlur = e.thickness; ctx.fill(); ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';
         }
       }
       if (e.value) {
@@ -173,21 +232,21 @@ function drawEl(ctx: CanvasRenderingContext2D, el: El, t: number) {
         // termômetro: bulbo numa ponta e tubo que enche
         const vert = e.vertical, bulb = (vert ? w : h) / 2, tube = bulb * 0.55;
         const bx = vert ? x + w / 2 : x + bulb, by = vert ? y + h - bulb : y + h / 2;
-        ctx.fillStyle = e.track;
+        ctx.fillStyle = fillOf(ctx, e.track, x, y, w, h);
         if (vert) rounded(ctx, bx - tube, y, tube * 2, h - bulb, tube); else rounded(ctx, x + bulb, by - tube, w - bulb, tube * 2, tube);
         ctx.fill(); ctx.beginPath(); ctx.arc(bx, by, bulb, 0, Math.PI * 2); ctx.fill();
         const inner = tube * 0.6, len = (vert ? h : w) - bulb * 2;
         ctx.fillStyle = grad(ctx, x, y, w, h, c1, c2, vert ? 0 : 90);
         if (vert) rounded(ctx, bx - inner, by - bulb - len * p, inner * 2, len * p + bulb, inner); else rounded(ctx, bx, by - inner, len * p + bulb, inner * 2, inner);
-        ctx.fill(); ctx.beginPath(); ctx.arc(bx, by, bulb * 0.7, 0, Math.PI * 2); ctx.fillStyle = c1; ctx.fill();
+        ctx.fill(); ctx.beginPath(); ctx.arc(bx, by, bulb * 0.7, 0, Math.PI * 2); ctx.fillStyle = fillOf(ctx, c1, x, y, w, h); ctx.fill();
         break;
       }
       if (e.variant === 'battery') {
         // bateria: contorno, ponta e blocos internos
         const vert = e.vertical, nub = Math.max(3, (vert ? h : w) * 0.06), lw = Math.max(1.5, Math.min(w, h) * 0.06);
         const bw = vert ? w : w - nub, bh = vert ? h - nub : h, bx = x, by = vert ? y + nub : y;
-        ctx.lineWidth = lw; ctx.strokeStyle = e.track; rounded(ctx, bx + lw / 2, by + lw / 2, bw - lw, bh - lw, e.radius); ctx.stroke();
-        ctx.fillStyle = e.track;
+        ctx.lineWidth = lw; ctx.strokeStyle = fillOf(ctx, e.track, x, y, w, h); rounded(ctx, bx + lw / 2, by + lw / 2, bw - lw, bh - lw, e.radius); ctx.stroke();
+        ctx.fillStyle = fillOf(ctx, e.track, x, y, w, h);
         if (vert) rounded(ctx, x + w * 0.3, y, w * 0.4, nub + 1, 2); else rounded(ctx, x + bw - 1, y + h * 0.3, nub + 1, h * 0.4, 2);
         ctx.fill();
         const pad = lw * 2, iw = bw - pad * 2, ih = bh - pad * 2, n = Math.max(1, e.segments || 5), on = Math.ceil(p * n - 0.0001), gap = 2;
@@ -198,7 +257,7 @@ function drawEl(ctx: CanvasRenderingContext2D, el: El, t: number) {
         }
         break;
       }
-      rounded(ctx, x, y, w, h, e.radius); ctx.fillStyle = e.track; ctx.fill();
+      rounded(ctx, x, y, w, h, e.radius); ctx.fillStyle = fillOf(ctx, e.track, x, y, w, h); ctx.fill();
       if (e.segments > 1) {
         const n = e.segments, gap = 2, on = Math.round(p * n);
         for (let i = 0; i < n; i++) {
@@ -237,13 +296,13 @@ function drawEl(ctx: CanvasRenderingContext2D, el: El, t: number) {
           const inb = pts.filter((p) => p.t >= a && p.t < b); if (!inb.length) continue;
           const v = inb.reduce((s, p) => s + p.v, 0) / inb.length, bh = pct(v, lo, hi) * h;
           rounded(ctx, x + i * bw + 1, y + h - bh, Math.max(1, bw - 2), bh, Math.min(2, bw / 3));
-          const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, e.color); g.addColorStop(1, alpha(e.color, 0.25));
+          const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, firstColor(e.color)); g.addColorStop(1, alpha(e.color, 0.25));
           ctx.fillStyle = g; ctx.fill();
         }
         break;
       }
       if (variant === 'dots') {
-        ctx.fillStyle = e.color;
+        ctx.fillStyle = fillOf(ctx, e.color, x, y, w, h);
         for (const p of pts) { ctx.beginPath(); ctx.arc(px(p), py(p), Math.max(1.2, e.line), 0, Math.PI * 2); ctx.fill(); }
         break;
       }
@@ -253,7 +312,7 @@ function drawEl(ctx: CanvasRenderingContext2D, el: El, t: number) {
         if (variant === 'step') ctx.lineTo(px(p), py(pts[i - 1]));
         ctx.lineTo(px(p), py(p));
       });
-      ctx.lineWidth = e.line; ctx.lineJoin = 'round'; ctx.strokeStyle = e.color; ctx.stroke();
+      ctx.lineWidth = e.line; ctx.lineJoin = 'round'; ctx.strokeStyle = fillOf(ctx, e.color, x, y, w, h); ctx.stroke();
       if (variant === 'area' || variant === 'step') {
         ctx.lineTo(px(pts[pts.length - 1]), y + h); ctx.lineTo(px(pts[0]), y + h); ctx.closePath();
         const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, alpha(e.color, 0.4)); g.addColorStop(1, alpha(e.color, 0));
@@ -283,6 +342,13 @@ export function drawScene(ctx: CanvasRenderingContext2D, p: Project, sc: Scene, 
   ctx.save();
   ctx.fillStyle = grad(ctx, 0, 0, W, H, sc.bg.color, sc.bg.color2, 135);
   ctx.fillRect(0, 0, W, H);
+  // fundo animado: por cima da cor e por baixo da imagem de fundo e dos elementos
+  if (sc.bg.anim) {
+    const load = Math.max(0, Math.min(1, (sensors.value('sys:cpuLoad').value ?? 30) / 100));
+    const reactive = bgById(sc.bg.anim)?.kind === 'reactive';
+    const speed = (sc.bg.animSpeed ?? 1) * (sc.bg.animReact && !reactive ? 0.4 + load * 1.6 : 1);
+    drawBackground(ctx, sc.bg.anim, W, H, clock / 1000, { c1: firstColor(sc.bg.animC1 || '#22d3ee'), c2: firstColor(sc.bg.animC2 || '#a855f7'), speed, react: load });
+  }
   const bgm = mediaNow(sc.bg.media);
   if (bgm) {
     drawImageFit(ctx, frameAt(bgm, clock), 0, 0, W, H, sc.bg.fit);
@@ -297,7 +363,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, p: Project, sc: Scene, 
     ctx.globalAlpha *= Math.max(0, Math.min(1, pose.opacity));
     const cx = pose.x + el.w / 2, cy = pose.y + el.h / 2;
     if (pose.rot || pose.scale !== 1) { ctx.translate(cx, cy); ctx.rotate((pose.rot * Math.PI) / 180); ctx.scale(pose.scale, pose.scale); ctx.translate(-cx, -cy); }
-    if (el.glow) { ctx.shadowColor = el.glow; ctx.shadowBlur = el.glowBlur ?? 12; }
+    if (el.glow) { ctx.shadowColor = firstColor(el.glow); ctx.shadowBlur = el.glowBlur ?? 12; }
     try { drawEl(ctx, posed, clock); } catch { /* um elemento com erro não pode apagar o resto da tela */ }
     ctx.restore();
   }

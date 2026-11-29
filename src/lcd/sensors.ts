@@ -37,6 +37,8 @@ class Source {
   /** Muda o intervalo da leitura (de 0,5 a 10 segundos). A próxima leitura já segue o intervalo novo. */
   setRate(ms: number) {
     const r = Math.max(500, Math.min(10000, ms || 1000));
+    // o programa dos sensores passa a ler no mesmo ritmo (só vale enquanto o app renova o pedido)
+    try { cc.lcdSensorRate?.(r); } catch { /* */ }
     if (r === this.rate) return;
     this.rate = r;
     if (this.users && this.timer) { clearTimeout(this.timer); this.timer = setTimeout(() => this.tick(), r); }
@@ -71,11 +73,12 @@ class Source {
       for (const r of re) { const x = list.find((s) => r.test(s.name)); if (x) return x.value; }
       return list[0]?.value;
     };
-    set('sys:cpuTemp', h.temps.cpu ?? find('cpu', 'temp', [/package/i, /tctl|tdie/i, /core max/i]));
+    // leitura direta do programa dos sensores primeiro: o campo temps passa por um cache de 2,5 segundos
+    set('sys:cpuTemp', find('cpu', 'temp', [/package/i, /tctl|tdie/i, /core max/i]) ?? h.temps.cpu);
     set('sys:cpuLoad', h.load);
     set('sys:cpuMHz', h.live?.cpuMHz ?? find('cpu', 'clock', [/core #?1$/i, /core/i]));
     set('sys:cpuPower', find('cpu', 'power', [/package/i]));
-    set('sys:gpuTemp', h.temps.gpu ?? h.live?.gpu.temp ?? find('gpu', 'temp', [/core|gpu temperature|^gpu$/i]));
+    set('sys:gpuTemp', find('gpu', 'temp', [/core|gpu temperature|^gpu$/i]) ?? h.live?.gpu.temp ?? h.temps.gpu);
     set('sys:gpuLoad', h.live?.gpu.util ?? find('gpu', 'load', [/core|d3d 3d/i]));
     set('sys:gpuPower', find('gpu', 'power', [/package|total|board|gpu power/i]));
     const g = h.live?.gpu;

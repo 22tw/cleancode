@@ -27,9 +27,19 @@ export interface ElBase {
    *  0 desliga a faixa. */
   warnAt?: number; warnColor?: string; critAt?: number; critColor?: string;
 }
-export interface TextStyle { font: string; size: number; weight: number; color: string; align: Align; shadow: boolean; italic?: boolean }
+export interface TextStyle {
+  font: string; size: number; weight: number; color: string; align: Align; shadow: boolean; italic?: boolean;
+  /** espaçamento entre letras (px), tudo em maiúsculas e contorno (cor ou degradê, espessura em px) */
+  spacing?: number; upper?: boolean; outline?: string; outlineW?: number;
+  /** caixa das letras (maiúsculas, minúsculas, primeira letra de cada palavra, versalete), sublinhado e tachado */
+  case?: '' | 'upper' | 'lower' | 'title' | 'small'; underline?: boolean; strike?: boolean;
+}
 export interface TextEl extends ElBase, TextStyle { type: 'text'; text: string }
-export interface SensorEl extends ElBase, TextStyle { type: 'sensor'; sensor: string; decimals: number; unit: boolean; label: string; labelColor: string; labelSize: number }
+export interface SensorEl extends ElBase, TextStyle {
+  type: 'sensor'; sensor: string; decimals: number; unit: boolean; label: string; labelColor: string; labelSize: number;
+  /** lugar da legenda (em cima, embaixo, antes ou depois do valor), alinhamento, fonte, peso e distância até o valor (px) */
+  labelPos?: 'top' | 'bottom' | 'left' | 'right'; labelAlign?: Align; labelFont?: string; labelWeight?: number; labelGap?: number;
+}
 export type RingVariant = 'arc' | 'segments' | 'needle' | 'dot';
 export type BarVariant = 'solid' | 'thermo' | 'battery';
 export type GraphVariant = 'area' | 'line' | 'bars' | 'step' | 'dots';
@@ -39,12 +49,16 @@ export interface BarEl extends ElBase { type: 'bar'; variant: BarVariant; sensor
 export interface GraphEl extends ElBase { type: 'graph'; variant: GraphVariant; sensor: string; min: number; max: number; auto: boolean; color: string; fill: boolean; line: number; seconds: number; grid: boolean }
 export interface ImageEl extends ElBase { type: 'image'; media: string; fit: 'cover' | 'contain' | 'fill'; radius: number; speed: number }
 export interface ClockEl extends ElBase, TextStyle { type: 'clock'; format: 'HH:mm' | 'HH:mm:ss' | 'date' | 'weekday' | 'full' }
-export interface RectEl extends ElBase { type: 'rect'; shape: ShapeKind; fill: string; fill2: string; radius: number; stroke: string; strokeW: number; angle: number }
+export interface RectEl extends ElBase { type: 'rect'; shape: ShapeKind; fill: string; fill2: string; radius: number; stroke: string; strokeW: number; angle: number; dashed?: boolean }
 export type El = TextEl | SensorEl | RingEl | BarEl | GraphEl | ImageEl | ClockEl | RectEl;
 
 export type TransType = 'none' | 'fade' | 'slideLeft' | 'slideRight' | 'slideUp' | 'slideDown' | 'push' | 'zoom' | 'wipe' | 'circle' | 'blur';
 export interface Transition { type: TransType; ms: number }
-export interface Background { color: string; color2: string; media: string; fit: 'cover' | 'contain' | 'fill'; dim: number }
+export interface Background {
+  color: string; color2: string; media: string; fit: 'cover' | 'contain' | 'fill'; dim: number;
+  /** fundo animado (ver backgrounds.ts): id, duas cores, velocidade e se acelera com a carga do processador */
+  anim?: string; animC1?: string; animC2?: string; animSpeed?: number; animReact?: boolean;
+}
 
 export interface Scene {
   id: string; name: string;

@@ -1100,6 +1100,25 @@ ipcMain.handle('settings:set', (_e, patch: Partial<Settings>) => {
   return settings;
 });
 // reinicia o app (usado ao trocar o idioma, porque os textos são montados na abertura)
+// Versão de teste (fora do instalador): o botão "Atualizar teste" mostra a compilação nova sem fechar o app.
+// O CleanCode observa as pastas dist (telas) e dist-electron (processo principal). Quando só as telas mudaram, ele recarrega
+// as janelas. Quando o processo principal mudou, ele reinicia o app inteiro, porque esse código só carrega na abertura.
+const devBuild = { renderer: false, main: false };
+if (!app.isPackaged) {
+  const mark = (k: 'renderer' | 'main') => { devBuild[k] = true; for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('dev:built', { ...devBuild }); };
+  let t1: NodeJS.Timeout | undefined, t2: NodeJS.Timeout | undefined;
+  try { fs.watch(path.join(__dirname, '..', 'dist'), { recursive: true }, () => { clearTimeout(t1); t1 = setTimeout(() => mark('renderer'), 800); }); } catch { /* pasta ainda não existe */ }
+  try { fs.watch(__dirname, () => { clearTimeout(t2); t2 = setTimeout(() => mark('main'), 800); }); } catch { /* idem */ }
+}
+ipcMain.on('dev:isTest', (e) => { e.returnValue = !app.isPackaged; });
+ipcMain.handle('dev:state', () => ({ ...devBuild }));
+ipcMain.handle('dev:refresh', () => {
+  if (app.isPackaged) return false;
+  if (devBuild.main) { app.relaunch({ args: process.argv.slice(1).filter((a) => a !== '--hidden' && a !== '--updated') }); setTimeout(quitApp, 150); return true; }
+  devBuild.renderer = false;
+  for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.reloadIgnoringCache();
+  return true;
+});
 ipcMain.handle('app:relaunch', () => { app.relaunch({ args: process.argv.slice(1).filter((a) => a !== '--hidden' && a !== '--updated') }); setTimeout(quitApp, 150); return true; });
 ipcMain.handle('app:restartAdmin', () => { if (system.canElevate) relaunchAsAdmin(); return system.canElevate; });
 ipcMain.handle('window:new', () => { createWindow(); return true; });

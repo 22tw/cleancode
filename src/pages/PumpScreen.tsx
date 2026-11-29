@@ -14,6 +14,8 @@ import {
   Play, Pause, SkipBack, Diamond, Sparkles, Repeat, Film, Timer, Wand2, X, Palette, FileType2,
   AlignHorizontalJustifyStart, AlignHorizontalJustifyEnd, AlignVerticalJustifyStart, AlignVerticalJustifyEnd,
   AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter, ArrowUp, ArrowDown, BringToFront, SendToBack, Keyboard,
+  Bold, Italic, Underline, Strikethrough, CaseUpper, CaseLower, CaseSensitive, AlignLeft, AlignCenter, AlignRight, GripVertical, TypeOutline, PanelTop, PanelBottom, PanelLeft, PanelRight,
+  Cpu, Gpu, MemoryStick, Droplet, Fan, CircuitBoard, HardDrive, Battery, Plug, Microchip, Thermometer, Activity, Zap, PlugZap, Cable, Database, ArrowDownUp, BatteryCharging,
 } from 'lucide-react';
 import { cc, LcdStatus } from '../lib/api';
 import { useApp } from '../lib/store';
@@ -28,6 +30,10 @@ import { sensors, fmtValue, SensorInfo } from '../lcd/sensors';
 import { loadMedia } from '../lcd/media';
 import { systemFonts, loadProjectFonts, loadFont, familyFor, fontLabel } from '../lcd/fonts';
 import { widgets, bounds, CAT_LABEL, WidgetCat, Widget } from '../lcd/widgets';
+import { PaintField } from '../lcd/ColorPicker';
+import { fitEl, isTextLike, fitSize } from '../lcd/fit';
+import { drawBackground, bgById, BACKGROUNDS } from '../lcd/backgrounds';
+import { parseGrad, gradToString } from '../lcd/paint';
 
 const ICON: Record<ElType, React.ReactNode> = {
   text: <Type size={16} />, sensor: <Gauge size={16} />, ring: <CircleGauge size={16} />, bar: <BarChart3 size={16} />,
@@ -162,7 +168,8 @@ function Field({ label, children, hint }: { label: string; children: React.React
   );
 }
 const inputCls = 'h-8 w-full rounded-lg border border-line bg-surface-2 px-2 text-[12.5px] text-fg outline-none transition focus:border-accent';
-function Num({ value, onChange, step = 1, min, max, suffix, disabled }: { value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number; suffix?: string; disabled?: boolean }) {
+function Num({ value, onChange, step = 1, min, max, suffix, disabled, slider = true }: { value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number; suffix?: string; disabled?: boolean; slider?: boolean }) {
+  const bar = slider && min !== undefined && max !== undefined && isFinite(min) && isFinite(max);
   const [txt, setTxt] = useState(String(value));
   useEffect(() => { setTxt(String(Math.round(value * 100) / 100)); }, [value]);
   const clamp = (v: number) => Math.max(min ?? -Infinity, Math.min(max ?? Infinity, v));
@@ -174,29 +181,37 @@ function Num({ value, onChange, step = 1, min, max, suffix, disabled }: { value:
           if (e.key === 'Enter') commit((e.target as HTMLInputElement).value);
           if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); onChange(clamp(Math.round((value + (e.key === 'ArrowUp' ? 1 : -1) * step * (e.shiftKey ? 10 : 1)) * 100) / 100)); }
         }} />
-      {suffix && <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-faint">{suffix}</span>}
+      {suffix && <span className="pointer-events-none absolute right-2 top-[16px] -translate-y-1/2 text-[11px] text-faint">{suffix}</span>}
+      {bar && (
+        <input type="range" disabled={disabled} min={min} max={max} step={step} value={Math.max(min!, Math.min(max!, value))}
+          onChange={(e) => onChange(parseFloat(e.target.value))} className="mt-1 block h-3 w-full accent-[var(--accent)]" />
+      )}
     </div>
   );
 }
 const isHex = (c: string) => /^#[0-9a-f]{6}$/i.test(c);
-function ColorField({ value, onChange, allowEmpty }: { value: string; onChange: (v: string) => void; allowEmpty?: boolean }) {
-  const [txt, setTxt] = useState(value);
-  useEffect(() => { setTxt(value); }, [value]);
-  return (
-    <div className="flex items-center gap-1.5">
-      <label className="relative h-8 w-8 shrink-0 cursor-pointer overflow-hidden rounded-lg border border-line" style={{ background: value || 'repeating-conic-gradient(#8884 0 25%, transparent 0 50%) 0 0/10px 10px' }}>
-        <input type="color" className="absolute inset-0 cursor-pointer opacity-0" value={isHex(value) ? value : '#ffffff'} onChange={(e) => onChange(e.target.value)} />
-      </label>
-      <input className={inputCls} value={txt} placeholder={allowEmpty ? tr("Nenhuma") : ''} onChange={(e) => setTxt(e.target.value)} onBlur={() => { if (txt !== value && (txt || allowEmpty)) onChange(txt.trim()); }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
-    </div>
-  );
+function ColorField({ value, onChange, allowEmpty, gradient = true }: { value: string; onChange: (v: string) => void; allowEmpty?: boolean; gradient?: boolean }) {
+  return <PaintField value={value} onChange={onChange} allowEmpty={allowEmpty} gradient={gradient} />;
 }
+/** Projetos antigos guardavam duas cores (início e fim): aparecem como um degradê de duas cores no seletor novo. */
+const merged = (c1: string, c2: string | undefined, angle: number) => (c2 && c2 !== c1 && !parseGrad(c1) ? gradToString({ type: 'linear', angle, stops: [{ pos: 0, color: c1 }, { pos: 100, color: c2 }] }) : c1);
 function Seg<T extends string | number>({ value, options, onChange }: { value: T; options: { value: T; label: React.ReactNode; title?: string }[]; onChange: (v: T) => void }) {
   return (
     <div className="flex rounded-lg border border-line bg-surface-2 p-0.5">
       {options.map((o) => (
         <button key={String(o.value)} title={o.title} type="button" onClick={() => onChange(o.value)}
           className={cx('min-h-7 flex-1 rounded-md px-2 py-1 text-[12px] leading-tight transition', value === o.value ? 'bg-surface text-fg shadow-sm' : 'text-muted hover:text-fg')}>{o.label}</button>
+      ))}
+    </div>
+  );
+}
+/** Fileira de botões com ícone. Cada botão liga ou desliga uma opção, e o botão ligado fica destacado. */
+function IconGroup({ items }: { items: { icon: React.ReactNode; title: string; active: boolean; onClick: () => void }[] }) {
+  return (
+    <div className="flex rounded-lg border border-line bg-surface-2 p-0.5">
+      {items.map((it) => (
+        <button key={it.title} type="button" title={it.title} aria-label={it.title} aria-pressed={it.active} onClick={it.onClick}
+          className={cx('flex h-7 min-w-7 flex-1 items-center justify-center rounded-md transition', it.active ? 'bg-accent-soft text-accent shadow-sm' : 'text-muted hover:bg-hover hover:text-fg')}>{it.icon}</button>
       ))}
     </div>
   );
@@ -214,6 +229,34 @@ function Section({ title, children, icon, actions }: { title: string; children: 
 }
 
 /** Escolha do sensor, com busca e o valor ao vivo de cada um. */
+// Ícones da lista de sensores: o aparelho fica à esquerda do nome, e o tipo de medida fica à direita do valor.
+function deviceIcon(key: string, size = 14) {
+  const k = key.startsWith('sys:') ? key.slice(4) : key.slice(2).split('|')[0];
+  if (/^cpu/i.test(k)) return <Cpu size={size} />;
+  if (/^(gpu|vram)/i.test(k)) return <Gpu size={size} />;
+  if (/^ram/i.test(k)) return <MemoryStick size={size} />;
+  if (k === 'liquid') return <Droplet size={size} />;
+  if (k === 'pumpRpm') return <Fan size={size} />;
+  if (k === 'board') return <CircuitBoard size={size} />;
+  if (k === 'disk') return <HardDrive size={size} />;
+  if (k === 'battery') return <Battery size={size} />;
+  if (k === 'psu') return <Plug size={size} />;
+  return <Microchip size={size} />;
+}
+function measureIcon(unit: string, size = 13) {
+  const u = unit.trim();
+  if (u === '°C' || u === '°F') return <Thermometer size={size} />;
+  if (/hz$/i.test(u)) return <Activity size={size} />;
+  if (u === 'W') return <Zap size={size} />;
+  if (u === 'V') return <PlugZap size={size} />;
+  if (u === 'A') return <Cable size={size} />;
+  if (/rpm/i.test(u)) return <Fan size={size} />;
+  if (/\/s$/i.test(u)) return <ArrowDownUp size={size} />;
+  if (/wh$/i.test(u)) return <BatteryCharging size={size} />;
+  if (/^(k|m|g|t)?b$/i.test(u)) return <Database size={size} />;
+  return <Gauge size={size} />;
+}
+
 function SensorPicker({ value, onChange }: { value: string; onChange: (k: string) => void }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
@@ -232,8 +275,10 @@ function SensorPicker({ value, onChange }: { value: string; onChange: (k: string
   return (
     <div className="relative" ref={box}>
       <button type="button" onClick={() => setOpen((o) => !o)} className={cx(inputCls, 'flex h-auto min-h-8 items-center gap-2 py-1 text-left')}>
+        {cur && <span className="shrink-0 text-faint">{deviceIcon(cur.key)}</span>}
         <span className="min-w-0 flex-1 break-words leading-tight">{cur ? tr(cur.label) : tr("Escolha um sensor")}</span>
         <span className="shrink-0 tabular-nums text-faint">{show(value)}</span>
+        {cur && <span className="shrink-0 text-faint">{measureIcon(cur.unit)}</span>}
         <ChevronDown size={14} className="shrink-0 text-faint" />
       </button>
       {open && (
@@ -249,8 +294,10 @@ function SensorPicker({ value, onChange }: { value: string; onChange: (k: string
                 {items.map((s) => (
                   <button key={s.key} type="button" onClick={() => { onChange(s.key); setOpen(false); setQ(''); }}
                     className={cx('flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12.5px] hover:bg-hover', s.key === value && 'text-accent')}>
+                    <span className={cx('shrink-0', s.key === value ? 'text-accent' : 'text-muted')}>{deviceIcon(s.key)}</span>
                     <span className="min-w-0 flex-1 break-words leading-tight">{tr(s.label)}</span>
                     <span className="shrink-0 tabular-nums text-faint">{show(s.key)}</span>
+                    <span className="w-[13px] shrink-0 text-faint">{measureIcon(s.unit)}</span>
                   </button>
                 ))}
               </div>
@@ -363,47 +410,85 @@ function WidgetThumb({ project, widget, width }: { project: Project; widget: Wid
   return <canvas ref={ref} style={{ width, height: h }} className="block" />;
 }
 
-const CATS: WidgetCat[] = ['basic', 'gauge', 'bar', 'graph', 'value', 'shape', 'card'];
-/** Biblioteca: elementos básicos e modelos prontos, por categoria. Clique para pôr no centro ou arraste até a tela. */
-function Library({ project, width, onAdd, onPickImage }: { project: Project; width: number; onAdd: (els: El[]) => void; onPickImage: () => void }) {
-  const [cat, setCat] = useState<WidgetCat>(() => (localStorage.getItem('cc.lcd.cat') as WidgetCat) || 'gauge');
+const CATS: WidgetCat[] = ['basic', 'text', 'gauge', 'bar', 'graph', 'value', 'shape', 'card', 'bg'];
+/** Miniatura de um fundo animado: parada em um quadro; ao passar o mouse, ela se mexe. */
+function BgThumb({ id, width, project }: { id: string; width: number; project: Project }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [hover, setHover] = useState(false);
+  const h = Math.round(width * 0.72);
+  useEffect(() => {
+    const c = ref.current!; const dpr = window.devicePixelRatio || 1;
+    c.width = Math.round(width * dpr); c.height = Math.round(h * dpr);
+    const ctx = c.getContext('2d')!;
+    let raf = 0; const t0 = performance.now();
+    const draw = () => {
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#05050a'; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.setTransform((width * dpr) / project.width, 0, 0, (h * dpr) / project.height, 0, 0);
+      drawBackground(ctx, id, project.width, project.height, hover ? 2 + (performance.now() - t0) / 1000 : 2, { c1: '#22d3ee', c2: '#a855f7', speed: 1, react: 0.5 });
+      if (hover) raf = requestAnimationFrame(draw);
+    };
+    draw();
+    return () => cancelAnimationFrame(raf);
+  }, [id, width, h, hover, project.width, project.height]);
+  return <canvas ref={ref} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)} style={{ width, height: h }} className="block" />;
+}
+
+/** Biblioteca: elementos, modelos prontos e fundos animados, em seções que abrem e fecham (várias podem ficar abertas). */
+function Library({ project, width, onAdd, onPickImage, onApplyBg, currentBg }: { project: Project; width: number; onAdd: (els: El[]) => void; onPickImage: () => void; onApplyBg: (id: string) => void; currentBg?: string }) {
+  const [open, setOpen] = useState<WidgetCat[]>(() => { try { return JSON.parse(localStorage.getItem('cc.lcd.open') || '["gauge"]'); } catch { return ['gauge']; } });
   const all = useMemo(() => widgets(), []);
-  const list = all.filter((w) => w.cat === cat);
   const cols = width >= 330 ? 3 : 2;
   const tileW = Math.floor((width - 24 - (cols - 1) * 6) / cols);
-  const pick = (c: WidgetCat) => { setCat(c); localStorage.setItem('cc.lcd.cat', c); };
+  const toggle = (c: WidgetCat) => setOpen((o) => { const n = o.includes(c) ? o.filter((x) => x !== c) : [...o, c]; localStorage.setItem('cc.lcd.open', JSON.stringify(n)); return n; });
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="px-3 pb-2 pt-3">
-        <div className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wide text-faint">{tr("Biblioteca")}</div>
-        <div className="flex flex-wrap gap-1">
-          {CATS.map((c) => (
-            <button key={c} type="button" onClick={() => pick(c)}
-              className={cx('rounded-full border px-2.5 py-1 text-[11.5px] transition', cat === c ? 'border-accent bg-accent-soft text-fg' : 'border-line text-muted hover:border-line-strong hover:text-fg')}>{CAT_LABEL[c]}</button>
-          ))}
-        </div>
-      </div>
+      <div className="px-4 pb-2 pt-3 text-[11px] font-semibold uppercase tracking-wide text-faint">{tr("Biblioteca")}</div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
-        <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
-          {cat === 'basic' && (
-            <button type="button" onClick={onPickImage} title={tr("Escolha uma imagem ou um GIF. Você também pode soltar o arquivo direto na tela.")}
-              className="group flex flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-line-strong p-2 text-[11.5px] text-muted transition hover:border-accent hover:text-fg" style={{ minHeight: tileW * 0.72 + 30 }}>
-              <span className="text-faint group-hover:text-accent">{ICON.image}</span>{TYPE_LABEL.image}
-            </button>
-          )}
-          {list.map((w) => {
-            const name = w.name || TYPE_LABEL[w.make(0, 0)[0].type];
-            return (
-              <button key={w.id} type="button" draggable title={tr("Clique para adicionar no centro ou arraste até a tela.")}
-                onDragStart={(e) => { e.dataTransfer.setData(DND_WIDGET, w.id); e.dataTransfer.effectAllowed = 'copy'; }}
-                onClick={() => onAdd(w.make(project.width / 2, project.height / 2))}
-                className="group flex flex-col overflow-hidden rounded-xl border border-line bg-black/40 text-left transition hover:-translate-y-px hover:border-accent/60 active:translate-y-0">
-                <div className="bg-[radial-gradient(ellipse_at_50%_30%,rgba(255,255,255,0.06),transparent_70%)]"><WidgetThumb project={project} widget={w} width={tileW} /></div>
-                <span className="border-t border-line/60 bg-surface/80 px-2 py-1.5 text-[11px] leading-tight text-muted group-hover:text-fg">{name}</span>
+        {CATS.map((cat) => {
+          const list = all.filter((w) => w.cat === cat);
+          const isOpen = open.includes(cat);
+          return (
+            <div key={cat} className="border-b border-line last:border-b-0">
+              <button type="button" onClick={() => toggle(cat)} className="flex w-full items-center gap-2 py-2.5 text-left text-[12.5px] font-medium text-fg hover:text-accent">
+                <ChevronDown size={14} className={cx('shrink-0 text-faint transition-transform', !isOpen && '-rotate-90')} />
+                <span className="flex-1">{CAT_LABEL[cat]}</span>
+                <span className="rounded-full bg-surface-2 px-1.5 text-[10.5px] tabular-nums text-faint">{list.length + (cat === 'basic' ? 1 : 0)}</span>
               </button>
-            );
-          })}
-        </div>
+              {isOpen && (
+                <div className="grid gap-1.5 pb-3" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+                  {cat === 'basic' && (
+                    <button type="button" onClick={onPickImage} title={tr("Escolha uma imagem ou um GIF. Você também pode soltar o arquivo direto na tela.")}
+                      className="group flex flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-line-strong p-2 text-[11.5px] text-muted transition hover:border-accent hover:text-fg" style={{ minHeight: tileW * 0.72 + 30 }}>
+                      <span className="text-faint group-hover:text-accent">{ICON.image}</span>{TYPE_LABEL.image}
+                    </button>
+                  )}
+                  {list.map((w) => {
+                    if (w.bg) {
+                      const active = currentBg === w.bg;
+                      return (
+                        <button key={w.id} type="button" onClick={() => onApplyBg(w.bg!)} title={tr("Clique para usar este fundo animado na tela aberta.")}
+                          className={cx('group flex flex-col overflow-hidden rounded-xl border bg-black/40 text-left transition hover:-translate-y-px', active ? 'border-accent shadow-[0_0_0_2px_var(--accent-soft)]' : 'border-line hover:border-accent/60')}>
+                          <BgThumb id={w.bg} width={tileW} project={project} />
+                          <span className="border-t border-line/60 bg-surface/80 px-2 py-1.5 text-[11px] leading-tight text-muted group-hover:text-fg">{w.name}</span>
+                        </button>
+                      );
+                    }
+                    const name = w.name || TYPE_LABEL[w.make(0, 0)[0].type];
+                    return (
+                      <button key={w.id} type="button" draggable title={tr("Clique para adicionar no centro ou arraste até a tela.")}
+                        onDragStart={(e) => { e.dataTransfer.setData(DND_WIDGET, w.id); e.dataTransfer.effectAllowed = 'copy'; }}
+                        onClick={() => onAdd(w.make(project.width / 2, project.height / 2))}
+                        className="group flex flex-col overflow-hidden rounded-xl border border-line bg-black/40 text-left transition hover:-translate-y-px hover:border-accent/60 active:translate-y-0">
+                        <div className="bg-[radial-gradient(ellipse_at_50%_30%,rgba(255,255,255,0.06),transparent_70%)]"><WidgetThumb project={project} widget={w} width={tileW} /></div>
+                        <span className="border-t border-line/60 bg-surface/80 px-2 py-1.5 text-[11px] leading-tight text-muted group-hover:text-fg">{name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );
@@ -598,9 +683,15 @@ export default function PumpScreen() {
     const g = uid();
     setEls((els) => els.map((e) => (list.includes(e.id) ? ({ ...e, group: on ? g : undefined } as El) : e)));
   }, [setEls]);
-  const patch = useCallback((id: string, p: Partial<El> | ((e: El) => El), commit = true) => setEls((els) => els.map((e) => (e.id === id ? (typeof p === 'function' ? p(e) : ({ ...e, ...p } as El)) : e)), commit), [setEls]);
-  const add = useCallback((el: El) => { setEls((els) => [...els, el]); setSel(el.id); setSelKey(null); }, [setEls]);
-  const addMany = useCallback((list: El[]) => { if (!list.length) return; setEls((els) => [...els, ...list]); setSel(list[list.length - 1].id); setSelKey(null); }, [setEls]);
+  const patch = useCallback((id: string, p: Partial<El> | ((e: El) => El), commit = true) => setEls((els) => els.map((e) => {
+    if (e.id !== id) return e;
+    const n = typeof p === 'function' ? p(e) : ({ ...e, ...p } as El);
+    // texto, fonte, tamanho, peso, legenda ou formato mudou: a caixa fica do tamanho exato do texto
+    const sig = (x: any) => [x.text, x.size, x.font, x.weight, x.italic, x.label, x.labelSize, x.sensor, x.decimals, x.unit, x.format, x.spacing, x.upper, x.outlineW, x.case, x.labelPos, x.labelFont, x.labelWeight, x.labelGap].join('|');
+    return isTextLike(n) && sig(n) !== sig(e) ? fitEl(n) : n;
+  }), commit), [setEls]);
+  const add = useCallback((el0: El) => { const el = fitEl(el0); setEls((els) => [...els, el]); setSel(el.id); setSelKey(null); }, [setEls]);
+  const addMany = useCallback((list0: El[]) => { if (!list0.length) return; const list = list0.map((e) => fitEl(e)); setEls((els) => [...els, ...list]); setSel(list[list.length - 1].id); setSelKey(null); }, [setEls]);
   const [leftW, startLeft] = useResizable('cc.lcd.leftW', 264, 210, 460);
   const [rightW, startRight] = useResizable('cc.lcd.rightW', 300, 260, 560);
   const [layersH, startLayers] = useResizable('cc.lcd.layersH', 220, 90, 520);
@@ -950,7 +1041,8 @@ export default function PumpScreen() {
         {/* esquerda: biblioteca e camadas (arraste a borda da direita para alargar e a linha do meio para dividir) */}
         <aside className="relative flex shrink-0 flex-col border-r border-line" style={{ width: leftEff }}>
           <ResizeBar side="right" onDown={(e) => startLeft(e, 1)} title={tr("Arraste para mudar a largura do painel")} />
-          <Library project={project} width={leftEff} onAdd={addMany} onPickImage={() => pickImage(null)} />
+          <Library project={project} width={leftEff} onAdd={addMany} onPickImage={() => pickImage(null)} currentBg={scene.bg.anim}
+            onApplyBg={(id) => setScene(scene.id, (s2) => ({ ...s2, bg: { ...s2.bg, anim: s2.bg.anim === id ? undefined : id } }))} />
           <div className="relative flex shrink-0 flex-col border-t border-line" style={{ height: layersH }}>
             <ResizeBar side="top" axis="y" onDown={(e) => startLayers(e, -1, 'y')} title={tr("Arraste para mudar a altura das camadas")} />
             <div className="flex items-center gap-1.5 px-4 pb-2 pt-3 text-[11px] font-semibold uppercase tracking-wide text-faint"><Layers size={12} /> {tr("Camadas")}<span className="ml-auto font-normal normal-case tracking-normal">{scene.elements.length}</span></div>
@@ -973,7 +1065,7 @@ export default function PumpScreen() {
         </div>
 
         {/* direita */}
-        <aside className="relative shrink-0 border-l border-line" style={{ width: rightEff }}>
+        <aside data-paint-anchor className="relative shrink-0 border-l border-line" style={{ width: rightEff }}>
           <ResizeBar side="left" onDown={(e) => startRight(e, -1)} title={tr("Arraste para mudar a largura do painel")} />
           <div className="h-full overflow-y-auto">
           {selected ? (
@@ -1147,11 +1239,11 @@ function Stage({ project, scene, time, globalMs, sel, ids, onSel, onSelMany, onC
     const r = overlay.current!.getBoundingClientRect();
     return { x: (clientX - r.left) / z, y: (clientY - r.top) / z };
   };
-  const writePose = (el0: El, pose: Partial<{ x: number; y: number; rot: number; w: number; h: number }>) => {
+  const writePose = (el0: El, pose: Partial<{ x: number; y: number; rot: number; w: number; h: number; size: number; labelSize: number }>) => {
     setEls((els) => els.map((e) => {
       if (e.id !== el0.id) return e;
-      const { w, h, ...p } = pose;
-      let n: El = { ...e, ...(w !== undefined ? { w, h } : {}) } as El;
+      const { w, h, size, labelSize, ...p } = pose;
+      let n: El = { ...e, ...(w !== undefined ? { w, h } : {}), ...(size !== undefined ? { size, labelSize } : {}) } as El;
       if (animated(e)) n = setKey(n, time, p);
       else n = { ...n, ...p } as El;
       return n;
@@ -1273,12 +1365,21 @@ function Stage({ project, scene, time, globalMs, sel, ids, onSel, onSelMany, onC
       let h = drag.hy ? Math.max(6, b0.h + (k2 * drag.hy * d.y) / b0.scale) : b0.h;
       const keep = center || ((drag.el0.type === 'image' || drag.el0.type === 'ring') && drag.hx && drag.hy);
       if (keep && drag.hx && drag.hy) { const r = b0.w / b0.h; if (w / h > r) h = w / r; else w = h * r; }
+      // texto: puxar a alça muda o tamanho da fonte, e a caixa fica do tamanho exato do texto
+      let fontPose: { size: number; labelSize: number } | undefined;
+      if (isTextLike(drag.el0)) {
+        const t0 = drag.el0 as any;
+        const k = drag.hy ? h / b0.h : w / b0.w;
+        fontPose = { size: Math.max(6, Math.round(t0.size * k)), labelSize: Math.max(6, Math.round((t0.labelSize || 12) * k)) };
+        const f = fitSize({ ...t0, ...fontPose });
+        w = f.w; h = f.h;
+      }
       const c0 = { x: b0.x + b0.w / 2, y: b0.y + b0.h / 2 };
-      if (center) { writePose(drag.el0, { x: Math.round(c0.x - w / 2), y: Math.round(c0.y - h / 2), w: Math.round(w), h: Math.round(h) }); return; }
+      if (center) { writePose(drag.el0, { x: Math.round(c0.x - w / 2), y: Math.round(c0.y - h / 2), w: Math.round(w), h: Math.round(h), ...fontPose }); return; }
       const a0 = rotP((-drag.hx * b0.w * b0.scale) / 2, (-drag.hy * b0.h * b0.scale) / 2, b0.rot);
       const a1 = rotP((-drag.hx * w * b0.scale) / 2, (-drag.hy * h * b0.scale) / 2, b0.rot);
       const c1 = { x: c0.x + a0.x - a1.x, y: c0.y + a0.y - a1.y };
-      writePose(drag.el0, { x: Math.round(c1.x - w / 2), y: Math.round(c1.y - h / 2), w: Math.round(w), h: Math.round(h) });
+      writePose(drag.el0, { x: Math.round(c1.x - w / 2), y: Math.round(c1.y - h / 2), w: Math.round(w), h: Math.round(h), ...fontPose });
     } else {
       const c = { x: b0.x + b0.w / 2, y: b0.y + b0.h / 2 };
       let a = (Math.atan2(p.y - c.y, p.x - c.x) * 180) / Math.PI + 90;
@@ -1643,13 +1744,32 @@ function ScenePanel({ project, scene, set, setScene, status, onStatus, onPickBg,
               <Button size="sm" variant="ghost" className="w-full" icon={<Wand2 size={13} />} onClick={() => set((p) => ({ ...p, defaultTransition: { ...tr0 }, scenes: p.scenes.map((s) => ({ ...s, transition: null })) }))}>{tr("Usar esta transição em todas as telas")}</Button>
             )}
           </Section>
+          <Section title={tr("Fundo animado")}>
+            {scene.bg.anim ? (
+              <>
+                <div className="flex items-center gap-2 text-[12.5px]">
+                  <span className="min-w-0 flex-1 font-medium">{bgById(scene.bg.anim)?.name}</span>
+                  <Button size="sm" variant="ghost" icon={<Trash2 size={13} />} onClick={() => bg({ anim: undefined })} title={tr("Tirar o fundo animado")} />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <Field label={tr("Cor 1")}><ColorField value={scene.bg.animC1 || '#22d3ee'} gradient={false} onChange={(v) => bg({ animC1: v })} /></Field>
+                  <Field label={tr("Cor 2")}><ColorField value={scene.bg.animC2 || '#a855f7'} gradient={false} onChange={(v) => bg({ animC2: v })} /></Field>
+                </div>
+                <Field label={tr("Velocidade")}><Num value={scene.bg.animSpeed ?? 1} min={0.1} max={3} step={0.1} suffix="×" onChange={(v) => bg({ animSpeed: v })} /></Field>
+                {bgById(scene.bg.anim)?.kind !== 'reactive'
+                  ? <Toggle checked={!!scene.bg.animReact} onChange={(v) => bg({ animReact: v })} label={tr("Acelerar com a carga do processador")} />
+                  : <p className="text-[11.5px] leading-relaxed text-faint">{tr("Este fundo reage sozinho à carga do processador.")}</p>}
+              </>
+            ) : (
+              <p className="text-[11.5px] leading-relaxed text-faint">{tr("Escolha um dos {0} fundos animados na seção Fundos animados da biblioteca, à esquerda.", BACKGROUNDS.length)}</p>
+            )}
+          </Section>
           <Section title={tr("Fundo")}>
             <div className="overflow-hidden border border-line-strong bg-black">
               <SceneThumb project={project} scene={{ ...scene, elements: [] }} width={520} fluid />
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <Field label={tr("Cor")}><ColorField value={scene.bg.color} onChange={(v) => bg({ color: v })} /></Field>
-              <Field label={tr("Segunda cor")}><ColorField value={scene.bg.color2} allowEmpty onChange={(v) => bg({ color2: v })} /></Field>
+              <div className="col-span-2"><Field label={tr("Cor ou degradê")}><ColorField value={merged(scene.bg.color, scene.bg.color2, 135)} onChange={(v) => bg({ color: v, color2: '' })} /></Field></div>
             </div>
             <div className="flex gap-1.5">
               <Button size="sm" className="flex-1" icon={<ImageIcon size={14} />} onClick={onPickBg}>{scene.bg.media ? tr("Trocar a imagem de fundo") : tr("Imagem ou GIF de fundo")}</Button>
@@ -1715,6 +1835,86 @@ function ScenePanel({ project, scene, set, setScene, status, onStatus, onPickBg,
 }
 
 // ---------- propriedades do elemento ----------
+// Prévia das animações prontas: cada botão mostra um bloquinho fazendo a animação, em repetição.
+// As animações de entrada repetem com uma pausa, para dar para ver o começo de novo.
+const ANIM_CSS = `
+@keyframes ccp-slideL { 0% { transform: translateX(-70px) } 35%, 100% { transform: none } }
+@keyframes ccp-slideR { 0% { transform: translateX(70px) } 35%, 100% { transform: none } }
+@keyframes ccp-slideU { 0% { transform: translateY(32px) } 35%, 100% { transform: none } }
+@keyframes ccp-slideD { 0% { transform: translateY(-32px) } 35%, 100% { transform: none } }
+@keyframes ccp-fade { 0% { opacity: 0 } 35%, 100% { opacity: 1 } }
+@keyframes ccp-zoom { 0% { transform: scale(.3); opacity: 0 } 35%, 100% { transform: none; opacity: 1 } }
+@keyframes ccp-pop { 0% { transform: scale(.2); opacity: 0 } 22% { transform: scale(1.3); opacity: 1 } 34%, 100% { transform: none; opacity: 1 } }
+@keyframes ccp-hide { 0%, 86% { visibility: visible } 87%, 100% { visibility: hidden } }
+@keyframes ccp-pan { from { transform: translateX(-20px) } to { transform: translateX(20px) } }
+@keyframes ccp-marquee { from { transform: translateX(60px) } to { transform: translateX(-60px) } }
+@keyframes ccp-float { from { transform: translateY(-6px) } to { transform: translateY(6px) } }
+@keyframes ccp-pulse { from { transform: scale(1) } to { transform: scale(1.3) } }
+@keyframes ccp-spin { to { transform: rotate(360deg) } }
+@keyframes ccp-blink { from { opacity: 1 } to { opacity: .15 } }
+.ccp-in { animation-duration: 2.4s; animation-iteration-count: infinite; animation-timing-function: cubic-bezier(.2,.8,.3,1) }
+@media (prefers-reduced-motion: reduce) { .ccp-box, .ccp-wrap { animation: none !important } }
+`;
+const ANIM_STYLE: Record<string, React.CSSProperties> = {
+  pan: { animation: 'ccp-pan 1.6s ease-in-out infinite alternate' },
+  marquee: { animation: 'ccp-marquee 2.4s linear infinite' },
+  float: { animation: 'ccp-float 1.2s ease-in-out infinite alternate' },
+  pulse: { animation: 'ccp-pulse .8s ease-in-out infinite alternate' },
+  spin: { animation: 'ccp-spin 2s linear infinite' },
+  blink: { animation: 'ccp-blink .7s ease-in-out infinite alternate' },
+};
+function AnimTiles({ group, active, onPick }: { group: 'in' | 'loop'; active?: string; onPick: (id: string) => void }) {
+  return (
+    <div className="grid grid-cols-3 gap-1.5">
+      <style>{ANIM_CSS}</style>
+      {PRESETS.filter((p) => p.group === group).map((p) => (
+        <button key={p.id} type="button" title={p.label} onClick={() => onPick(p.id)}
+          className={cx('flex flex-col items-stretch gap-1 rounded-lg border p-1 text-[10.5px] leading-tight transition', active === p.id ? 'border-accent bg-accent-soft text-fg' : 'border-line text-muted hover:border-accent/50 hover:text-fg')}>
+          <span className="flex h-[34px] items-center justify-center overflow-hidden rounded-md bg-black/35">
+            <span className="ccp-wrap flex" style={group === 'in' ? { animation: 'ccp-hide 2.4s steps(1) infinite' } : undefined}>
+              <span className={cx('ccp-box block h-3.5 w-5 rounded-[3px] bg-accent shadow-[0_0_8px_var(--accent)]', group === 'in' && 'ccp-in')}
+                style={group === 'in' ? { animationName: `ccp-${p.id}` } : ANIM_STYLE[p.id]} />
+            </span>
+          </span>
+          <span className="px-0.5 pb-0.5 text-center">{p.label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// Ordem dos painéis do elemento escolhido. O painel do tipo (texto, valor do sensor, medidor e outros) vem primeiro.
+// A ordem que a pessoa monta arrastando fica guardada neste computador.
+const PANEL_ORDER_KEY = 'cc.lcd.ordemPaineis';
+const PANELS = ['main', 'pos', 'anim', 'zones', 'glow'];
+function loadPanelOrder(): string[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PANEL_ORDER_KEY) || '[]') as string[];
+    const ok = saved.filter((k) => PANELS.includes(k));
+    return [...ok, ...PANELS.filter((k) => !ok.includes(k))];
+  } catch { return PANELS; }
+}
+let draggingPanel = '';
+/** Painel que pode trocar de lugar: arraste a alça da esquerda e solte em cima de outro painel. */
+function Movable({ id, onMove, children }: { id: string; onMove: (from: string, to: string) => void; children: React.ReactNode }) {
+  const [over, setOver] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  return (
+    <div ref={box} className={cx('group/mv relative border-t border-line', over && 'bg-accent-soft/40 shadow-[inset_0_2px_0_var(--accent)]')}
+      onDragOver={(ev) => { if (draggingPanel && draggingPanel !== id) { ev.preventDefault(); ev.dataTransfer.dropEffect = 'move'; setOver(true); } }}
+      onDragLeave={(ev) => { if (!box.current?.contains(ev.relatedTarget as Node)) setOver(false); }}
+      onDrop={(ev) => { ev.preventDefault(); setOver(false); if (draggingPanel && draggingPanel !== id) onMove(draggingPanel, id); draggingPanel = ''; }}>
+      <span draggable title={tr("Arraste para mudar a ordem dos painéis")}
+        onDragStart={(ev) => { draggingPanel = id; ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', id); if (box.current) ev.dataTransfer.setDragImage(box.current, 20, 16); }}
+        onDragEnd={() => { draggingPanel = ''; }}
+        className="absolute left-0.5 top-[15px] z-10 flex h-5 w-3.5 cursor-grab items-center justify-center rounded text-faint opacity-40 transition hover:bg-hover hover:text-fg group-hover/mv:opacity-100 active:cursor-grabbing">
+        <GripVertical size={12} />
+      </span>
+      {children}
+    </div>
+  );
+}
+
 function Inspector({ el, project, time, selKey, onSelKey, onPatch, onPose, onDelete, onDuplicate, onOrder, onPickImage, onPreset, onImportFont }: {
   el: El; project: Project; time: number; selKey: string | null; onSelKey: (id: string | null) => void; onImportFont: () => void;
   onPatch: (p: Partial<El> | ((e: El) => El), commit?: boolean) => void; onPose: (p: Partial<{ x: number; y: number; rot: number; opacity: number; scale: number }>, commit?: boolean) => void;
@@ -1722,25 +1922,66 @@ function Inspector({ el, project, time, selKey, onSelKey, onPatch, onPose, onDel
 }) {
   const P = onPatch as (p: any, commit?: boolean) => void;
   const e = el as any;
+  const [order, setOrder] = useState<string[]>(loadPanelOrder);
+  const move = (from: string, to: string) => setOrder((o) => {
+    const n = o.filter((k) => k !== from); n.splice(n.indexOf(to), 0, from);
+    try { localStorage.setItem(PANEL_ORDER_KEY, JSON.stringify(n)); } catch { /* sem espaço: a ordem vale até fechar */ }
+    return n;
+  });
   const pose = poseAt(el, time);
   const anim = animated(el);
   const key = el.anim?.keys.find((k) => k.id === selKey) || null;
+  const caseNow = e.case || (e.upper ? 'upper' : '');
+  const setCase = (c: string) => P({ case: caseNow === c ? '' : c, upper: false });
+  const hasOutline = !!e.outline && (e.outlineW || 0) > 0;
   const textBlock = (
     <>
       <Field label={tr("Fonte")}><FontPicker value={e.font} project={project} onChange={(f) => P({ font: f })} onImport={onImportFont} /></Field>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-3 gap-2">
         <Field label={tr("Tamanho")}><Num value={e.size} min={6} max={200} onChange={(v) => P({ size: v })} suffix="px" /></Field>
         <Field label={tr("Peso")}>
           <select className={inputCls} value={e.weight} onChange={(ev) => P({ weight: +ev.target.value })}>
             {[300, 400, 500, 600, 700, 800, 900].map((w) => <option key={w} value={w}>{w}</option>)}
           </select>
         </Field>
+        <Field label={tr("Espaçamento")} hint={tr("Espaçamento entre letras")}><Num value={e.spacing || 0} min={-5} max={30} step={0.5} suffix="px" onChange={(v) => P({ spacing: v })} /></Field>
       </div>
-      <Field label={tr("Cor do texto")}><ColorField value={e.color} onChange={(v) => P({ color: v })} /></Field>
-      <Field label={tr("Alinhamento")}>
-        <Seg value={e.align as Align} onChange={(v) => P({ align: v })} options={[{ value: 'left', label: tr("Esquerda") }, { value: 'center', label: tr("Centro") }, { value: 'right', label: tr("Direita") }]} />
+      <div className="grid grid-cols-[3fr_4fr] gap-2">
+        <Field label={tr("Alinhamento")}>
+          <IconGroup items={[
+            { icon: <AlignLeft size={15} />, title: tr("Alinhar à esquerda"), active: e.align === 'left', onClick: () => P({ align: 'left' }) },
+            { icon: <AlignCenter size={15} />, title: tr("Centralizar"), active: e.align === 'center', onClick: () => P({ align: 'center' }) },
+            { icon: <AlignRight size={15} />, title: tr("Alinhar à direita"), active: e.align === 'right', onClick: () => P({ align: 'right' }) },
+          ]} />
+        </Field>
+        <Field label={tr("Letras")}>
+          <IconGroup items={[
+            { icon: <CaseUpper size={16} />, title: tr("Tudo em maiúsculas"), active: caseNow === 'upper', onClick: () => setCase('upper') },
+            { icon: <CaseLower size={16} />, title: tr("Tudo em minúsculas"), active: caseNow === 'lower', onClick: () => setCase('lower') },
+            { icon: <CaseSensitive size={16} />, title: tr("Primeira letra de cada palavra em maiúscula"), active: caseNow === 'title', onClick: () => setCase('title') },
+            { icon: <span className="text-[12px] font-semibold leading-none">A<span className="text-[9px]">A</span></span>, title: tr("Versalete: as letras minúsculas viram maiúsculas pequenas"), active: caseNow === 'small', onClick: () => setCase('small') },
+          ]} />
+        </Field>
+      </div>
+      <Field label={tr("Formatação")}>
+        <IconGroup items={[
+          { icon: <Bold size={15} />, title: tr("Negrito"), active: e.weight >= 700, onClick: () => P({ weight: e.weight >= 700 ? 400 : 700 }) },
+          { icon: <Italic size={15} />, title: tr("Itálico"), active: !!e.italic, onClick: () => P({ italic: !e.italic }) },
+          { icon: <Underline size={15} />, title: tr("Sublinhado"), active: !!e.underline, onClick: () => P({ underline: !e.underline }) },
+          { icon: <Strikethrough size={15} />, title: tr("Tachado"), active: !!e.strike, onClick: () => P({ strike: !e.strike }) },
+          { icon: <TypeOutline size={15} />, title: tr("Contorno nas letras"), active: hasOutline, onClick: () => P(hasOutline ? { outline: '', outlineW: 0 } : { outline: e.outline || '#000000', outlineW: e.outlineW || 2 }) },
+          { icon: <span className="text-[14px] font-bold leading-none" style={{ textShadow: '1.5px 1.5px 1px rgba(0,0,0,.9), 2px 2px 3px currentColor' }}>S</span>, title: tr("Sombra no texto"), active: !!e.shadow, onClick: () => P({ shadow: !e.shadow }) },
+        ]} />
       </Field>
-      <Toggle checked={!!e.shadow} onChange={(v) => P({ shadow: v })} label={tr("Sombra no texto")} />
+      {hasOutline ? (
+        <div className="grid grid-cols-3 gap-2">
+          <div className="col-span-2"><Field label={tr("Cor do texto")}><ColorField value={e.color} onChange={(v) => P({ color: v })} /></Field></div>
+          <Field label={tr("Contorno")}><ColorField value={e.outline} onChange={(v) => P({ outline: v })} /></Field>
+          <div className="col-span-3"><Field label={tr("Espessura do contorno")}><Num value={e.outlineW || 0} min={0} max={12} step={0.5} suffix="px" onChange={(v) => P({ outlineW: v })} /></Field></div>
+        </div>
+      ) : (
+        <Field label={tr("Cor do texto")}><ColorField value={e.color} onChange={(v) => P({ color: v })} /></Field>
+      )}
     </>
   );
   const range = (
@@ -1767,7 +2008,7 @@ function Inspector({ el, project, time, selKey, onSelKey, onPatch, onPose, onDel
       <Toggle checked={!!e.glow} onChange={(v) => P(v ? { glow: e.color || e.fill || '#22d3ee', glowBlur: e.glowBlur ?? 12 } : { glow: '' })} label={tr("Brilho em volta, como neon")} />
       {e.glow && (
         <div className="grid grid-cols-2 gap-2">
-          <Field label={tr("Cor do brilho")}><ColorField value={e.glow} onChange={(v) => P({ glow: v })} /></Field>
+          <Field label={tr("Cor do brilho")}><ColorField value={e.glow} gradient={false} onChange={(v) => P({ glow: v })} /></Field>
           <Field label={tr("Intensidade")}><Num value={e.glowBlur ?? 12} min={1} max={60} onChange={(v) => P({ glowBlur: v })} suffix="px" /></Field>
         </div>
       )}
@@ -1784,23 +2025,15 @@ function Inspector({ el, project, time, selKey, onSelKey, onPatch, onPose, onDel
       <SensorPicker value={e.sensor} onChange={(k) => { const i = sensors.info(k); P(i && 'min' in e ? { sensor: k, min: i.min, max: i.max } : { sensor: k }); }} />
     </Field>
   );
-  return (
-    <div>
-      <div className="flex items-center gap-2 px-4 pb-1 pt-4">
-        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent">{ICON[el.type]}</span>
-        <input className="min-w-0 flex-1 rounded-md bg-transparent px-1 text-[13.5px] font-semibold outline-none focus:bg-surface-2" value={el.name}
-          onChange={(ev) => P({ name: ev.target.value })} />
-        <Button size="sm" variant="ghost" icon={<Copy size={14} />} onClick={onDuplicate} title={tr("Duplicar (Ctrl+D)")} />
-        <Button size="sm" variant="ghost" icon={<Trash2 size={14} />} onClick={onDelete} title={tr("Apagar (Delete)")} />
-      </div>
-
+  const posBlock = (
+    <>
       <Section title={tr("Posição e tamanho")} actions={anim ? <span className="flex items-center gap-1 rounded-full bg-[#f43f5e]/12 px-1.5 py-0.5 text-[10px] font-medium text-[#f43f5e]"><Diamond size={9} />{tr("no segundo {0}", fmtSec(time))}</span> : null}>
-        <div className="grid grid-cols-2 gap-2">
-          <Field label="X"><Num value={Math.round(pose.x)} onChange={(v) => onPose({ x: v })} /></Field>
-          <Field label="Y"><Num value={Math.round(pose.y)} onChange={(v) => onPose({ y: v })} /></Field>
-          <Field label={tr("Largura")}><Num value={el.w} min={4} onChange={(v) => P({ w: v })} /></Field>
-          <Field label={tr("Altura")}><Num value={el.h} min={4} onChange={(v) => P({ h: v })} /></Field>
-          <Field label={tr("Rotação")}><Num value={Math.round(pose.rot)} onChange={(v) => onPose({ rot: v })} suffix="°" /></Field>
+        <div className="grid grid-cols-3 gap-2">
+          <Field label="X"><Num value={Math.round(pose.x)} min={-project.width} max={project.width * 2} onChange={(v) => onPose({ x: v })} /></Field>
+          <Field label="Y"><Num value={Math.round(pose.y)} min={-project.height} max={project.height * 2} onChange={(v) => onPose({ y: v })} /></Field>
+          <Field label={tr("Rotação")}><Num value={Math.round(pose.rot)} min={0} max={360} onChange={(v) => onPose({ rot: v })} suffix="°" /></Field>
+          <Field label={tr("Largura")}><Num value={el.w} min={4} max={project.width * 2} onChange={(v) => P({ w: v })} /></Field>
+          <Field label={tr("Altura")}><Num value={el.h} min={4} max={project.height * 2} onChange={(v) => P({ h: v })} /></Field>
           <Field label={tr("Opacidade")}><Num value={Math.round(pose.opacity * 100)} min={0} max={100} onChange={(v) => onPose({ opacity: v / 100 })} suffix="%" /></Field>
           {anim && <Field label={tr("Escala")}><Num value={Math.round(pose.scale * 100)} min={1} max={1000} onChange={(v) => onPose({ scale: v / 100 })} suffix="%" /></Field>}
         </div>
@@ -1813,23 +2046,17 @@ function Inspector({ el, project, time, selKey, onSelKey, onPatch, onPose, onDel
         </div>
       </Section>
 
+    </>
+  );
+  const animBlock = (
+    <>
       {/* animação */}
       <Section title={tr("Animação")} icon={<Sparkles size={12} />}>
         <div>
           <div className="mb-1.5 text-[11px] font-medium text-muted">{tr("Entrada")}</div>
-          <div className="flex flex-wrap gap-1">
-            {PRESETS.filter((p) => p.group === 'in').map((p) => (
-              <button key={p.id} type="button" onClick={() => onPreset(p.id)}
-                className={cx('rounded-full border px-2 py-1 text-[11px] transition', el.anim?.preset === p.id ? 'border-accent bg-accent-soft text-fg' : 'border-line text-muted hover:border-accent/50 hover:text-fg')}>{p.label}</button>
-            ))}
-          </div>
+          <AnimTiles group="in" active={el.anim?.preset} onPick={onPreset} />
           <div className="mb-1.5 mt-2.5 text-[11px] font-medium text-muted">{tr("Movimento contínuo")}</div>
-          <div className="flex flex-wrap gap-1">
-            {PRESETS.filter((p) => p.group === 'loop').map((p) => (
-              <button key={p.id} type="button" onClick={() => onPreset(p.id)}
-                className={cx('rounded-full border px-2 py-1 text-[11px] transition', el.anim?.preset === p.id ? 'border-accent bg-accent-soft text-fg' : 'border-line text-muted hover:border-accent/50 hover:text-fg')}>{p.label}</button>
-            ))}
-          </div>
+          <AnimTiles group="loop" active={el.anim?.preset} onPick={onPreset} />
         </div>
         {anim ? (
           <>
@@ -1870,6 +2097,10 @@ function Inspector({ el, project, time, selKey, onSelKey, onPatch, onPose, onDel
         <p className="text-[11px] leading-relaxed text-faint">{tr("Com a animação ligada, mova a agulha na linha do tempo e mude o elemento na tela. O editor grava um quadro-chave nesse segundo.")}</p>
       </Section>
 
+    </>
+  );
+  const mainBlock = (
+    <>
       {el.type === 'text' && (
         <Section title={tr("Texto")}>
           <Field label={tr("Conteúdo")}><textarea className={cx(inputCls, 'h-16 resize-none py-1.5')} value={e.text} onChange={(ev) => P({ text: ev.target.value })} /></Field>
@@ -1881,16 +2112,46 @@ function Inspector({ el, project, time, selKey, onSelKey, onPatch, onPose, onDel
           {sensorField}
           <div className="grid grid-cols-2 gap-2">
             <Field label={tr("Casas decimais")}><Num value={e.decimals} min={0} max={3} onChange={(v) => P({ decimals: v })} /></Field>
-            <Field label={tr("Unidade")}><Seg value={e.unit ? 1 : 0} onChange={(v) => P({ unit: !!v })} options={[{ value: 1, label: tr("Mostrar") }, { value: 0, label: tr("Esconder") }]} /></Field>
+            <Field label={tr("Unidade")}><IconGroup items={[{ icon: <Eye size={15} />, title: tr("Mostrar a unidade"), active: !!e.unit, onClick: () => P({ unit: true }) }, { icon: <EyeOff size={15} />, title: tr("Esconder a unidade"), active: !e.unit, onClick: () => P({ unit: false }) }]} /></Field>
           </div>
-          <Field label={tr("Legenda acima do valor")}><input className={inputCls} value={e.label} placeholder={tr("Sem legenda")} onChange={(ev) => P({ label: ev.target.value })} /></Field>
+          {textBlock}
+          <Field label={tr("Legenda")}><input className={inputCls} value={e.label} placeholder={tr("Sem legenda")} onChange={(ev) => P({ label: ev.target.value })} /></Field>
           {e.label && (
-            <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-3 rounded-xl border border-line bg-surface-2/40 p-2.5">
+              <div className="grid grid-cols-[4fr_3fr] gap-2">
+                <Field label={tr("Lugar da legenda")}>
+                  <IconGroup items={[
+                    { icon: <PanelTop size={15} />, title: tr("Legenda em cima do valor"), active: (e.labelPos || 'top') === 'top', onClick: () => P({ labelPos: 'top' }) },
+                    { icon: <PanelBottom size={15} />, title: tr("Legenda embaixo do valor"), active: e.labelPos === 'bottom', onClick: () => P({ labelPos: 'bottom' }) },
+                    { icon: <PanelLeft size={15} />, title: tr("Legenda antes do valor"), active: e.labelPos === 'left', onClick: () => P({ labelPos: 'left' }) },
+                    { icon: <PanelRight size={15} />, title: tr("Legenda depois do valor"), active: e.labelPos === 'right', onClick: () => P({ labelPos: 'right' }) },
+                  ]} />
+                </Field>
+                {(e.labelPos || 'top') === 'top' || e.labelPos === 'bottom' ? (
+                  <Field label={tr("Alinhamento")}>
+                    <IconGroup items={[
+                      { icon: <AlignLeft size={15} />, title: tr("Alinhar à esquerda"), active: (e.labelAlign || e.align) === 'left', onClick: () => P({ labelAlign: 'left' }) },
+                      { icon: <AlignCenter size={15} />, title: tr("Centralizar"), active: (e.labelAlign || e.align) === 'center', onClick: () => P({ labelAlign: 'center' }) },
+                      { icon: <AlignRight size={15} />, title: tr("Alinhar à direita"), active: (e.labelAlign || e.align) === 'right', onClick: () => P({ labelAlign: 'right' }) },
+                    ]} />
+                  </Field>
+                ) : (
+                  <p className="self-end pb-1 text-[11px] leading-snug text-faint">{tr("Na mesma linha, a legenda segue o alinhamento do valor.")}</p>
+                )}
+              </div>
+              <Field label={tr("Fonte da legenda")}><FontPicker value={e.labelFont || e.font} project={project} onChange={(f) => P({ labelFont: f })} onImport={onImportFont} /></Field>
+              <div className="grid grid-cols-3 gap-2">
+                <Field label={tr("Tamanho")}><Num value={e.labelSize} min={6} max={80} onChange={(v) => P({ labelSize: v })} suffix="px" /></Field>
+                <Field label={tr("Peso")}>
+                  <select className={inputCls} value={e.labelWeight ?? 500} onChange={(ev) => P({ labelWeight: +ev.target.value })}>
+                    {[300, 400, 500, 600, 700, 800, 900].map((w) => <option key={w} value={w}>{w}</option>)}
+                  </select>
+                </Field>
+                <Field label={tr("Distância")} hint={tr("Distância entre a legenda e o valor")}><Num value={e.labelGap ?? ((e.labelPos === 'left' || e.labelPos === 'right') ? 6 : 0)} min={0} max={40} onChange={(v) => P({ labelGap: v })} suffix="px" /></Field>
+              </div>
               <Field label={tr("Cor da legenda")}><ColorField value={e.labelColor} onChange={(v) => P({ labelColor: v })} /></Field>
-              <Field label={tr("Tamanho da legenda")}><Num value={e.labelSize} min={6} max={80} onChange={(v) => P({ labelSize: v })} suffix="px" /></Field>
             </div>
           )}
-          {textBlock}
         </Section>
       )}
       {el.type === 'clock' && (
@@ -1912,10 +2173,7 @@ function Inspector({ el, project, time, selKey, onSelKey, onPatch, onPose, onDel
           <Field label={tr("Estilo")}>{variantPicker(e.variant || 'arc', [{ v: 'arc', label: tr("Arco") }, { v: 'dot', label: tr("Arco fino com ponto") }, { v: 'segments', label: tr("Anel de blocos") }, { v: 'needle', label: tr("Velocímetro") }], 'variant')}</Field>
           {(e.variant === 'segments' || e.variant === 'needle') && <Field label={e.variant === 'segments' ? tr("Quantidade de blocos") : tr("Quantidade de marcas")}><Num value={e.ticks || (e.variant === 'segments' ? 24 : 10)} min={2} max={60} onChange={(v) => P({ ticks: v })} /></Field>}
           {sensorField}{range}
-          <div className="grid grid-cols-2 gap-2">
-            <Field label={tr("Cor inicial")}><ColorField value={e.color} onChange={(v) => P({ color: v })} /></Field>
-            <Field label={tr("Cor final")}><ColorField value={e.color2} allowEmpty onChange={(v) => P({ color2: v })} /></Field>
-          </div>
+          <Field label={tr("Cor ou degradê")}><ColorField value={merged(e.color, e.color2, 90)} onChange={(v) => P({ color: v, color2: '' })} /></Field>
           <Field label={tr("Cor do trilho")}><ColorField value={e.track} onChange={(v) => P({ track: v })} /></Field>
           <Field label={tr("Espessura")}><Slider value={e.thickness} min={2} max={40} onChange={(v) => P({ thickness: v })} /></Field>
           <Field label={tr("Abertura do arco")}><Slider value={e.sweep} min={90} max={360} step={5} onChange={(v) => P({ sweep: v })} /></Field>
@@ -1936,10 +2194,7 @@ function Inspector({ el, project, time, selKey, onSelKey, onPatch, onPose, onDel
         <Section title={tr("Barra")}>
           <Field label={tr("Estilo")}>{variantPicker(e.variant || 'solid', [{ v: 'solid', label: tr("Barra") }, { v: 'thermo', label: tr("Termômetro") }, { v: 'battery', label: tr("Bateria") }], 'variant')}</Field>
           {sensorField}{range}
-          <div className="grid grid-cols-2 gap-2">
-            <Field label={tr("Cor inicial")}><ColorField value={e.color} onChange={(v) => P({ color: v })} /></Field>
-            <Field label={tr("Cor final")}><ColorField value={e.color2} allowEmpty onChange={(v) => P({ color2: v })} /></Field>
-          </div>
+          <Field label={tr("Cor ou degradê")}><ColorField value={merged(e.color, e.color2, 90)} onChange={(v) => P({ color: v, color2: '' })} /></Field>
           <Field label={tr("Cor do trilho")}><ColorField value={e.track} onChange={(v) => P({ track: v })} /></Field>
           <div className="grid grid-cols-2 gap-2">
             <Field label={tr("Arredondamento")}><Num value={e.radius} min={0} max={100} onChange={(v) => P({ radius: v })} /></Field>
@@ -1967,27 +2222,38 @@ function Inspector({ el, project, time, selKey, onSelKey, onPatch, onPose, onDel
         <Section title={tr("Imagem ou GIF")}>
           <Button size="sm" className="w-full" icon={<ImageIcon size={14} />} onClick={onPickImage}>{e.media ? tr("Trocar a imagem") : tr("Escolher uma imagem")}</Button>
           <Field label={tr("Encaixe")}><Seg value={e.fit} onChange={(v) => P({ fit: v })} options={[{ value: 'cover', label: tr("Preencher") }, { value: 'contain', label: tr("Caber") }, { value: 'fill', label: tr("Esticar") }]} /></Field>
-          <Field label={tr("Arredondamento")}><Num value={e.radius} min={0} max={500} onChange={(v) => P({ radius: v })} /></Field>
+          <Field label={tr("Arredondamento")}><Num value={e.radius} min={0} max={200} onChange={(v) => P({ radius: v })} /></Field>
           <Field label={tr("Velocidade do GIF")}><Seg value={e.speed} onChange={(v) => P({ speed: v })} options={[0.5, 1, 1.5, 2].map((s) => ({ value: s, label: `${s.toLocaleString(LOCALE)}×` }))} /></Field>
         </Section>
       )}
       {el.type === 'rect' && (
         <Section title={tr("Forma")}>
           <Field label={tr("Tipo")}>{variantPicker(e.shape || 'rect', [{ v: 'rect', label: tr("Retângulo") }, { v: 'ellipse', label: tr("Círculo") }, { v: 'ring', label: tr("Anel") }, { v: 'line', label: tr("Linha") }], 'shape')}</Field>
-          <div className="grid grid-cols-2 gap-2">
-            <Field label={tr("Cor")}><ColorField value={e.fill} onChange={(v) => P({ fill: v })} /></Field>
-            <Field label={tr("Segunda cor")}><ColorField value={e.fill2} allowEmpty onChange={(v) => P({ fill2: v })} /></Field>
-          </div>
-          {e.fill2 && <Field label={tr("Ângulo do degradê")}><Slider value={e.angle} min={0} max={360} step={5} onChange={(v) => P({ angle: v })} /></Field>}
-          <Field label={tr("Arredondamento")}><Num value={e.radius} min={0} max={500} onChange={(v) => P({ radius: v })} /></Field>
+          <Field label={tr("Cor ou degradê")}><ColorField value={merged(e.fill, e.fill2, e.angle ?? 90)} onChange={(v) => P({ fill: v, fill2: '' })} /></Field>
+          <Field label={tr("Arredondamento")}><Num value={e.radius} min={0} max={200} onChange={(v) => P({ radius: v })} /></Field>
           <div className="grid grid-cols-2 gap-2">
             <Field label={tr("Cor da borda")}><ColorField value={e.stroke} allowEmpty onChange={(v) => P({ stroke: v })} /></Field>
-            <Field label={tr("Espessura da borda")}><Num value={e.strokeW} min={0} max={20} onChange={(v) => P({ strokeW: v })} /></Field>
+            <Field label={tr("Espessura da borda")}><Num value={e.strokeW} min={0} max={40} onChange={(v) => P({ strokeW: v })} /></Field>
           </div>
+          <Toggle checked={!!e.dashed} onChange={(v) => P({ dashed: v })} label={tr("Borda tracejada")} />
         </Section>
       )}
-      {zones}
-      {glow}
+    </>
+  );
+  const blocks: Record<string, React.ReactNode> = { main: mainBlock, pos: posBlock, anim: animBlock, zones, glow };
+  return (
+    <div>
+      <div className="flex items-center gap-2 px-4 pb-1 pt-4">
+        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent">{ICON[el.type]}</span>
+        <input className="min-w-0 flex-1 rounded-md bg-transparent px-1 text-[13.5px] font-semibold outline-none focus:bg-surface-2" value={el.name}
+          onChange={(ev) => P({ name: ev.target.value })} />
+        <Button size="sm" variant="ghost" icon={<Copy size={14} />} onClick={onDuplicate} title={tr("Duplicar (Ctrl+D)")} />
+        <Button size="sm" variant="ghost" icon={<Trash2 size={14} />} onClick={onDelete} title={tr("Apagar (Delete)")} />
+      </div>
+
+      {order.map((k) => blocks[k] ? (
+        <Movable key={k} id={k} onMove={move}>{blocks[k]}</Movable>
+      ) : null)}
     </div>
   );
 }

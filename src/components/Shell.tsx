@@ -327,6 +327,7 @@ export function TopBar() {
         );
       })()}
       <div className="no-drag flex items-center gap-1 pl-2">
+        {window.cc.isTest && <DevRefreshButton />}
         <UpdatePill />
         <UpdateCheckButton />
         <ActivityCenter />
@@ -349,6 +350,29 @@ export function TopBar() {
 
 /** Aviso de atualização no topo: um clique baixa e instala em segundo plano. */
 /** Versão atual e botão de buscar atualização (canto superior direito). */
+/**
+ * Só na versão de teste: mostra a compilação nova sem fechar o app. O botão fica verde quando existe uma compilação
+ * mais nova que a tela aberta. O atalho F5 faz o mesmo.
+ */
+function DevRefreshButton() {
+  const [st, setSt] = useState({ renderer: false, main: false });
+  useEffect(() => {
+    window.cc.devState?.().then(setSt);
+    const off = window.cc.onDevBuilt?.(setSt);
+    const key = (e: KeyboardEvent) => { if (e.key === 'F5') { e.preventDefault(); window.cc.devRefresh?.(); } };
+    window.addEventListener('keydown', key);
+    return () => { off?.(); window.removeEventListener('keydown', key); };
+  }, []);
+  const fresh = st.renderer || st.main;
+  return (
+    <button onClick={() => window.cc.devRefresh?.()}
+      title={st.main ? tr("Existe uma compilação nova do processo principal. O CleanCode reinicia para carregar a versão nova. Atalho: F5.") : fresh ? tr("Existe uma compilação nova. O CleanCode recarrega as telas sem fechar. Atalho: F5.") : tr("Recarrega as telas do app de teste. Atalho: F5.")}
+      className={cx('flex h-7 items-center gap-1 rounded-md px-2 text-xs transition-colors', fresh ? 'bg-accent-soft text-accent hover:bg-accent/20' : 'text-muted hover:bg-hover hover:text-fg')}>
+      <RefreshCw size={14} className={fresh ? 'animate-pulse' : ''} /> {tr("Atualizar teste")}
+    </button>
+  );
+}
+
 function UpdateCheckButton() {
   const { update, info, toast } = useApp();
   const [checking, setChecking] = useState(false);

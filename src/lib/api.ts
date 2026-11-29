@@ -165,6 +165,11 @@ interface CC {
   previewSensors?: string;
   /** a tela da bomba está liberada neste computador */
   lcdAllowed?: boolean;
+  /** versão de teste (fora do instalador) e o botão que mostra a compilação nova */
+  isTest?: boolean;
+  devState?(): Promise<{ renderer: boolean; main: boolean }>;
+  devRefresh?(): Promise<boolean>;
+  onDevBuilt?(cb: (d: { renderer: boolean; main: boolean }) => void): () => void;
   /** reinicia o CleanCode */
   relaunch(): Promise<boolean>;
   info(): Promise<AppInfo>;
@@ -216,6 +221,7 @@ interface CC {
   lcdSetColorOrder(order: 'bgr' | 'rgb'): Promise<LcdStatus>;
   lcdTestColors(): Promise<{ ok: boolean; message: string }>;
   lcdFonts(): Promise<string[]>;
+  lcdSensorRate(ms: number): void;
   lcdSetEnabled(on: boolean): Promise<{ ok: boolean; message: string }>;
   lcdRemove(): Promise<{ ok: boolean; message: string }>;
   lcdRestart(endAsus: boolean): Promise<{ ok: boolean; message: string }>;

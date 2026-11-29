@@ -897,6 +897,24 @@ static class Program
         }
     }
 
+    /// Intervalo entre leituras. Normalmente 1 segundo. A tela da bomba pode pedir leituras mais rápidas (de 250 a 1000 ms)
+    /// pelo arquivo %LOCALAPPDATA%\CleanCode\lhm-rate.txt ("ms<TAB>validade em ms desde 1970"). O pedido vale por 15
+    /// segundos e o app renova a cada 5. Se o app fechar, o pedido vence e a leitura volta a 1 segundo.
+    static int ReadInterval()
+    {
+        try
+        {
+            string f = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CleanCode", "lhm-rate.txt");
+            if (!File.Exists(f)) return 1000;
+            var parts = File.ReadAllText(f).Trim().Split('\t');
+            long until; int ms;
+            if (parts.Length < 2 || !int.TryParse(parts[0], out ms) || !long.TryParse(parts[1], out until)) return 1000;
+            if (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() > until) return 1000;
+            return Math.Max(250, Math.Min(1000, ms));
+        }
+        catch { return 1000; }
+    }
+
     static bool AppRunning()
     {
         try { return Process.GetProcessesByName("CleanCode").Length > 0; } catch { return true; }
@@ -1025,7 +1043,7 @@ static class Program
             {
                 try { stdout.WriteLine(json); } catch { break; } // o app fechou a saída
             }
-            if (!once) Thread.Sleep(1000);
+            if (!once) Thread.Sleep(ReadInterval());
             // modo tarefa: encerra quando o CleanCode não está mais aberto (duas checagens seguidas),
             // com uma folga no início para o app abrir depois do logon
             if (outFile != null && started.Elapsed.TotalSeconds > 30)

@@ -38,7 +38,7 @@ function cpuTimes() {
 function cpuLoad(): number {
   const now = { ...cpuTimes(), at: Date.now() };
   const prev = prevCpu;
-  if (prev && now.at - prev.at < 900) return lastLoad;
+  if (prev && now.at - prev.at < 400) return lastLoad;
   prevCpu = now;
   if (!prev || now.total <= prev.total) return lastLoad;
   const dt = now.total - prev.total;
