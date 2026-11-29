@@ -2210,7 +2210,7 @@ function Inspector({ el, project, time, selKey, onSelKey, onPatch, onPose, onDel
           <Toggle checked={e.auto} onChange={(v) => P({ auto: v })} label={tr("Ajustar a escala sozinho")} />
           {!e.auto && range}
           <Field label={tr("Período mostrado")}>
-            <Seg value={e.seconds} onChange={(v) => P({ seconds: v })} options={[30, 60, 120, 300].map((s) => ({ value: s, label: s < 60 ? `${s} s` : `${s / 60} min` }))} />
+            <Seg value={e.seconds} onChange={(v) => P({ seconds: v })} options={[5, 15, 30, 60, 120, 300].map((s) => ({ value: s, label: s < 60 ? `${s} s` : `${s / 60} min` }))} />
           </Field>
           <Field label={tr("Cor da linha")}><ColorField value={e.color} onChange={(v) => P({ color: v })} /></Field>
           <Field label={tr("Espessura da linha")}><Slider value={e.line} min={1} max={6} step={0.5} onChange={(v) => P({ line: v })} /></Field>
