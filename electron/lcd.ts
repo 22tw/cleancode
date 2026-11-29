@@ -325,6 +325,7 @@ async function apply() {
   }
 }
 
+let selfUpdateAt = 0;
 async function status(): Promise<LcdStatus> {
   await probe();
   // o helper não conectou: tenta abrir de novo (a cada 8 segundos, no máximo)
@@ -332,7 +333,12 @@ async function status(): Promise<LcdStatus> {
   while (recent.length && Date.now() - recent[0] > 3000) recent.shift();
   const exists = isAdmin() ? true : await taskExists();
   const needsSetup = enabled && !sock && !exists;
-  const helperOutdated = !isAdmin() && exists && !(await taskReady());
+  let helperOutdated = !isAdmin() && exists && !(await taskReady());
+  // a cópia da tarefa se atualiza sozinha quando abre: pede para o programa da tela fechar, e o CleanCode abre de novo
+  if (helperOutdated && enabled && Date.now() - selfUpdateAt > 60000) {
+    selfUpdateAt = Date.now();
+    if (sock) sendCommand('CCRS'); else kick().catch(() => {});
+  }
   // a bomba recusa os quadros: pergunta ao programa da tela quem segura a tela (no máximo a cada 5 segundos)
   if (sock && link === 'busy' && Date.now() - holderAskedAt > 5000) { holderAskedAt = Date.now(); sendCommand('CCWH'); }
   if (link === 'live') holder = '';
@@ -445,6 +451,10 @@ export function setupLcd(opts: { url: (hash: string) => { url?: string; file?: s
   ipcMain.handle('lcd:status', () => status());
   ipcMain.handle('lcd:setEnabled', async (_e, on: boolean) => {
     enabled = !!on; saveSettings();
+    if (enabled && process.platform === 'win32' && !isAdmin() && !(await taskReady())) {
+      // primeiro tenta a troca sozinha da cópia (sem pedir permissão); só cria a tarefa de novo se ela não der certo
+      if (await taskExists()) { kickAt = 0; await kick(); for (let i = 0; i < 20 && !(await taskReady()); i++) await new Promise((r) => setTimeout(r, 500)); }
+    }
     if (enabled && process.platform === 'win32' && !isAdmin() && !(await taskReady())) {
       const r = await setup();
       if (!r.ok) { enabled = false; saveSettings(); await apply(); return r; }

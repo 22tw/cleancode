@@ -218,12 +218,22 @@ export async function scanStatus(): Promise<ScanStatus> {
  * O programa roda como administrador, então o Windows pede a sua permissão uma vez. Se você recusar, o app não pergunta
  * de novo nesta versão, e o botão do Monitor de hardware refaz a varredura quando você quiser.
  */
+async function refreshTaskCopy(): Promise<boolean> {
+  try { await beforeTaskStop(); } catch { /* segue */ }
+  await run('schtasks.exe', ['/End', '/TN', TASK], 15000);
+  await run('schtasks.exe', ['/Run', '/TN', TASK], 15000);
+  for (let i = 0; i < 20 && !copyCurrent(); i++) await new Promise((r) => setTimeout(r, 500));
+  afterTaskStart();
+  return copyCurrent();
+}
 export async function autoRefresh() {
   const exe = helperPath(); if (!exe || running) return;
   autoChecking = true;
   try {
     if (!(await run('schtasks.exe', ['/Query', '/TN', TASK], 15000)).ok) return; // a varredura nunca foi feita
     if (copyCurrent()) return;
+    // a cópia da tarefa se atualiza sozinha quando abre (ver SelfUpdate no helper): reabre a tarefa e espera a troca
+    if (await refreshTaskCopy()) { taskInstalled = null; return; }
     const cur = sha(exe);
     if (!cur || scanLoad().triedSha === cur) return;
     scanSave({ triedSha: cur });

@@ -959,6 +959,8 @@ static class Program
             Adlx.Shutdown();
             Environment.Exit(0);
         }
+        // modo tarefa: se o CleanCode instalado trouxe uma versão nova deste programa, troca a cópia e abre de novo
+        if (args.Contains("--loop") && SelfUpdate.Run(args, "cc-lhm", "cc-lhm.exe")) return 0;
         bool once = args.Contains("--once");
         int oi = Array.IndexOf(args, "--out");
         string outFile = oi >= 0 && oi + 1 < args.Length ? args[oi + 1] : null;
@@ -1058,5 +1060,75 @@ static class Program
         if (!risky.IsAlive) { try { c.Close(); } catch { /* */ } }
         Environment.Exit(0);
         return 0;
+    }
+}
+
+/// Atualização sozinha da cópia que roda pela tarefa agendada. A tarefa roda a cópia de Arquivos de Programas\CleanCode Helpers.
+/// Quando o CleanCode instalado traz uma versão diferente deste programa (em Arquivos de Programas\CleanCode\resources), a cópia
+/// se troca pela versão nova e abre de novo, sem pedir a varredura nem a permissão de administrador outra vez.
+/// Só copia de uma pasta que nenhum usuário comum consegue alterar: se a pasta ou o arquivo de origem aceitarem gravação por
+/// usuários comuns, a cópia não acontece.
+static class SelfUpdate
+{
+    static string Hash(string f)
+    {
+        using (var s = System.Security.Cryptography.SHA256.Create())
+        using (var fs = File.OpenRead(f)) return BitConverter.ToString(s.ComputeHash(fs));
+    }
+
+    static bool UserWritable(System.Security.AccessControl.FileSystemSecurity sec)
+    {
+        var weak = new[] { "S-1-1-0", "S-1-5-11", "S-1-5-32-545", "S-1-5-4" }; // Todos, Usuários autenticados, Usuários, Interativo
+        var write = System.Security.AccessControl.FileSystemRights.WriteData | System.Security.AccessControl.FileSystemRights.AppendData
+            | System.Security.AccessControl.FileSystemRights.Delete | System.Security.AccessControl.FileSystemRights.ChangePermissions
+            | System.Security.AccessControl.FileSystemRights.TakeOwnership | System.Security.AccessControl.FileSystemRights.WriteAttributes;
+        foreach (System.Security.AccessControl.FileSystemAccessRule r in sec.GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier)))
+        {
+            if (r.AccessControlType != System.Security.AccessControl.AccessControlType.Allow) continue;
+            if (Array.IndexOf(weak, r.IdentityReference.Value) < 0) continue;
+            if ((r.FileSystemRights & write) != 0) return true;
+        }
+        return false;
+    }
+
+    static string Quote(string a) { return a.Length > 0 && a.IndexOfAny(new[] { ' ', '\t', '"' }) < 0 ? a : "\"" + a.Replace("\"", "\\\"") + "\""; }
+
+    /// Devolve true quando a versão nova foi copiada e aberta. Nesse caso, quem chamou deve fechar.
+    public static bool Run(string[] args, string sub, string exeName)
+    {
+        string me = null, old = null;
+        try
+        {
+            me = Process.GetCurrentProcess().MainModule.FileName;
+            string dir = Path.GetDirectoryName(me);
+            string pf = Environment.GetEnvironmentVariable("ProgramW6432") ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            // sobras de uma troca anterior
+            foreach (var f in Directory.GetFiles(dir, "*.old-*", SearchOption.AllDirectories)) { try { File.Delete(f); } catch { } }
+            if (!dir.StartsWith(Path.Combine(pf, "CleanCode Helpers") + "\\", StringComparison.OrdinalIgnoreCase)) return false;
+            string srcDir = Path.Combine(Path.Combine(Path.Combine(pf, "CleanCode"), "resources"), sub);
+            string src = Path.Combine(srcDir, exeName);
+            if (!File.Exists(src) || Hash(src) == Hash(me)) return false;
+            if (UserWritable(Directory.GetAccessControl(srcDir)) || UserWritable(File.GetAccessControl(src))) return false;
+            string tag = ".old-" + Guid.NewGuid().ToString("N").Substring(0, 8);
+            old = me + tag;
+            File.Move(me, old); // o Windows deixa renomear um programa aberto
+            foreach (var f in Directory.GetFiles(srcDir, "*", SearchOption.AllDirectories))
+            {
+                string to = Path.Combine(dir, f.Substring(srcDir.Length).TrimStart('\\'));
+                Directory.CreateDirectory(Path.GetDirectoryName(to));
+                try { File.Copy(f, to, true); }
+                catch (IOException) { File.Move(to, to + tag); File.Copy(f, to, true); } // arquivo em uso por esta cópia
+            }
+            var parts = new List<string>();
+            foreach (var a in args) parts.Add(Quote(a));
+            Process.Start(new ProcessStartInfo(me, string.Join(" ", parts.ToArray())) { UseShellExecute = false, WorkingDirectory = dir });
+            return true;
+        }
+        catch
+        {
+            // não deu certo: volta a cópia antiga para o lugar, se ela saiu de lá
+            try { if (old != null && File.Exists(old) && !File.Exists(me)) File.Move(old, me); } catch { }
+            return false;
+        }
     }
 }
