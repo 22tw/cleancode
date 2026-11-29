@@ -36,7 +36,9 @@ declare const __FEED_ID__: string;
 const DEFAULT_UPDATE_SOURCE = typeof __UPDATE_SOURCE__ === 'string' ? __UPDATE_SOURCE__ : '';
 const FEED_ID = typeof __FEED_ID__ === 'string' ? __FEED_ID__ : '';
 const isDev = !app.isPackaged && process.env.CC_DEV === '1';
-app.setAppUserModelId('com.cleancode.app');
+// o app de teste tem uma identidade própria no Windows. Com a mesma do instalado, a barra de tarefas juntava os dois
+// e mostrava o ícone verde do atalho do CleanCode instalado, e não o ícone cinza do teste.
+app.setAppUserModelId(app.isPackaged ? 'com.cleancode.app' : 'com.cleancode.app.teste');
 // Perfis separados: execução de desenvolvimento e perfis isolados (CLEANCODE_PROFILE) não
 // compartilham configurações nem o bloqueio de instância única com o app instalado.
 if (process.env.CLEANCODE_PROFILE) app.setPath('userData', path.join(app.getPath('appData'), 'CleanCode-' + process.env.CLEANCODE_PROFILE.replace(/[^\w-]/g, '')));
