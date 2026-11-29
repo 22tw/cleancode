@@ -248,15 +248,8 @@ export function FanWizard({ open, onClose, candidates, live, nameOf, onName }: {
               <div className="mt-3 flex items-start gap-2 border-t border-[var(--line)] pt-3 text-[12.5px]">
                 <Loader2 size={14} className="mt-0.5 shrink-0 animate-spin text-[var(--accent)]" /><span>{step}</span>
               </div>
-            </div>
-
-            {/* saídas */}
-            <div className="flex min-w-0 flex-col gap-2">
-              <div className="no-scrollbar max-h-[300px] space-y-1.5 overflow-y-auto pr-0.5">
-                {fans.map((f, i) => <OutputRow key={f.id} name={nameOf(f)} row={rows[f.id]} active={f.id === active} rpm={rows[f.id]?.sensor ? lastSpeeds.current.get(rows[f.id].sensor!) : (f.id === active ? activeRpm : undefined)} color={tone(i)} />)}
-              </div>
-              {/* linha do tempo */}
-              <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2">
+              {/* linha do tempo, embaixo da fan */}
+              <div className="mt-3 border-t border-[var(--line)] pt-3">
                 <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">{tr("Acontecimentos")}</div>
                 <ul className="space-y-1">
                   {events.map((e) => (
@@ -266,6 +259,13 @@ export function FanWizard({ open, onClose, candidates, live, nameOf, onName }: {
                     </li>
                   ))}
                 </ul>
+              </div>
+            </div>
+
+            {/* saídas */}
+            <div className="flex min-w-0 flex-col gap-2">
+              <div className="no-scrollbar max-h-[560px] space-y-1.5 overflow-y-auto pr-0.5">
+                {fans.map((f, i) => <OutputRow key={f.id} name={nameOf(f)} row={rows[f.id]} active={f.id === active} rpm={rows[f.id]?.sensor ? lastSpeeds.current.get(rows[f.id].sensor!) : (f.id === active ? activeRpm : undefined)} color={tone(i)} />)}
               </div>
             </div>
           </div>
@@ -410,7 +410,18 @@ function OutputRow({ name, row, active, rpm, color }: { name: string; row?: Row;
   );
 }
 
+/** Explica, em palavras simples, como a fan se comporta nas velocidades baixas. */
+function describe(r: Row | undefined, pump: boolean): string {
+  if (!r) return '';
+  const min = [...r.points].sort((a, b) => a[0] - b[0])[0]?.[1];
+  if (pump) return tr("A bomba nunca desce abaixo de 60%, por segurança. Por isso, ela gira sempre, no mínimo a {0} RPM.", fmt(min));
+  if (r.stop === undefined) return tr("Esta fan nunca desliga: mesmo pedindo 0%, ela continua girando a {0} RPM.", fmt(min));
+  if (r.start === undefined) return tr("Esta fan desliga em {0}% ou menos, e não voltou a girar até {1}%.", r.stop, Math.min(100, r.stop + 30));
+  return tr("Esta fan desliga em {0}% ou menos. Para voltar a girar, ela precisa de pelo menos {1}%.", r.stop, r.start);
+}
+
 function Results({ fans, rows, nameOf, onName, elapsed }: { fans: FanControlInfo[]; rows: Record<string, Row>; nameOf: (f: FanControlInfo) => string; onName: (id: string, patch: Partial<FanConfig>) => void; elapsed: number }) {
+  const isPump = (f: FanControlInfo) => /bomba|pump/i.test(nameOf(f));
   const count = (s: Status) => fans.filter((f) => rows[f.id]?.status === s).length;
   const ok = count('ready'), empty = count('empty'), nf = count('nofollow');
   return (
@@ -435,7 +446,7 @@ function Results({ fans, rows, nameOf, onName, elapsed }: { fans: FanControlInfo
               </div>
               <div className="mt-0.5 text-[12px] text-muted">
                 {r?.status === 'nofollow' ? tr("Tem uma fan girando, mas o RPM não mudou com o pedido. Ela pode estar num hub que não segue a placa.")
-                  : r?.stop !== undefined ? tr("Para em {0}% e volta a girar em {1}%.", r.stop, r.start ?? '—') : tr("Não para nem em 0%.")}
+                  : describe(r, isPump(f))}
               </div>
               {r?.points.length ? <MiniCurve points={r.points} max={r.max || 1} color={tone(i)} /> : null}
               <input list="fan-names" defaultValue={nameOf(f)} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== nameOf(f)) onName(f.id, { label: v, pump: /bomba|pump/i.test(v) || undefined }); }}
