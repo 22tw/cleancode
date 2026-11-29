@@ -533,7 +533,7 @@ function Editor({ fan, cfg, temps, onChange, live }: { fan: FanControlInfo; cfg?
           <span className="mt-[5px] h-2 w-2 shrink-0 rounded-full" style={{ background: TONE[s.tone] }} />
           <span className={s.tone === 'idle' || s.tone === 'ok' ? 'text-muted' : ''}>{s.long}</span>
         </div>
-        {!locked && (fan.status?.error === 'norpm' || fan.status?.error === 'refused') && <div className="mt-2"><FanHelp defaultOpen compact /></div>}
+        {!locked && (fan.status?.error === 'norpm' || fan.status?.error === 'refused') && <div className="mt-2"><FanHelp compact /></div>}
         {pump && <div className="mt-1 text-[12px] text-muted">{tr("Como bomba do water cooler, esta saída nunca fica abaixo de {0}%.", PUMP_MIN)}</div>}
         {/* placa AMD: o 0% liga o Zero RPM do driver */}
         {fan.id.startsWith("/gpu-amd/") && mode !== "auto" && <div className="mt-1 text-[12px] text-muted">{tr("Em 0%, a ventoinha para enquanto a placa está fria e volta a girar quando ela esquenta (Zero RPM).")}</div>}

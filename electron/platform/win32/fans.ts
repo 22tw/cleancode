@@ -5,7 +5,7 @@
 //   tarefa devolve cada ventoinha ao modo automático da placa.
 // - A tarefa calcula as curvas com as leituras dela, uma vez por segundo, e aplica a proteção de temperatura
 //   (100% quando o processador ou a placa de vídeo chega a 90 °C). O formato do arquivo está em Program.cs (Fans).
-import { app } from 'electron';
+import { app, powerMonitor } from 'electron';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -66,7 +66,12 @@ let started = false;
 export function apply(cfg: Record<string, FanConfig> | undefined) {
   // ao sair do app, a tarefa solta as ventoinhas na hora (ela também fecha logo depois, quando percebe que o app fechou).
   // Só a cópia do app que aplicou as configurações faz isso: uma segunda cópia que abre e fecha logo não mexe em nada.
-  if (!started) { started = true; app.on('will-quit', () => { paused = true; write(0); }); }
+  if (!started) {
+    started = true; app.on('will-quit', () => { paused = true; write(0); });
+    // ao acordar da suspensão, o pedido é renovado na hora (durante o sono, a validade dele venceu e a tarefa soltou as
+    // ventoinhas); sem isso, as ventoinhas ficavam no modo da BIOS até a próxima renovação
+    powerMonitor.on('resume', () => { if (wanted()) pump(); });
+  }
   config = cfg || {};
   pump();
   if (wanted() && !timer) timer = setInterval(pump, BEAT);

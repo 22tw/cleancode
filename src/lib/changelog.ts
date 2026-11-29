@@ -5,6 +5,16 @@ export interface Release { version: string; date: string; headline: string; grou
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.4.38', date: '2026-11-28', headline: 'Ventoinhas firmes depois da suspensão',
+    groups: [
+      { title: 'Ventoinhas', icon: 'chip', items: [
+        'Depois que o PC volta da suspensão ou da hibernação, o CleanCode aplica de novo a velocidade de todas as ventoinhas. Antes, a placa voltava ao modo da BIOS ao acordar, a ventoinha podia ir para 100%, e o app achava que a placa não obedecia.',
+        'O CleanCode escreve o valor de cada ventoinha de novo a cada 5 segundos, como o Fan Control faz. Se a BIOS ou outro programa mudar a ventoinha por um instante, ele retoma sozinho, e só considera a placa desobediente depois de 20 segundos seguidos.',
+        'A ajuda para fazer uma ventoinha obedecer aparece fechada, e você abre quando quiser.',
+      ] },
+    ],
+  },
+  {
     version: '1.4.37', date: '2026-11-28', headline: 'Assumir o controle das ventoinhas',
     groups: [
       { title: 'Ventoinhas', icon: 'chip', items: [

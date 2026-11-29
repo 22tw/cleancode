@@ -530,7 +530,16 @@ static class Program
         static readonly Dictionary<string, DateTime> RefusedAt = new Dictionary<string, DateTime>();
         // ventoinhas soltas há pouco: depois de 3 segundos, o registro anota o que a placa informa
         static readonly Dictionary<string, KeyValuePair<IControl, int>> Released = new Dictionary<string, KeyValuePair<IControl, int>>();
-        const float Tolerance = 8f; const int MismatchLimit = 6;
+        // a placa só é considerada desobediente depois de 20 leituras seguidas diferentes, com o valor reescrito a cada leitura
+        // nesse meio-tempo. Antes eram 6 leituras sem reescrever: depois de uma suspensão ou de uma briga curta com a BIOS, a
+        // ventoinha era solta à toa
+        const float Tolerance = 8f; const int MismatchLimit = 20;
+        // o valor é escrito de novo a cada 5 leituras, mesmo sem mudar (como o Fan Control faz): se a BIOS ou outro programa
+        // trocar o modo do chip por um instante, o CleanCode retoma sozinho
+        const int ReassertEvery = 5;
+        static int tickN;
+        // hora da última leitura: um intervalo grande entre duas leituras quer dizer que o PC suspendeu ou hibernou
+        static DateTime lastTickAt = DateTime.MinValue;
         // conferência pelo RPM: algumas ventoinhas aceitam o comando no registro, mas não mudam de velocidade (por exemplo, uma
         // ventoinha controlada por outro aparelho, que só manda o RPM para a placa). Quando o pedido fica 25 pontos ou mais longe
         // do valor de antes, a tarefa espera 8 segundos e confere se o RPM subiu (ou desceu) pelo menos 10%.
@@ -610,6 +619,17 @@ static class Program
         {
             lock (L)
             {
+                // o PC voltou da suspensão ou da hibernação: o chip das ventoinhas volta ao modo da BIOS ao acordar, mas o
+                // CleanCode ainda achava que o valor dele estava aplicado e não escrevia de novo. A placa seguia a BIOS (às vezes
+                // em 100%), e a conferência achava que ela não obedecia. Agora tudo é aplicado de novo, do zero
+                var nowTick = DateTime.UtcNow;
+                if (lastTickAt != DateTime.MinValue && (nowTick - lastTickAt).TotalSeconds > 15)
+                {
+                    Log("o PC voltou da suspensão (" + ((int)(nowTick - lastTickAt).TotalSeconds) + " segundos sem leituras); o CleanCode aplica de novo todas as ventoinhas");
+                    Applied.Clear(); Mismatch.Clear(); Refused.Clear(); RefusedAt.Clear(); RpmRef.Clear();
+                }
+                lastTickAt = nowTick;
+                tickN++;
                 var controls = new Dictionary<string, IControl>();
                 var sensors = new Dictionary<string, ISensor>();
                 var fanOf = new Dictionary<string, ISensor>();
@@ -688,6 +708,9 @@ static class Program
                         float lo = amd ? 0 : Math.Max(0, ctl.MinSoftwareValue), hi = ctl.MaxSoftwareValue > lo ? Math.Min(100, ctl.MaxSoftwareValue) : 100;
                         pct = Math.Max(lo, Math.Min(hi, pct));
                         bool changed = false;
+                        // reescrever o mesmo valor: quando a placa informa outro valor (a conferência está contando) e, nas
+                        // ventoinhas da placa-mãe, a cada 5 leituras. Isso não conta como mudança para a conferência pelo RPM
+                        bool reassert = Touched.ContainsKey(w.Id) && Applied.ContainsKey(w.Id) && (Mismatch.ContainsKey(w.Id) || (!amd && tickN % ReassertEvery == 0));
                         if (!Applied.TryGetValue(w.Id, out var prev) || Math.Abs(prev - pct) >= 0.5f || (!amd && ctl.ControlMode != ControlMode.Software))
                         {
                             changed = true;
@@ -697,6 +720,12 @@ static class Program
                             else ctl.SetSoftware(pct);
                             Applied[w.Id] = pct;
                             if (!Touched.ContainsKey(w.Id)) { Touched[w.Id] = ctl; Released.Remove(w.Id); Log("ventoinha " + w.Id + ": o CleanCode assumiu o controle (" + w.Mode + "); antes, a placa informava " + Pct(read) + " e " + Rpm(fanOf, w.Id)); }
+                        }
+                        else if (reassert)
+                        {
+                            if (Mismatch.TryGetValue(w.Id, out var mm) && mm == 1) Log("ventoinha " + w.Id + ": a placa informou " + Pct(read) + " em vez de " + Pct(pct) + "; o CleanCode aplica o valor de novo");
+                            if (amd) { var err = Adlx.Set(w.Id, pct); if (err != null) throw new Exception("ADLX: " + err); }
+                            else ctl.SetSoftware(pct);
                         }
                         // conferência pelo RPM (uma vez por ventoinha, depois de uma mudança grande)
                         if (!frozen && RpmRef.TryGetValue(w.Id, out var rc) && !rc.Verified && fanOf.TryGetValue(w.Id, out var fanNow) && fanNow.Value.HasValue)
