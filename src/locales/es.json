@@ -3057,5 +3057,10 @@
  "Atualizar teste": "Actualizar prueba",
  "Existe uma compilação nova do processo principal. O CleanCode reinicia para carregar a versão nova. Atalho: F5.": "Hay una compilación nueva del proceso principal. CleanCode se reinicia para cargar la versión nueva. Atajo: F5.",
  "Existe uma compilação nova. O CleanCode recarrega as telas sem fechar. Atalho: F5.": "Hay una compilación nueva. CleanCode recarga las pantallas sin cerrarse. Atajo: F5.",
- "Recarrega as telas do app de teste. Atalho: F5.": "Recarga las pantallas de la app de prueba. Atajo: F5."
+ "Recarrega as telas do app de teste. Atalho: F5.": "Recarga las pantallas de la app de prueba. Atajo: F5.",
+ "Sensores mais rápidos e varredura que dura entre as atualizações": "Sensores más rápidos y un escaneo que dura entre actualizaciones",
+ "Os sensores ao vivo chegavam com uns 4 segundos de atraso, mesmo com a atualização em meio segundo. Agora, os valores chegam assim que o programa dos sensores lê o hardware.": "Los sensores en vivo llegaban con unos 4 segundos de retraso, incluso con la actualización en medio segundo. Ahora, los valores llegan en cuanto el programa de sensores lee el hardware.",
+ "Antes, cada atualização do CleanCode apagava a cópia do programa dos sensores, e você precisava refazer a varredura. Agora, essa cópia fica numa pasta que as atualizações não apagam.": "Antes, cada actualización de CleanCode borraba la copia del programa de sensores, y tenías que repetir el escaneo. Ahora, esa copia queda en una carpeta que las actualizaciones no borran.",
+ "Quando uma atualização traz uma versão nova do programa dos sensores, ele se atualiza sozinho, sem pedir a varredura nem a permissão de administrador de novo.": "Cuando una actualización trae una versión nueva del programa de sensores, se actualiza solo, sin pedir el escaneo ni el permiso de administrador otra vez.",
+ "Como a cópia mudou de pasta, o CleanCode pede a varredura mais uma vez depois desta atualização. Nas próximas, isso não acontece mais.": "Como la copia cambió de carpeta, CleanCode pide el escaneo una vez más después de esta actualización. En las próximas, esto ya no ocurre."
 }

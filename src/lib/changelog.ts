@@ -5,6 +5,17 @@ export interface Release { version: string; date: string; headline: string; grou
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.4.44', date: '2026-11-29', headline: 'Sensores mais rápidos e varredura que dura entre as atualizações',
+    groups: [
+      { title: 'Monitor de hardware', icon: 'chip', items: [
+        'Os sensores ao vivo chegavam com uns 4 segundos de atraso, mesmo com a atualização em meio segundo. Agora, os valores chegam assim que o programa dos sensores lê o hardware.',
+        'Antes, cada atualização do CleanCode apagava a cópia do programa dos sensores, e você precisava refazer a varredura. Agora, essa cópia fica numa pasta que as atualizações não apagam.',
+        'Quando uma atualização traz uma versão nova do programa dos sensores, ele se atualiza sozinho, sem pedir a varredura nem a permissão de administrador de novo.',
+        'Como a cópia mudou de pasta, o CleanCode pede a varredura mais uma vez depois desta atualização. Nas próximas, isso não acontece mais.',
+      ] },
+    ],
+  },
+  {
     version: '1.4.43', date: '2026-11-29', headline: 'Varredura do hardware sem alertas de antivírus',
     groups: [
       { title: 'Monitor de hardware', icon: 'chip', items: [

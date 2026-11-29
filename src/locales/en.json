@@ -3239,5 +3239,10 @@
  "Atualizar teste": "Refresh test",
  "Existe uma compilação nova do processo principal. O CleanCode reinicia para carregar a versão nova. Atalho: F5.": "There is a new build of the main process. CleanCode restarts to load the new version. Shortcut: F5.",
  "Existe uma compilação nova. O CleanCode recarrega as telas sem fechar. Atalho: F5.": "There is a new build. CleanCode reloads the screens without closing. Shortcut: F5.",
- "Recarrega as telas do app de teste. Atalho: F5.": "Reloads the screens of the test app. Shortcut: F5."
+ "Recarrega as telas do app de teste. Atalho: F5.": "Reloads the screens of the test app. Shortcut: F5.",
+ "Sensores mais rápidos e varredura que dura entre as atualizações": "Faster sensors and a scan that survives updates",
+ "Os sensores ao vivo chegavam com uns 4 segundos de atraso, mesmo com a atualização em meio segundo. Agora, os valores chegam assim que o programa dos sensores lê o hardware.": "Live sensors arrived about 4 seconds late, even with updates set to half a second. Now, the values arrive as soon as the sensor program reads the hardware.",
+ "Antes, cada atualização do CleanCode apagava a cópia do programa dos sensores, e você precisava refazer a varredura. Agora, essa cópia fica numa pasta que as atualizações não apagam.": "Before, every CleanCode update deleted the copy of the sensor program, and you had to run the scan again. Now, that copy stays in a folder that updates do not delete.",
+ "Quando uma atualização traz uma versão nova do programa dos sensores, ele se atualiza sozinho, sem pedir a varredura nem a permissão de administrador de novo.": "When an update brings a new version of the sensor program, it updates itself, without asking for the scan or for administrator permission again.",
+ "Como a cópia mudou de pasta, o CleanCode pede a varredura mais uma vez depois desta atualização. Nas próximas, isso não acontece mais.": "Because the copy moved to a new folder, CleanCode asks for the scan one more time after this update. In the next updates, this no longer happens."
 }
