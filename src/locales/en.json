@@ -2648,5 +2648,9 @@
  ", em {0}%": ", at {0}%",
  "O teste mostra tudo ao vivo: a fan em teste girando no RPM real, o gráfico do RPM, as curvas sendo medidas, o estado de cada saída, o tempo e o que está acontecendo. Você pode minimizar o CleanCode, e uma notificação na área de trabalho avisa quando o teste termina.": "The test shows everything live: the fan under test spinning at its real RPM, the RPM chart, the curves being measured, the state of each header, the time and what is happening. You can minimize CleanCode, and a desktop notification tells you when the test ends.",
  "Notificações com animação própria": "Notifications with their own animation",
- "Cada notificação agora tem um ícone animado de acordo com o aviso: o disco cresceu, app instalado, atualização, item quebrado, memória liberada ou teste das fans concluído.": "Each notification now has an animated icon that matches the alert: disk growth, app installed, update, broken item, memory freed or fan test finished."
+ "Cada notificação agora tem um ícone animado de acordo com o aviso: o disco cresceu, app instalado, atualização, item quebrado, memória liberada ou teste das fans concluído.": "Each notification now has an animated icon that matches the alert: disk growth, app installed, update, broken item, memory freed or fan test finished.",
+ "A bomba nunca desce abaixo de 60%, por segurança. Por isso, ela gira sempre, no mínimo a {0} RPM.": "The pump never goes below 60%, for safety. That is why it always spins, at least at {0} RPM.",
+ "Esta fan nunca desliga: mesmo pedindo 0%, ela continua girando a {0} RPM.": "This fan never turns off: even at 0%, it keeps spinning at {0} RPM.",
+ "Esta fan desliga em {0}% ou menos, e não voltou a girar até {1}%.": "This fan turns off at {0}% or less, and did not spin again up to {1}%.",
+ "Esta fan desliga em {0}% ou menos. Para voltar a girar, ela precisa de pelo menos {1}%.": "This fan turns off at {0}% or less. To spin again, it needs at least {1}%."
 }
