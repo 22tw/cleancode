@@ -38,8 +38,8 @@ export function fanAlert(s: FanState | null, cfg?: Record<string, FanConfig>): s
   for (const c of s.controls) {
     const name = cfg?.[c.id]?.label || c.name;
     const e = c.status?.error;
-    if (e === 'refused') out.push(tr("{0}: a placa não obedeceu, então a ventoinha voltou ao modo automático.", name));
-    else if (e === 'norpm') out.push(tr("{0}: o RPM não mudou com o pedido, então a ventoinha voltou ao modo automático.", name));
+    if (e === 'refused') out.push(tr("{0}: outro programa ou a BIOS também está mudando esta ventoinha.", name));
+    else if (e === 'norpm') out.push(tr("{0}: o RPM não acompanhou o pedido. Se ela estiver num hub, ligue nele a sincronização com a placa-mãe.", name));
     else if (e === 'notfound') out.push(tr("{0}: a tarefa de administrador não encontrou esta ventoinha.", name));
   }
   if (!s.helperReady) out.push(tr("A tarefa de administrador das ventoinhas não está respondendo."));

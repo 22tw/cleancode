@@ -9,7 +9,7 @@ export const CHANGELOG: Release[] = [
     groups: [
       { title: 'Ventoinhas', icon: 'chip', items: [
         'Depois que o PC volta da suspensão ou da hibernação, o CleanCode aplica de novo a velocidade de todas as ventoinhas. Antes, a placa voltava ao modo da BIOS ao acordar, a ventoinha podia ir para 100%, e o app achava que a placa não obedecia.',
-        'O CleanCode escreve o valor de cada ventoinha de novo a cada 5 segundos, como o Fan Control faz. Se a BIOS ou outro programa mudar a ventoinha por um instante, ele retoma sozinho, e só considera a placa desobediente depois de 20 segundos seguidos.',
+        'O CleanCode escreve o valor de cada ventoinha em toda leitura e nunca mais devolve a ventoinha para a BIOS sozinho. Quando outro programa ou a BIOS também muda a ventoinha, ele só mostra o aviso Em disputa e continua aplicando o valor dele.',
         'A ajuda para fazer uma ventoinha obedecer aparece fechada, e você abre quando quiser.',
         'Ao passar o mouse num item do menu com o triângulo vermelho, um popup mostra o que precisa ser resolvido, com o nome de cada ventoinha e o problema dela. O alerta das ventoinhas segue a mesma leitura da tela Ventoinhas.',
       ] },

@@ -299,8 +299,9 @@ export function fanStatus(fan: FanControlInfo, mode: Mode): { tone: 'ok' | 'warn
   if (fan.locked) return { tone: 'ok', short: tr("Em breve"), long: tr("Por enquanto, o CleanCode só mostra a velocidade desta ventoinha.") };
   if (mode === 'auto') return { tone: 'idle', short: tr("Automático"), long: tr("A placa decide a velocidade desta ventoinha, pelo perfil do BIOS.") };
   if (!st) return { tone: 'ok', short: tr("Aplicando"), long: tr("O CleanCode está aplicando a configuração.") };
-  if (st.error === 'refused') return { tone: 'warn', short: tr("A placa recusou"), long: tr("A placa não obedeceu, então a ventoinha voltou ao modo automático.") };
-  if (st.error === 'norpm') return { tone: 'warn', short: tr("Não responde"), long: tr("O RPM não mudou, então a ventoinha voltou ao modo automático. Veja abaixo como resolver.") };
+  // a ventoinha continua no controle do CleanCode nesses dois casos: o aviso só diz que algo de fora está atrapalhando
+  if (st.error === 'refused') return { tone: 'warn', short: tr("Em disputa"), long: tr("Outro programa ou a BIOS também está mudando esta ventoinha. O CleanCode continua aplicando o valor dele.") };
+  if (st.error === 'norpm') return { tone: 'warn', short: tr("RPM não acompanha"), long: tr("O RPM não acompanhou o pedido. Se a ventoinha estiver num hub, ligue nele a sincronização com a placa-mãe. O CleanCode continua aplicando o valor.") };
   if (st.error === 'notfound') return { tone: 'warn', short: tr("Não encontrada"), long: tr("A tarefa de administrador não encontrou esta ventoinha.") };
   if (st.error === 'nosource') return { tone: 'warn', short: tr("Sem temperatura"), long: tr("A temperatura escolhida está sem leitura agora. Por isso, a ventoinha ficou no modo automático.") };
   if (st.error) return { tone: 'warn', short: tr("Erro"), long: tr("A placa recusou o comando: {0}", st.error.replace(/^error:\s*/, '')) };
