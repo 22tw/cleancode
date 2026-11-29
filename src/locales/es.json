@@ -2450,5 +2450,7 @@
  "O teste das fans terminou": "La prueba de los ventiladores terminó",
  "RPM medido em cada porcentagem": "RPM medidas en cada porcentaje",
  ", em {0}%": ", al {0}%",
- "O teste mostra tudo ao vivo: a fan em teste girando no RPM real, o gráfico do RPM, as curvas sendo medidas, o estado de cada saída, o tempo e o que está acontecendo. Você pode minimizar o CleanCode, e uma notificação na área de trabalho avisa quando o teste termina.": "La prueba muestra todo en vivo: el ventilador en prueba girando a sus RPM reales, el gráfico de las RPM, las curvas que se miden, el estado de cada salida, el tiempo y lo que está pasando. Puedes minimizar CleanCode, y una notificación en el escritorio avisa cuando termina la prueba."
+ "O teste mostra tudo ao vivo: a fan em teste girando no RPM real, o gráfico do RPM, as curvas sendo medidas, o estado de cada saída, o tempo e o que está acontecendo. Você pode minimizar o CleanCode, e uma notificação na área de trabalho avisa quando o teste termina.": "La prueba muestra todo en vivo: el ventilador en prueba girando a sus RPM reales, el gráfico de las RPM, las curvas que se miden, el estado de cada salida, el tiempo y lo que está pasando. Puedes minimizar CleanCode, y una notificación en el escritorio avisa cuando termina la prueba.",
+ "Notificações com animação própria": "Notificaciones con animación propia",
+ "Cada notificação agora tem um ícone animado de acordo com o aviso: o disco cresceu, app instalado, atualização, item quebrado, memória liberada ou teste das fans concluído.": "Cada notificación ahora tiene un ícono animado según el aviso: el disco creció, app instalada, actualización, elemento roto, memoria liberada o prueba de los ventiladores terminada."
 }

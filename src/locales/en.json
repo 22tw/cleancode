@@ -2646,5 +2646,7 @@
  "O teste das fans terminou": "The fan test is done",
  "RPM medido em cada porcentagem": "RPM measured at each percentage",
  ", em {0}%": ", at {0}%",
- "O teste mostra tudo ao vivo: a fan em teste girando no RPM real, o gráfico do RPM, as curvas sendo medidas, o estado de cada saída, o tempo e o que está acontecendo. Você pode minimizar o CleanCode, e uma notificação na área de trabalho avisa quando o teste termina.": "The test shows everything live: the fan under test spinning at its real RPM, the RPM chart, the curves being measured, the state of each header, the time and what is happening. You can minimize CleanCode, and a desktop notification tells you when the test ends."
+ "O teste mostra tudo ao vivo: a fan em teste girando no RPM real, o gráfico do RPM, as curvas sendo medidas, o estado de cada saída, o tempo e o que está acontecendo. Você pode minimizar o CleanCode, e uma notificação na área de trabalho avisa quando o teste termina.": "The test shows everything live: the fan under test spinning at its real RPM, the RPM chart, the curves being measured, the state of each header, the time and what is happening. You can minimize CleanCode, and a desktop notification tells you when the test ends.",
+ "Notificações com animação própria": "Notifications with their own animation",
+ "Cada notificação agora tem um ícone animado de acordo com o aviso: o disco cresceu, app instalado, atualização, item quebrado, memória liberada ou teste das fans concluído.": "Each notification now has an animated icon that matches the alert: disk growth, app installed, update, broken item, memory freed or fan test finished."
 }

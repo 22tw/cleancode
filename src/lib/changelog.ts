@@ -5,6 +5,14 @@ export interface Release { version: string; date: string; headline: string; grou
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.4.39', date: '2026-11-28', headline: 'Notificações com animação própria',
+    groups: [
+      { title: 'Notificações', icon: 'chip', items: [
+        'Cada notificação agora tem um ícone animado de acordo com o aviso: o disco cresceu, app instalado, atualização, item quebrado, memória liberada ou teste das fans concluído.',
+      ] },
+    ],
+  },
+  {
     version: '1.4.38', date: '2026-11-28', headline: 'Airflow Control: fans firmes e identificação automática',
     groups: [
       { title: 'Ventoinhas', icon: 'chip', items: [
