@@ -28,6 +28,8 @@ import AppDataPage from './pages/AppData';
 import GameMode from './pages/GameMode';
 import Hardware from './pages/Hardware';
 import FansPage from './pages/Fans';
+import PumpScreen from './pages/PumpScreen';
+import LcdRenderHost from './lcd/RenderHost';
 import SettingsPage from './pages/Settings';
 import { NeedsScan } from './pages/common';
 import FdaHelper from './pages/FdaHelper';
@@ -73,6 +75,7 @@ function Content({ page: forced }: { page?: string } = {}) {
     case 'game': return <GameMode />;
     case 'hardware': return <Hardware />;
     case 'fans': return <FansPage />;
+    case 'pumpscreen': return window.cc.lcdAllowed ? <PumpScreen /> : <Overview />;
     case 'settings': return <SettingsPage />;
     case 'dossier': return <DossierPage />;
   }
@@ -177,7 +180,7 @@ function App() {
 // (a classe entra antes do primeiro quadro: sem ela o fundo do app aparece por um instante)
 if (location.hash === '#panel' || location.hash === '#fda-helper') document.body.classList.add('panel-body');
 createRoot(document.getElementById('root')!).render(
-  location.hash === '#panel' ? <Panel /> : location.hash === '#fda-helper' ? <FdaHelper /> : location.hash.startsWith('#hw3d-preview') ? <Hw3dPreview /> : (
+  location.hash === '#panel' ? <Panel /> : location.hash === '#lcd-render' ? <LcdRenderHost /> : location.hash === '#fda-helper' ? <FdaHelper /> : location.hash.startsWith('#hw3d-preview') ? <Hw3dPreview /> : (
     <AppProvider>
       <App />
     </AppProvider>

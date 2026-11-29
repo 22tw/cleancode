@@ -150,6 +150,12 @@ export interface GameStep { label: string; ok: boolean; message: string }
 export interface ClutterReport { scanned: number; large: ClutterFile[]; old: ClutterFile[]; duplicates: { size: number; files: ClutterFile[] }[]; similar: { files: ClutterFile[] }[]; downloads: ClutterFile[]; roots: string[] }
 export interface SpeedProgress { phase: 'ping' | 'download' | 'upload' | 'done' | 'error'; mbps?: number; ping?: number; download?: number; upload?: number; error?: string }
 
+export interface LcdDevice { name: string; width: number; height: number; format: string; index: number }
+export interface LcdStatus {
+  platform: boolean; helper: boolean; enabled: boolean; library?: string; device?: LcdDevice; error?: string;
+  link: 'off' | 'starting' | 'live' | 'busy' | 'error'; fps: number; frameMs: number; sent: number; failed: number; needsSetup: boolean; admin: boolean;
+  colorOrder: 'bgr' | 'rgb'; testing: boolean; holder?: string; helperOutdated: boolean;
+}
 interface CC {
   /** process.platform, disponível já no carregamento (sem IPC) */
   platform: string;
@@ -157,6 +163,8 @@ interface CC {
   lang: 'pt' | 'en' | 'es';
   /** prévia do popup de mapeamento (só na versão de desenvolvimento): '', 'aviso', 'ok' ou 'falha' */
   previewSensors?: string;
+  /** a tela da bomba está liberada neste computador */
+  lcdAllowed?: boolean;
   /** reinicia o CleanCode */
   relaunch(): Promise<boolean>;
   info(): Promise<AppInfo>;
@@ -203,6 +211,24 @@ interface CC {
   whatsNew(): Promise<{ show: boolean; version: string; previous?: string }>;
   hardwareInfo(): Promise<HardwareInfo>;
   hardwareLive(): Promise<HardwareLive>;
+  lcdStatus(): Promise<LcdStatus>;
+  lcdProbe(): Promise<LcdStatus>;
+  lcdSetColorOrder(order: 'bgr' | 'rgb'): Promise<LcdStatus>;
+  lcdTestColors(): Promise<{ ok: boolean; message: string }>;
+  lcdFonts(): Promise<string[]>;
+  lcdSetEnabled(on: boolean): Promise<{ ok: boolean; message: string }>;
+  lcdRemove(): Promise<{ ok: boolean; message: string }>;
+  lcdRestart(endAsus: boolean): Promise<{ ok: boolean; message: string }>;
+  lcdUpdateHelper(): Promise<{ ok: boolean; message: string }>;
+  lcdGetLayout(): Promise<unknown>;
+  lcdSaveLayout(layout: unknown): Promise<boolean>;
+  lcdAddMedia(name: string, data: ArrayBuffer): Promise<{ id: string } | { error: string }>;
+  lcdMedia(id: string): Promise<ArrayBuffer | null>;
+  lcdFrame(w: number, h: number, rgba: Uint8Array): void;
+  onLcdLayout(cb: (layout: unknown) => void): () => void;
+  lcdFocus(sceneId: string | null): void;
+  lcdGetFocus(): Promise<string | null>;
+  onLcdFocus(cb: (sceneId: string | null) => void): () => void;
   hardwareDisks(): Promise<DiskDetail[]>;
   hardwareAdvanced(on: boolean): Promise<{ ok: boolean; message: string; checks?: HwCheck[] }>;
   /** Abre uma issue no GitHub com o relatório dos sensores e copia o relatório completo. */

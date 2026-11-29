@@ -29,6 +29,7 @@ import { onlineDossier } from './dossierOnline';
 import { storageMap, storageMapStale } from './storageMap';
 import { foundGames, foundGamesCached, forgetFoundGame, onGamesFound, type FoundGame } from './gameFinder';
 import { t as tr, LOCALE } from './i18n';
+import { setupLcd, lcdAllowed } from './lcd';
 
 declare const __UPDATE_SOURCE__: string; // definidas no build (scripts/build-electron.mjs)
 declare const __FEED_ID__: string;
@@ -900,6 +901,9 @@ app.whenReady().then(() => {
   applyMonitor();
 });
 app.whenReady().then(() => { try { system.cleanupUpdate?.(); } catch { /* */ } });
+// tela da bomba do water cooler: a janela escondida que desenha os quadros usa a mesma página do app (#lcd-render)
+// só nos computadores liberados (ver lcdAllowed em electron/lcd.ts); nos outros, nada da tela da bomba é carregado
+if (lcdAllowed()) app.whenReady().then(() => setupLcd({ url: (hash) => (isDev ? { url: 'http://localhost:5173/#' + hash } : { file: path.join(__dirname, '..', 'dist', 'index.html'), hash }) }));
 // varredura de hardware: se ela já foi feita e a atualização trouxe um programa dos sensores novo, refaz sozinha
 app.whenReady().then(() => { if (!PREVIEW_FANS) system.metrics.advancedAuto?.().catch(() => {}); });
 // ventoinhas: volta a aplicar as configurações salvas (velocidade fixa ou curva) quando o app abre
@@ -1014,6 +1018,7 @@ ipcMain.handle('history:importSnapshot', async (e) => {
 // ---------- sistema / arquivos ----------
 // idioma das janelas (lido de forma síncrona pelo preload)
 ipcMain.on('app:lang', (e) => { e.returnValue = LANG; });
+ipcMain.on('app:lcdAllowed', (e) => { e.returnValue = lcdAllowed(); });
 // prévia do popup de mapeamento dos sensores, só na versão de desenvolvimento (npm run preview:sensores)
 ipcMain.on('app:previewSensors', (e) => { e.returnValue = app.isPackaged ? '' : String(process.env.CLEANCODE_PREVIEW_SENSORS || ''); });
 ipcMain.handle('app:info', () => ({

@@ -1,0 +1,475 @@
+// Tela da bomba do water cooler (Windows): o CleanCode desenha o layout e envia cada quadro para a tela.
+//
+// Como funciona:
+// - Uma janela escondida (#lcd-render) desenha o layout salvo em 320 x 240 (ou no tamanho da tela) com os sensores ao vivo,
+//   e manda cada quadro para cá pelo canal 'lcd:frame'.
+// - Este módulo abre o canal \\.\pipe\CleanCode-LCD-<usuário> e espera o helper cc-lcd (32 bits) conectar. O helper carrega a
+//   biblioteca da ASUS (ROGAIOSDK.dll) e entrega cada quadro à bomba. O próximo quadro só sai depois da confirmação do
+//   anterior, então a tela nunca acumula atraso.
+// - A biblioteca da ASUS exige permissão de administrador. Se o app já roda como administrador, ele abre o helper direto.
+//   Senão, o app cria uma vez a tarefa agendada "CleanCodeLcd" (com a sua permissão) e depois só pede para o Windows
+//   rodar essa tarefa, sem perguntar de novo.
+import { app, BrowserWindow, ipcMain } from 'electron';
+import { execFile, execFileSync, spawn, ChildProcess } from 'child_process';
+import crypto from 'crypto';
+import fs from 'fs';
+import net from 'net';
+import os from 'os';
+import path from 'path';
+import { isAdmin } from './platform';
+import { t } from './i18n';
+
+// ---------- liberação por computador ----------
+// A tela da bomba ainda é um recurso pessoal: ela só aparece nos computadores desta lista. Cada item é o SHA-256 de
+// "cleancode-lcd:" mais o MachineGuid do Windows (HKLM\SOFTWARE\Microsoft\Cryptography) em letras minúsculas. O resumo não
+// revela o identificador. Se o Windows for reinstalado, o MachineGuid muda, e o resumo precisa ser calculado de novo.
+const ALLOWED = new Set(['0164c28597b727a80e39395350b0a26e41563018f0c8ea15096bbe54b0d6f4c5']);
+let allowed: boolean | null = null;
+/** A tela da bomba está liberada neste computador? No desenvolvimento, CLEANCODE_LCD=1 também libera. */
+export function lcdAllowed(): boolean {
+  if (allowed !== null) return allowed;
+  allowed = false;
+  if (process.platform !== 'win32') return allowed;
+  if (!app.isPackaged && process.env.CLEANCODE_LCD === '1') return (allowed = true);
+  try {
+    const out = execFileSync('reg.exe', ['query', 'HKLM\\SOFTWARE\\Microsoft\\Cryptography', '/v', 'MachineGuid'], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
+    const guid = /MachineGuid\s+REG_SZ\s+(\S+)/.exec(out)?.[1];
+    if (guid) allowed = ALLOWED.has(crypto.createHash('sha256').update('cleancode-lcd:' + guid.toLowerCase()).digest('hex'));
+  } catch { /* sem leitura: continua desligado */ }
+  return allowed;
+}
+
+const TASK = 'CleanCodeLcd';
+const LCD_DIR = path.join(process.env.ProgramW6432 || process.env.ProgramFiles || 'C:\\Program Files', 'CleanCode', 'Lcd');
+const PIPE = 'CleanCode-LCD-' + crypto.createHash('sha1').update(os.userInfo().username.toLowerCase()).digest('hex').slice(0, 8);
+const MAX_MEDIA = 40 * 1024 * 1024;
+
+export interface LcdDevice { name: string; width: number; height: number; format: string; index: number }
+export interface LcdStatus {
+  platform: boolean; helper: boolean; enabled: boolean;
+  /** probe: o que o helper encontrou sem permissão de administrador (biblioteca e tela) */
+  library?: string; device?: LcdDevice; error?: string;
+  /** link: estado do envio — 'off' desligado, 'starting' abrindo o helper, 'live' enviando, 'busy' outro programa usa a tela, 'error' */
+  link: 'off' | 'starting' | 'live' | 'busy' | 'error'; fps: number; frameMs: number; sent: number; failed: number;
+  needsSetup: boolean; admin: boolean;
+  /** quem segura a tela quando a bomba recusa os quadros (por exemplo, "asus_framework (PID 1234)") */
+  holder?: string;
+  /** a tarefa de administrador ainda roda uma versão anterior do programa da tela */
+  helperOutdated: boolean;
+  /** ordem dos bytes de cada pixel. A Ryujin III espera azul, verde e vermelho (BGR), apesar de a biblioteca dizer "RGB888". */
+  colorOrder: 'bgr' | 'rgb'; testing: boolean;
+}
+
+const dataDir = () => path.join(app.getPath('userData'), 'lcd');
+const mediaDir = () => path.join(dataDir(), 'media');
+const layoutFile = () => path.join(dataDir(), 'layout.json');
+const settingsFile = () => path.join(dataDir(), 'settings.json');
+
+function run(cmd: string, args: string[], timeout = 60000): Promise<{ ok: boolean; out: string; err: string }> {
+  return new Promise((resolve) => execFile(cmd, args, { encoding: 'utf8', timeout, windowsHide: true, maxBuffer: 8 * 1024 * 1024 }, (e, out, err) => resolve({ ok: !e, out: out || '', err: String(err || e?.message || '') })));
+}
+const psq = (s: string) => "'" + s.replace(/'/g, "''") + "'";
+function psAdmin(script: string, timeout = 5 * 60000) {
+  const encoded = Buffer.from(script, 'utf16le').toString('base64');
+  return run('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', `$p = Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-EncodedCommand','${encoded}'; exit $p.ExitCode`], timeout);
+}
+const sha = (f: string) => { try { return crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex'); } catch { return ''; } };
+
+export function helperPath(): string | null {
+  if (process.platform !== 'win32') return null;
+  const candidates = app.isPackaged
+    ? [path.join(process.resourcesPath, 'cc-lcd', 'cc-lcd.exe')]
+    : [path.join(app.getAppPath(), 'native', 'windows', 'cc-lcd', 'bin', 'Release', 'net472', 'cc-lcd.exe')];
+  return candidates.find((p) => fs.existsSync(p)) || null;
+}
+
+/** Arquivo que a atualização copia para a tarefa de administrador. No desenvolvimento, a versão nova pode estar esperando em
+ *  cc-lcd.next.exe (o cc-lcd.exe estava em uso quando ela foi compilada; ver scripts/build-lcd.cjs). */
+function helperSource(): string | null {
+  const exe = helperPath(); if (!exe) return null;
+  const next = path.join(path.dirname(exe), 'cc-lcd.next.exe');
+  try { if (!app.isPackaged && fs.statSync(next).mtimeMs > fs.statSync(exe).mtimeMs) return next; } catch { /* sem versão esperando */ }
+  return exe;
+}
+
+// ---------- configuração (ligado ou desligado) ----------
+let enabled = false;
+let colorOrder: 'bgr' | 'rgb' = 'bgr';
+function saveSettings() {
+  try { fs.mkdirSync(dataDir(), { recursive: true }); fs.writeFileSync(settingsFile(), JSON.stringify({ enabled, colorOrder })); } catch { /* */ }
+}
+
+// ---------- probe (sem administrador: a biblioteca abre e informa a tela, só o envio exige a permissão) ----------
+let probed: { at: number; library?: string; device?: LcdDevice; error?: string } | null = null;
+let probing: Promise<void> | null = null;
+function parseCap(xml: string): LcdDevice | undefined {
+  const m = /<device\s+key="([^"]*)"[\s\S]*?<Index>(\d+)<\/Index>[\s\S]*?<format>([^<]*)<\/format>[\s\S]*?<width>(\d+)<\/width>[\s\S]*?<height>(\d+)<\/height>/i.exec(xml || '');
+  if (!m) return undefined;
+  return { name: m[1], index: +m[2], format: m[3], width: +m[4], height: +m[5] };
+}
+function applyStatusLine(j: any) {
+  probed = { at: Date.now(), library: j.dll || undefined, device: parseCap(j.cap), error: j.error ? t(String(j.error)) : undefined };
+  if (probed.device && !probed.device.width) probed.device = undefined;
+}
+async function probe(force = false) {
+  // a consulta abre a biblioteca da ASUS num processo separado, e esse processo disputa a bomba com o programa que envia
+  // as imagens. Por isso ela só roda quando o programa da tela não está conectado (conectado, ele mesmo informa a tela).
+  if (sock || child) return;
+  if (!force && probed && (enabled ? !!probed.device : Date.now() - probed.at < 60000)) return;
+  if (probing) return probing;
+  probing = (async () => {
+    const exe = helperPath();
+    if (!exe) { probed = { at: Date.now(), error: t("O componente da tela da bomba não foi encontrado nesta instalação.") }; return; }
+    const r = await run(exe, ['--probe'], 20000);
+    try { applyStatusLine(JSON.parse(r.out.trim().split(/\r?\n/).pop() || '{}')); }
+    catch { probed = { at: Date.now(), error: t("O componente da tela da bomba não respondeu.") }; }
+  })().finally(() => { probing = null; });
+  return probing;
+}
+
+// ---------- canal com o helper ----------
+let server: net.Server | null = null;
+let sock: net.Socket | null = null;
+let child: ChildProcess | null = null;
+let link: LcdStatus['link'] = 'off';
+let waitingAck = false;
+let pending: { w: number; h: number; rgb: Buffer } | null = null;
+let sent = 0, failed = 0, frameMs = 0, startedAt = 0, kickAt = 0;
+const recent: number[] = [];
+let lineBuf = '';
+
+/**
+ * Apaga a tela da bomba: envia um quadro todo preto e espera a confirmação (no máximo 1,5 segundo). Usado ao fechar o
+ * CleanCode e ao desligar o envio, para a bomba não ficar parada no último quadro. Funciona com qualquer versão do
+ * programa da tela, porque é um quadro comum.
+ */
+async function blankScreen(): Promise<void> {
+  if (!sock) return;
+  const d = probed?.device; const w = d?.width || 320, h = d?.height || 240;
+  pending = null;
+  // espera o quadro que estiver a caminho ser confirmado, para o preto não ficar na fila atrás dele
+  for (let i = 0; i < 15 && waitingAck; i++) await new Promise((r) => setTimeout(r, 100));
+  if (!sock) return;
+  const acked = new Promise<void>((resolve) => { blankDone = resolve; setTimeout(resolve, 1500); });
+  testUntil = Date.now() + 5000; // nenhum quadro do desenho entra na frente do preto
+  pending = { w, h, rgb: Buffer.alloc(w * h * 3) };
+  waitingAck = false;
+  sendNext();
+  await acked;
+  blankDone = null;
+}
+let blankDone: (() => void) | null = null;
+
+function sendNext() {
+  if (!sock || waitingAck || !pending) return;
+  const f = pending; pending = null;
+  const head = Buffer.alloc(12);
+  head.write('CCLF', 0, 'ascii'); head.writeUInt16LE(f.w, 4); head.writeUInt16LE(f.h, 6); head.writeUInt32LE(f.rgb.length, 8);
+  waitingAck = true;
+  sock.write(Buffer.concat([head, f.rgb]));
+}
+function onLine(line: string) {
+  let j: any; try { j = JSON.parse(line); } catch { return; }
+  if ('holder' in j) {
+    holder = String(j.holder || '');
+    if ('restart' in j) { restartNote = j.ended ? t("O CleanCode encerrou o asus_framework, que segurava a tela, e reabriu o programa da tela.") : ''; }
+  }
+  if ('restart' in j) return;
+  if ('ready' in j) {
+    applyStatusLine(j);
+    link = j.ready ? 'live' : 'error';
+    waitingAck = false;
+    sendNext();
+    return;
+  }
+  if ('ack' in j) {
+    waitingAck = false;
+    if (blankDone) { blankDone(); }
+    frameMs = +j.ms || 0;
+    if (j.ok) { sent++; link = 'live'; recent.push(Date.now()); while (recent.length && Date.now() - recent[0] > 3000) recent.shift(); }
+    else { failed++; link = 'busy'; }
+    sendNext();
+  }
+}
+function startServer() {
+  if (server) return;
+  server = net.createServer((s) => {
+    // um helper por vez: uma segunda conexão substitui a primeira
+    sock?.destroy();
+    sock = s; waitingAck = true; lineBuf = '';
+    s.setEncoding('utf8');
+    s.on('data', (d: string) => { lineBuf += d; let i: number; while ((i = lineBuf.indexOf('\n')) >= 0) { const l = lineBuf.slice(0, i).trim(); lineBuf = lineBuf.slice(i + 1); if (l) onLine(l); } });
+    const gone = () => {
+      if (sock !== s) return;
+      sock = null; waitingAck = false;
+      if (enabled) { link = 'starting'; if (restarting) { restarting = false; kickAt = 0; setTimeout(() => { kick().catch(() => {}); }, 1200); } }
+    };
+    s.on('close', gone); s.on('error', gone);
+  });
+  server.on('error', () => { server = null; link = 'error'; });
+  server.listen('\\\\.\\pipe\\' + PIPE);
+}
+function stopServer() {
+  sock?.destroy(); sock = null;
+  server?.close(); server = null;
+  child?.kill(); child = null;
+  waitingAck = false; pending = null;
+}
+
+let holder = '', holderAskedAt = 0, restarting = false, restartNote = '';
+/** Envia um comando de 12 bytes ao programa da tela (CCRS: reiniciar; CCWH: quem segura a tela). */
+function sendCommand(code: 'CCRS' | 'CCWH', flag = 0) {
+  if (!sock) return false;
+  const head = Buffer.alloc(12);
+  head.write(code, 0, 'ascii'); head[4] = flag;
+  sock.write(head);
+  return true;
+}
+/**
+ * Reinicia a tela: o programa da tela informa quem segurava a tela, encerra o asus_framework se você pediu (e só se ele for
+ * o dono do bloqueio) e fecha. Em seguida, o CleanCode abre o programa da tela de novo, com a biblioteca começando do zero.
+ */
+async function restartScreen(endAsus: boolean): Promise<{ ok: boolean; message: string }> {
+  if (!enabled) return { ok: false, message: t("Ligue o envio para a bomba antes de reiniciar a tela.") };
+  restartNote = '';
+  if (sendCommand('CCRS', endAsus ? 1 : 0)) {
+    restarting = true;
+    for (let i = 0; i < 30 && !restartNote && restarting; i++) await new Promise((r) => setTimeout(r, 100));
+    return { ok: true, message: restartNote || t("O programa da tela foi reaberto. A bomba volta a mostrar o CleanCode em alguns segundos.") };
+  }
+  kickAt = 0;
+  await kick();
+  return { ok: true, message: t("O CleanCode abriu o programa da tela de novo. A bomba volta a mostrar o CleanCode em alguns segundos.") };
+}
+
+async function taskExists(): Promise<boolean> {
+  return (await run('schtasks.exe', ['/Query', '/TN', TASK], 15000)).ok;
+}
+async function taskReady(): Promise<boolean> {
+  const exe = helperSource(); if (!exe) return false;
+  if (!(await run('schtasks.exe', ['/Query', '/TN', TASK], 15000)).ok) return false;
+  const a = sha(exe); return !!a && a === sha(path.join(LCD_DIR, 'cc-lcd.exe'));
+}
+/** Abre o helper: direto (app já é administrador) ou pela tarefa agendada. Não pede permissão: isso só acontece em setup(). */
+async function kick() {
+  if (Date.now() - kickAt < 8000) return;
+  kickAt = Date.now();
+  const exe = helperPath(); if (!exe) { link = 'error'; return; }
+  if (isAdmin()) {
+    if (child) return;
+    // já existe um programa da tela rodando (por exemplo, aberto pela tarefa): não abre outro
+    const list = await run('tasklist.exe', ['/FI', 'IMAGENAME eq cc-lcd.exe', '/NH'], 10000);
+    if (/cc-lcd\.exe/i.test(list.out)) return;
+    child = spawn(exe, ['--pipe', PIPE, '--serve'], { windowsHide: true, stdio: 'ignore' });
+    child.on('exit', () => { child = null; });
+    return;
+  }
+  // a tarefa roda mesmo com o programa da tela desatualizado: a versão anterior funciona, e o editor avisa para atualizar
+  if (await taskExists()) await run('schtasks.exe', ['/Run', '/TN', TASK], 15000);
+}
+
+/** Cria a tarefa de administrador (pede a sua permissão uma vez). */
+async function setup(): Promise<{ ok: boolean; message: string }> {
+  const exe = helperSource();
+  if (!exe) return { ok: false, message: t("O componente da tela da bomba não foi encontrado nesta instalação.") };
+  const script = [
+    "$ErrorActionPreference='Stop'",
+    `Stop-ScheduledTask -TaskName ${psq(TASK)} -ErrorAction SilentlyContinue`,
+    "Get-Process cc-lcd -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue",
+    `New-Item -ItemType Directory -Force -Path ${psq(LCD_DIR)} | Out-Null`,
+    `Copy-Item -Path ${psq(exe)} -Destination ${psq(path.join(LCD_DIR, 'cc-lcd.exe'))} -Force`,
+    `$a = New-ScheduledTaskAction -Execute ${psq(path.join(LCD_DIR, 'cc-lcd.exe'))} -Argument ${psq(`--pipe ${PIPE} --serve`)}`,
+    "$t = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME",
+    "$p = New-ScheduledTaskPrincipal -UserId $env:USERNAME -RunLevel Highest -LogonType Interactive",
+    "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew",
+    `Register-ScheduledTask -TaskName ${psq(TASK)} -Action $a -Trigger $t -Principal $p -Settings $s -Force | Out-Null`,
+    `Start-ScheduledTask -TaskName ${psq(TASK)}`,
+  ].join('; ');
+  const r = await psAdmin(script);
+  kickAt = Date.now();
+  if (!r.ok) return { ok: false, message: /cancel/i.test(r.err) ? t("Cancelado") : t("Sem permissão de administrador") };
+  return { ok: true, message: t("A tela da bomba está ligada.") };
+}
+
+async function remove(): Promise<{ ok: boolean; message: string }> {
+  const r = await psAdmin(`Stop-ScheduledTask -TaskName ${psq(TASK)} -ErrorAction SilentlyContinue; Get-Process cc-lcd -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Unregister-ScheduledTask -TaskName ${psq(TASK)} -Confirm:$false -ErrorAction SilentlyContinue; Remove-Item -Recurse -Force -ErrorAction SilentlyContinue -Path ${psq(LCD_DIR)}`);
+  return { ok: r.ok, message: r.ok ? t("A tarefa da tela da bomba foi removida.") : t("Cancelado") };
+}
+
+// ---------- janela que desenha os quadros ----------
+let renderWin: BrowserWindow | null = null;
+let focus: string | null = null;
+let rendererUrl: (hash: string) => { url?: string; file?: string; hash?: string } = () => ({});
+function openRenderer() {
+  if (renderWin && !renderWin.isDestroyed()) return;
+  renderWin = new BrowserWindow({
+    width: 360, height: 280, show: false, skipTaskbar: true, focusable: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false, offscreen: false },
+  });
+  const u = rendererUrl('lcd-render');
+  if (u.url) renderWin.loadURL(u.url); else if (u.file) renderWin.loadFile(u.file, { hash: u.hash });
+  renderWin.on('closed', () => { renderWin = null; });
+}
+function closeRenderer() { if (renderWin && !renderWin.isDestroyed()) renderWin.destroy(); renderWin = null; }
+
+async function apply() {
+  if (process.platform === 'win32' && !enabled && sock) await blankScreen();
+  if (process.platform !== 'win32') return;
+  if (enabled) {
+    startServer();
+    openRenderer();
+    if (!sock) { link = 'starting'; startedAt = startedAt || Date.now(); await kick(); }
+  } else {
+    closeRenderer(); stopServer(); link = 'off'; startedAt = 0;
+  }
+}
+
+async function status(): Promise<LcdStatus> {
+  await probe();
+  // o helper não conectou: tenta abrir de novo (a cada 8 segundos, no máximo)
+  if (enabled && !sock) kick().catch(() => {});
+  while (recent.length && Date.now() - recent[0] > 3000) recent.shift();
+  const exists = isAdmin() ? true : await taskExists();
+  const needsSetup = enabled && !sock && !exists;
+  const helperOutdated = !isAdmin() && exists && !(await taskReady());
+  // a bomba recusa os quadros: pergunta ao programa da tela quem segura a tela (no máximo a cada 5 segundos)
+  if (sock && link === 'busy' && Date.now() - holderAskedAt > 5000) { holderAskedAt = Date.now(); sendCommand('CCWH'); }
+  if (link === 'live') holder = '';
+  return {
+    platform: process.platform === 'win32', helper: !!helperPath(), enabled, admin: isAdmin(),
+    library: probed?.library, device: probed?.device, error: probed?.error,
+    link: enabled ? link : 'off', fps: recent.length / 3, frameMs, sent, failed, needsSetup, colorOrder, testing: Date.now() < testUntil,
+    holder: holder || undefined, helperOutdated,
+  };
+}
+
+// ---------- layout e mídias ----------
+function readLayout(): any {
+  try { return JSON.parse(fs.readFileSync(layoutFile(), 'utf8')); } catch { return null; }
+}
+function writeLayout(layout: any) {
+  fs.mkdirSync(dataDir(), { recursive: true });
+  const tmp = layoutFile() + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(layout));
+  fs.renameSync(tmp, layoutFile());
+  renderWin?.webContents.send('lcd:layout', layout);
+}
+const safeId = (id: string) => /^[a-f0-9]{16}\.(gif|png|jpe?g|webp|bmp|apng|ttf|otf|woff2?)$/i.test(id) ? id : null;
+function addMedia(name: string, data: ArrayBuffer): { id: string } | { error: string } {
+  const buf = Buffer.from(data);
+  if (buf.length > MAX_MEDIA) return { error: t("O arquivo passa de 40 MB. Escolha um arquivo menor.") };
+  const ext = (path.extname(name).slice(1) || 'png').toLowerCase();
+  if (!/^(gif|png|jpe?g|webp|bmp|apng|ttf|otf|woff2?)$/.test(ext)) return { error: t("Use uma imagem GIF, PNG, JPG, WEBP ou BMP, ou uma fonte TTF, OTF ou WOFF.") };
+  const id = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16) + '.' + ext;
+  fs.mkdirSync(mediaDir(), { recursive: true });
+  const f = path.join(mediaDir(), id);
+  if (!fs.existsSync(f)) fs.writeFileSync(f, buf);
+  return { id };
+}
+function readMedia(id: string): ArrayBuffer | null {
+  const ok = safeId(String(id)); if (!ok) return null;
+  try { const b = fs.readFileSync(path.join(mediaDir(), ok)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; } catch { return null; }
+}
+
+/** Fontes instaladas no Windows (para todos os usuários e só para você), lidas do registro. Serve de reserva quando
+ *  a lista de fontes do Chromium (queryLocalFonts) não está disponível. Devolve os nomes das famílias, sem repetir. */
+let fontCache: string[] | null = null;
+async function systemFonts(): Promise<string[]> {
+  if (fontCache) return fontCache;
+  if (process.platform !== 'win32') return (fontCache = []);
+  const names = new Set<string>();
+  for (const key of ['HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts', 'HKCU\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts']) {
+    const r = await run('reg.exe', ['query', key], 15000);
+    for (const line of r.out.split(/\r?\n/)) {
+      const m = /^\s{4}(.+?)\s+REG_SZ\s+/.exec(line); if (!m) continue;
+      // "Segoe UI Semibold Italic (TrueType)" vira "Segoe UI"; "Cambria & Cambria Math (TrueType)" vira "Cambria"
+      let n = m[1].replace(/\s*\((TrueType|OpenType|All res|VGA res)[^)]*\)\s*$/i, '').split(' & ')[0];
+      n = n.replace(/\s+(Thin|ExtraLight|Extra Light|UltraLight|Light|SemiLight|Semilight|Regular|Book|Medium|SemiBold|Semibold|Demibold|Bold|ExtraBold|Extra Bold|Black|Heavy|Italic|Oblique)\b/gi, '').trim();
+      if (n && !n.startsWith('@') && n.length < 60) names.add(n);
+    }
+  }
+  return (fontCache = [...names].sort((a, b) => a.localeCompare(b)));
+}
+
+/** RGBA (canvas) para os 3 bytes por pixel da tela, na ordem que a bomba espera (BGR na Ryujin III). */
+function toDevice(rgba: Uint8Array): Buffer {
+  const out = Buffer.allocUnsafe((rgba.length / 4) * 3);
+  const r = colorOrder === 'bgr' ? 2 : 0, b = colorOrder === 'bgr' ? 0 : 2;
+  for (let i = 0, j = 0; i < rgba.length; i += 4, j += 3) { out[j + r] = rgba[i]; out[j + 1] = rgba[i + 1]; out[j + b] = rgba[i + 2]; }
+  return out;
+}
+
+// ---------- teste de cores ----------
+// Durante 10 segundos, a bomba mostra quatro faixas: vermelha, verde, azul e branca, da esquerda para a direita.
+// Se a faixa da esquerda aparecer azul, a ordem das cores está trocada.
+let testUntil = 0;
+let testTimer: ReturnType<typeof setInterval> | null = null;
+function testFrame(w: number, h: number): Uint8Array {
+  const px = new Uint8Array(w * h * 4);
+  const bars = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 255]];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const c = bars[Math.min(3, Math.floor((x * 4) / w))];
+    const i = (y * w + x) * 4; px[i] = c[0]; px[i + 1] = c[1]; px[i + 2] = c[2]; px[i + 3] = 255;
+  }
+  return px;
+}
+function startColorTest() {
+  const d = probed?.device; const w = d?.width || 320, h = d?.height || 240;
+  testUntil = Date.now() + 10000;
+  const push = () => {
+    if (Date.now() > testUntil) { if (testTimer) clearInterval(testTimer); testTimer = null; return; }
+    pending = { w, h, rgb: toDevice(testFrame(w, h)) }; sendNext();
+  };
+  if (testTimer) clearInterval(testTimer);
+  testTimer = setInterval(push, 150); push();
+}
+
+export function setupLcd(opts: { url: (hash: string) => { url?: string; file?: string; hash?: string } }) {
+  rendererUrl = opts.url;
+  try { const j = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); enabled = !!j.enabled; if (j.colorOrder === 'rgb') colorOrder = 'rgb'; } catch { /* primeira vez */ }
+  ipcMain.handle('lcd:status', () => status());
+  ipcMain.handle('lcd:setEnabled', async (_e, on: boolean) => {
+    enabled = !!on; saveSettings();
+    if (enabled && process.platform === 'win32' && !isAdmin() && !(await taskReady())) {
+      const r = await setup();
+      if (!r.ok) { enabled = false; saveSettings(); await apply(); return r; }
+    }
+    await apply();
+    return { ok: true, message: enabled ? t("A tela da bomba está ligada.") : t("O CleanCode parou de enviar imagens, e a tela da bomba foi apagada.") };
+  });
+  ipcMain.handle('lcd:remove', async () => { enabled = false; saveSettings(); await apply(); return remove(); });
+  ipcMain.handle('lcd:restart', (_e, endAsus: boolean) => restartScreen(!!endAsus));
+  ipcMain.handle('lcd:updateHelper', async () => { const r = await setup(); await apply(); return r; });
+  ipcMain.handle('lcd:probe', async () => { await probe(true); return status(); });
+  ipcMain.handle('lcd:setColorOrder', (_e, order: string) => { colorOrder = order === 'rgb' ? 'rgb' : 'bgr'; saveSettings(); if (Date.now() < testUntil) startColorTest(); return status(); });
+  ipcMain.handle('lcd:testColors', () => {
+    if (!enabled) return { ok: false, message: t("Ligue o envio para a bomba antes de testar as cores.") };
+    startColorTest();
+    return { ok: true, message: t("A bomba mostra as faixas de teste por 10 segundos.") };
+  });
+  ipcMain.handle('lcd:fonts', () => systemFonts());
+  ipcMain.handle('lcd:getLayout', () => readLayout());
+  ipcMain.handle('lcd:saveLayout', (_e, layout: any) => { writeLayout(layout); return true; });
+  ipcMain.handle('lcd:addMedia', (_e, name: string, data: ArrayBuffer) => addMedia(String(name), data));
+  ipcMain.handle('lcd:media', (_e, id: string) => readMedia(id));
+  // o editor mostra na bomba a tela que você está editando (null: volta para a rotação de todas as telas)
+  ipcMain.on('lcd:focus', (_e, id: string | null) => { focus = typeof id === 'string' ? id : null; renderWin?.webContents.send('lcd:focus', focus); });
+  ipcMain.handle('lcd:getFocus', () => focus);
+  ipcMain.on('lcd:frame', (_e, w: number, h: number, rgba: Uint8Array) => {
+    if (!enabled || !(rgba instanceof Uint8Array) || rgba.length !== w * h * 4 || w > 1024 || h > 1024) return;
+    if (Date.now() < testUntil) return; // o teste de cores ocupa a tela
+    pending = { w, h, rgb: toDevice(rgba) };
+    sendNext();
+  });
+  let quitting = false;
+  app.on('before-quit', (ev) => {
+    if (quitting || !sock) { closeRenderer(); stopServer(); return; }
+    // segura o fechamento até a tela da bomba ficar preta (no máximo uns 3 segundos) e depois fecha de novo
+    ev.preventDefault();
+    quitting = true;
+    // a janela escondida só fecha depois: fechar antes podia fazer o Electron encerrar o app sem esperar o quadro preto
+    blankScreen().catch(() => {}).finally(() => { closeRenderer(); stopServer(); app.quit(); });
+  });
+  // ligado da última vez: volta a enviar quando o app abre
+  if (enabled) setTimeout(() => { apply().catch(() => {}); }, 4000);
+}

@@ -1,7 +1,7 @@
 {
   "name": "cleancode",
   "productName": "CleanCode",
-  "version": "1.4.42",
+  "version": "1.4.43",
   "description": "CleanCode — análise de uso do disco e desinstalador de apps para Windows e macOS",
   "main": "dist-electron/main.js",
   "author": "CleanCode",
@@ -19,7 +19,8 @@
     "dev": "vite",
     "dist": "npm run build && electron-builder --win nsis --x64 --publish never --config.directories.output=release-build && node scripts/publish-local.cjs",
     "dist:mac": "npm run build && electron-builder --mac --publish never --config.directories.output=release-build && node scripts/publish-local.cjs",
-    "latest": "node scripts/make-latest.cjs"
+    "latest": "node scripts/make-latest.cjs",
+    "build:lcd": "node scripts/build-lcd.cjs"
   },
   "dependencies": {
     "exceljs": "^4.4.0",
@@ -78,6 +79,13 @@
           "to": "cc-lhm",
           "filter": [
             "**/*"
+          ]
+        },
+        {
+          "from": "native/windows/cc-lcd/bin/Release/net472",
+          "to": "cc-lcd",
+          "filter": [
+            "cc-lcd.exe"
           ]
         }
       ]

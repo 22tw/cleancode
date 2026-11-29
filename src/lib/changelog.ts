@@ -5,6 +5,16 @@ export interface Release { version: string; date: string; headline: string; grou
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.4.43', date: '2026-11-29', headline: 'Varredura do hardware sem alertas de antivírus',
+    groups: [
+      { title: 'Monitor de hardware', icon: 'chip', items: [
+        'Alguns antivírus, como o Kaspersky, marcavam o CleanCode como Trojan ao fazer a varredura do hardware. O CleanCode não tem vírus: o alerta vinha do jeito como a varredura era feita.',
+        'A varredura não abre mais um PowerShell escondido. Agora, o Windows pede a permissão de administrador para o programa dos sensores do CleanCode, e ele confere a assinatura do driver PawnIO antes de instalar.',
+        'Se a varredura parar, o CleanCode diz em qual passo ela parou e por quê.',
+      ] },
+    ],
+  },
+  {
     version: '1.4.42', date: '2026-11-29', headline: 'Monitor de hardware mais rápido e resumo na Visão geral',
     groups: [
       { title: 'Monitor de hardware', icon: 'chip', items: [

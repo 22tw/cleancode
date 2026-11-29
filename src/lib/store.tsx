@@ -14,7 +14,7 @@ export interface BgTask {
 
 export type Page =
   | 'overview' | 'explorer' | 'visual' | 'types' | 'age' | 'owners' | 'top' | 'duplicates' | 'search' | 'history'
-  | 'discover' | 'uninstall' | 'cleanup' | 'performance' | 'protection' | 'activity' | 'smartcare' | 'clutter' | 'settings' | 'repairs' | 'browsers' | 'game' | 'hardware' | 'fans' | 'appdata' | 'dossier';
+  | 'discover' | 'uninstall' | 'cleanup' | 'performance' | 'protection' | 'activity' | 'smartcare' | 'clutter' | 'settings' | 'repairs' | 'browsers' | 'game' | 'hardware' | 'fans' | 'pumpscreen' | 'appdata' | 'dossier';
 
 /** Aba do topo: a análise ligada a ela (null até você escolher um disco) e a última tela de Análise de disco aberta nela. */
 export interface TabState { key: number; scanId: number | null; page: Page | null }

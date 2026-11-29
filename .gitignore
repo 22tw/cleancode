@@ -6,3 +6,5 @@ release-build/
 .DS_Store
 native/windows/cc-lhm/bin/
 native/windows/cc-lhm/obj/
+native/windows/cc-lcd/bin/
+native/windows/cc-lcd/obj/

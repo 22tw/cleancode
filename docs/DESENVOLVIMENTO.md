@@ -72,6 +72,25 @@ As imagens animadas do README (`docs/screenshots/*.webp`) saem do próprio app, 
 - `src/panel/Panel.tsx`: interface do painel (rota `#panel` da mesma página)
 - `src/pages/*`: telas (Visão geral, Explorador, Visualizações, Tipos, Idade, Proprietários, Maiores arquivos, Duplicados, Pesquisa, Histórico, Descoberta, Desinstalador, Configurações)
 
+### Tela da bomba (Windows)
+
+A tela "Tela da bomba" é um editor do que aparece na tela do water cooler. Hoje, ela funciona com as bombas da ASUS que a biblioteca `ROGAIOSDK.dll` reconhece, como a ROG Ryujin III.
+
+- `src/lcd/model.ts` guarda o modelo do projeto. Um projeto tem várias telas em rotação. Cada tela tem uma duração e uma transição próprias, ou segue os padrões do projeto. Os elementos podem ter quadros-chave.
+- `src/lcd/render.ts` desenha uma tela ou o projeto inteiro, com as transições. O editor (`src/pages/PumpScreen.tsx`) e a janela escondida que envia os quadros (`src/lcd/RenderHost.tsx`, rota `#lcd-render`) usam a mesma função. Por isso, a prévia é igual ao que aparece na bomba.
+- `electron/lcd.ts` recebe cada quadro da janela escondida, troca o formato de RGBA para RGB888 e envia o quadro pelo canal `\\.\pipe\CleanCode-LCD-<usuário>`. O próximo quadro só sai depois de a bomba confirmar o anterior.
+- `native/windows/cc-lcd` é o programa que entrega os quadros à biblioteca da ASUS. Ele é de 32 bits porque a biblioteca só existe em 32 bits. A biblioteca cria um evento `Global\`, e o Windows só deixa um administrador fazer isso. Por isso, o app cria uma vez a tarefa agendada `CleanCodeLcd` (com a permissão do usuário), que roda o programa como administrador a partir de `Arquivos de Programas\CleanCode\Lcd`.
+- O programa só carrega a `ROGAIOSDK.dll` de dentro de Arquivos de Programas e só com assinatura digital válida da ASUS ou da FinalWire. O caminho nunca vem do app. Hoje, a biblioteca vem com o AIDA64.
+- A Ryujin III recebe uns 5 ou 6 quadros por segundo pela biblioteca, porque cada quadro tem 230 KB e passa por um USB de 12 Mbit/s.
+
+O Armoury Crate (processo `asus_framework`) e o AIDA64 também usam a biblioteca da ASUS. Enquanto um deles for dono do bloqueio `Global\AIOFanFWUpdate`, a bomba recusa os quadros do CleanCode. O programa da tela descobre o dono do bloqueio (`cc-lcd --holder` mostra isso sem mudar nada). Depois de 30 recusas seguidas, ele fecha, e o app o abre de novo com a biblioteca começando do zero. O botão "Reiniciar a tela" do editor faz o mesmo na hora e, se você confirmar, encerra o `asus_framework` quando ele for o dono. Nenhum outro processo é encerrado.
+
+`npm run build:lcd` só compila o programa da tela quando o `Program.cs` mudou, porque cada compilação gera um arquivo diferente e o app compararia o arquivo novo com a cópia da tarefa de administrador. Use `--force` para compilar assim mesmo.
+
+A tela da bomba ainda é um recurso pessoal. Ela só aparece nos computadores liberados em `lcdAllowed()` (arquivo `electron/lcd.ts`). A lista guarda o SHA-256 de `cleancode-lcd:` mais o `MachineGuid` do Windows, então o código não revela o identificador de ninguém. Nos outros computadores, o item não aparece no menu, e o app não abre o canal, a janela escondida nem o programa da tela. No desenvolvimento, `CLEANCODE_LCD=1` libera o recurso em qualquer computador. Por isso, não descreva a tela da bomba no changelog nem nas notas de versão enquanto ela for pessoal.
+
+Para compilar o programa sem o kit do .NET, rode `npm run build:lcd`. O script usa o compilador do .NET Framework que já vem no Windows. Na publicação, o GitHub compila pelo `cc-lcd.csproj`.
+
 ## Segurança
 
 - Excluir sempre pede confirmação explícita (lista de itens + caixa de confirmação). A opção padrão é a **Lixeira**.

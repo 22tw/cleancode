@@ -905,6 +905,9 @@ static class Program
     [HandleProcessCorruptedStateExceptions, SecurityCritical]
     static int Main(string[] args)
     {
+        // instalação e remoção do monitoramento avançado (como administrador; ver Setup.cs)
+        if (args.Contains("--install-task")) return Setup.Install(args);
+        if (args.Contains("--uninstall-task")) return Setup.Uninstall(args);
         // autoteste do JSON: o nome de pente de memória que chegou com bytes nulos num PC real (1.4.17)
         if (args.Contains("--selftest"))
         {

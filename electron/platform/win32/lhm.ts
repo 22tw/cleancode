@@ -11,6 +11,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { t } from '../../i18n';
+import { shellExecWait } from './native';
 import type { HwCheck } from '../types';
 
 export interface LhmSensor { name: string; id?: string; type: string; value: number | null; min: number | null; max: number | null }
@@ -32,10 +33,34 @@ function run(cmd: string, args: string[], timeout = 60000): Promise<{ ok: boolea
   return new Promise((resolve) => execFile(cmd, args, { encoding: 'utf8', timeout, windowsHide: true, maxBuffer: 32 * 1024 * 1024 }, (e, out, err) => resolve({ ok: !e, out: out || '', err: String(err || e?.message || '') })));
 }
 const ps = (script: string, timeout?: number) => run('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], timeout);
-const psq = (s: string) => "'" + s.replace(/'/g, "''") + "'";
-function psAdmin(script: string, timeout = 15 * 60000) {
-  const encoded = Buffer.from(script, 'utf16le').toString('base64');
-  return ps(`$p = Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-EncodedCommand','${encoded}'; exit $p.ExitCode`, timeout);
+void ps;
+
+/** Um argumento de linha de comando do Windows entre aspas (sem barra no fim, que escaparia a aspa). */
+const arg = (s: string) => '"' + s.replace(/\\+$/, '').replace(/"/g, '\\"') + '"';
+/**
+ * Roda o cc-lhm como administrador pelo pedido normal do Windows (ShellExecuteEx com "runas"), sem PowerShell.
+ * O cc-lhm grava o resultado de cada passo num arquivo JSON, que volta aqui.
+ */
+async function runHelperAdmin(args: string[]): Promise<{ ok: boolean; cancelled: boolean; result: { ok?: boolean; step?: string; error?: string; reboot?: boolean } | null }> {
+  const exe = helperPath();
+  if (!exe) return { ok: false, cancelled: false, result: null };
+  const resultFile = path.join(os.tmpdir(), `cleancode-setup-${process.pid}-${Date.now()}.json`);
+  const r = await shellExecWait(exe, [...args, '--result', resultFile].map(arg).join(' '), path.dirname(exe), 'runas', true);
+  // 1223 = você recusou o pedido de administrador
+  if (r.code === -1) return { ok: false, cancelled: r.error === 1223, result: null };
+  let result = null;
+  try { result = JSON.parse(fs.readFileSync(resultFile, 'utf8').replace(/^\uFEFF/, '')); } catch { /* sem resultado */ }
+  try { fs.unlinkSync(resultFile); } catch { /* */ }
+  return { ok: r.code === 0 && !!result?.ok, cancelled: false, result };
+}
+/** Baixa um arquivo pelo próprio app (sem PowerShell). A assinatura é conferida depois, pelo cc-lhm. */
+async function download(url: string, file: string): Promise<boolean> {
+  try {
+    const res = await fetch(url, { redirect: 'follow' });
+    if (!res.ok) return false;
+    fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+    return fs.statSync(file).size > 100000;
+  } catch { return false; }
 }
 
 export function helperPath(): string | null {
@@ -221,53 +246,32 @@ async function activateNow(onStep: (step: number, info?: { driverPresent?: boole
   const setup = path.join(dir, 'PawnIO_setup.exe');
   const needPawn = !(await pawnioInstalled());
   onStep(1, { driverPresent: !needPawn });
-  if (needPawn) {
-    // download do endereço oficial e conferência da assinatura digital antes de executar
-    const dl = await ps(`$ProgressPreference='SilentlyContinue'; Invoke-WebRequest -UseBasicParsing -Uri ${psq(PAWNIO_URL)} -OutFile ${psq(setup)}; $s=Get-AuthenticodeSignature ${psq(setup)}; "$($s.Status)|$($s.SignerCertificate.Subject)"`, 180000);
-    const [status, subject] = dl.out.trim().split('|');
-    if (!dl.ok || status !== 'Valid') { try { fs.unlinkSync(setup); } catch { /* */ } return { ok: false, message: t("O instalador do driver não passou na verificação de assinatura ({0})", status || dl.err.slice(0, 80)) }; }
-    void subject;
-  }
-  const taskXmlAction = `New-ScheduledTaskAction -Execute ${psq(path.join(SENSORS_DIR, 'cc-lhm.exe'))} -Argument ${psq(`--loop --out "${DATA}"`)}`;
-  const script = [
-    "$ErrorActionPreference='Stop'",
-    `New-Item -ItemType Directory -Force -Path ${psq(path.dirname(DATA))} | Out-Null`,
-    `Remove-Item -Force -ErrorAction SilentlyContinue -Path ${psq(path.join(path.dirname(DATA), 'reboot'))}`,
-    // instalação silenciosa (-install -silent: sem janela, nem em erro); 0 = ok, 3010 = ok, reiniciar depois
-    needPawn ? `$i = Start-Process -FilePath ${psq(setup)} -ArgumentList '-install','-silent' -Wait -PassThru; if ($i.ExitCode -ne 0 -and $i.ExitCode -ne 3010) { exit 20 }; if ($i.ExitCode -eq 3010) { New-Item -ItemType File -Force -Path ${psq(path.join(path.dirname(DATA), 'reboot'))} | Out-Null }` : '',
-    // para a tarefa antiga (se houver) e copia o helper para Arquivos de Programas
-    `Stop-ScheduledTask -TaskName ${psq(TASK)} -ErrorAction SilentlyContinue`,
-    "Get-Process cc-lhm -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue",
-    // marcadores de queda antigos: começam do zero com o helper novo
-    `Remove-Item -Force -ErrorAction SilentlyContinue -Path ${psq(path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'CleanCode', 'lhm', 'opening-*'))}`,
-    `New-Item -ItemType Directory -Force -Path ${psq(SENSORS_DIR)} | Out-Null`,
-    `Copy-Item -Path ${psq(path.join(path.dirname(exe), '*'))} -Destination ${psq(SENSORS_DIR)} -Recurse -Force`,
-    `$a = ${taskXmlAction}`,
-    "$t = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME",
-    "$p = New-ScheduledTaskPrincipal -UserId $env:USERNAME -RunLevel Highest -LogonType Interactive",
-    "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew",
-    `Register-ScheduledTask -TaskName ${psq(TASK)} -Action $a -Trigger $t -Principal $p -Settings $s -Force | Out-Null`,
-    `Start-ScheduledTask -TaskName ${psq(TASK)}`,
-  ].filter(Boolean).join('; ');
+  // o instalador do PawnIO vem do endereço oficial; a assinatura digital é conferida pelo cc-lhm antes de executar
+  if (needPawn && !(await download(PAWNIO_URL, setup))) return { ok: false, message: t("Não foi possível baixar o instalador do driver PawnIO. Confira a conexão com a internet e tente de novo.") };
   onStep(2, { driverPresent: !needPawn });
   child?.kill(); child = null; last = null;
   await beforeTaskStop().catch(() => {});
-  const r = await psAdmin(script);
+  const args = ['--install-task', '--task', TASK, '--data', DATA, '--dest', SENSORS_DIR, ...(needPawn ? ['--pawnio', setup] : [])];
+  const r = await runHelperAdmin(args);
   taskInstalled = null;
   afterTaskStart();
   try { fs.unlinkSync(setup); } catch { /* */ }
-  if (!r.ok) return { ok: false, message: /cancel/i.test(r.err) ? t("Cancelado") : needPawn && !(await pawnioInstalled()) ? t("O driver PawnIO não pôde ser instalado") : t("Sem permissão de administrador") };
+  if (!r.ok) {
+    if (r.cancelled) return { ok: false, message: t("Cancelado") };
+    if (r.result?.step?.includes('PawnIO')) return { ok: false, message: t("O driver PawnIO não pôde ser instalado: {0}", r.result.error || '') };
+    return { ok: false, message: r.result ? t("A ativação parou na etapa \"{0}\": {1}", r.result.step || '', r.result.error || '') : t("Sem permissão de administrador") };
+  }
   // espera a primeira leitura da tarefa de administrador (até 25 segundos)
   onStep(3, { driverPresent: !needPawn });
   for (let i = 0; i < 25; i++) {
-    if (await advancedActive()) { const s = await readTaskFile(); if (s?.hardware?.length) { dataAt = Date.now(); break; } }
+    if (await advancedActive()) { const s2 = await readTaskFile(); if (s2?.hardware?.length) { dataAt = Date.now(); break; } }
     await new Promise((res) => setTimeout(res, 1000));
     taskInstalled = null;
   }
   onStep(4, { driverPresent: !needPawn });
   const checks = await validate();
   await new Promise((res) => setTimeout(res, 400));
-  const reboot = fs.existsSync(path.join(path.dirname(DATA), 'reboot'));
+  const reboot = !!r.result?.reboot || fs.existsSync(path.join(path.dirname(DATA), 'reboot'));
   return { checks, ok: true, message: needPawn ? (reboot ? t("Driver instalado. Reinicie o Windows para ler todos os sensores.") : t("Driver instalado e monitoramento avançado ativo")) : t("Monitoramento avançado ativo") };
 }
 // ---------- validação das peças e relatório ----------
@@ -437,7 +441,7 @@ export async function report(checks?: HwCheck[]): Promise<string> {
 
 export async function deactivate() {
   await beforeTaskStop().catch(() => {});
-  const r = await psAdmin(`Stop-ScheduledTask -TaskName ${psq(TASK)} -ErrorAction SilentlyContinue; Get-Process cc-lhm -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Unregister-ScheduledTask -TaskName ${psq(TASK)} -Confirm:$false; Remove-Item -Recurse -Force -ErrorAction SilentlyContinue -Path ${psq(SENSORS_DIR)}`);
+  const r = await runHelperAdmin(['--uninstall-task', '--task', TASK, '--dest', SENSORS_DIR]);
   taskInstalled = null;
   afterTaskStart();
   return { ok: r.ok, message: r.ok ? t("O monitoramento avançado foi desligado. Você pode remover o driver PawnIO em Aplicativos instalados.") : t("Cancelado") };
