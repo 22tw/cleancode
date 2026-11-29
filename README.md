@@ -87,7 +87,7 @@ The fan modeler is the tool that created these models, and it is not part of the
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/overview.webp" alt="Overview screen" width="100%" /><br /><strong>Overview</strong><br />Shows each disk with its used space and free space. Right below, the storage map shows how much space apps, documents, downloads, caches and the system take up.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/overview.webp" alt="Overview screen" width="100%" /><br /><strong>Overview</strong><br />Shows each disk with its used space and free space. Right below, the Hardware and Airflow cards show live usage, temperatures and fans, with a shortcut to each screen. After that, the storage map shows how much space apps, documents, downloads, caches and the system take up.</td>
     <td width="50%" valign="top"><img src="docs/screenshots/visual.webp" alt="Treemap on the Visualizations screen" width="100%" /><br /><strong>Visualizations</strong><br />Shows your folders as a block map (treemap), as a pie chart or as a bar chart. This way, you find the heaviest folders at a glance.</td>
   </tr>
   <tr>

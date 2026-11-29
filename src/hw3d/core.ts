@@ -310,6 +310,8 @@ export function createViewer(host: HTMLElement, build: () => Model, opts: { bloo
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.setClearColor(0x000000, 0);
+  // conferir erros de shader obriga o navegador a esperar cada compilação terminar; os shaders do three.js são fixos
+  renderer.debug.checkShaderErrors = false;
   const cv = renderer.domElement;
   // canvas maior que o espaço do 3D e atrás do conteúdo da página; as bordas somem em fade + desfoque
   const fadeMask = 'radial-gradient(closest-side, #000 52%, rgba(0,0,0,.55) 74%, transparent 100%)';
@@ -478,7 +480,19 @@ export function createViewer(host: HTMLElement, build: () => Model, opts: { bloo
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     step(dt);
   };
-  raf = requestAnimationFrame(frame);
+  // os shaders compilam em segundo plano (compileAsync) e a animação só começa quando eles ficam prontos; o canvas
+  // aparece com um fade, sem travar a tela enquanto isso
+  cv.style.opacity = '0'; cv.style.transition = 'opacity .45s ease';
+  let started = false;
+  const start = () => {
+    if (!alive || started) return;
+    started = true; last = performance.now();
+    raf = requestAnimationFrame(frame);
+    requestAnimationFrame(() => { cv.style.opacity = '1'; });
+  };
+  if (testMode || typeof (renderer as any).compileAsync !== 'function') start();
+  else (renderer as any).compileAsync(scene, camera).then(start, start);
+  setTimeout(start, 4000); // garantia: se a compilação nunca avisar, a animação começa mesmo assim
 
   return {
     renderOnce(tt = 2) { resize(); for (let i = 0; i < 3; i++) step(tt / 3); return renderer.domElement.toDataURL('image/png'); },

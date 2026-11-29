@@ -5,6 +5,19 @@ export interface Release { version: string; date: string; headline: string; grou
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.4.42', date: '2026-11-29', headline: 'Monitor de hardware mais rápido e resumo na Visão geral',
+    groups: [
+      { title: 'Monitor de hardware', icon: 'chip', items: [
+        'O Monitor de hardware abre na hora. Antes, a tela levava de 1 a 2 segundos para aparecer depois do clique.',
+      ] },
+      { title: 'Visão geral', icon: 'sparkles', items: [
+        'Logo abaixo dos discos, a Visão geral mostra ao vivo o uso e a temperatura do processador, da placa de vídeo e da memória, com um gráfico do último minuto e meio.',
+        'No Windows, a Visão geral também mostra quantas fans estão girando, o modo de cada uma e os avisos do Airflow Control.',
+        'Clicar em um desses cartões abre o Monitor de hardware ou o Airflow Control.',
+      ] },
+    ],
+  },
+  {
     version: '1.4.41', date: '2026-11-28', headline: 'Airflow Control mais completo',
     groups: [
       { title: 'Airflow Control', icon: 'chip', items: [

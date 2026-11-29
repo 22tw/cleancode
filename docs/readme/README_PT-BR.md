@@ -87,7 +87,7 @@ O modelador de ventoinhas é a ferramenta que criou esses modelos, e ele não fa
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="../screenshots/overview.webp" alt="Tela Visão geral" width="100%" /><br /><strong>Visão geral</strong><br />Mostra cada disco com o espaço usado e o espaço livre. Logo abaixo, o mapa do armazenamento mostra quanto ocupam os apps, os documentos, os downloads, os caches e o sistema.</td>
+    <td width="50%" valign="top"><img src="../screenshots/overview.webp" alt="Tela Visão geral" width="100%" /><br /><strong>Visão geral</strong><br />Mostra cada disco com o espaço usado e o espaço livre. Logo abaixo, os cartões de Hardware e Airflow mostram ao vivo o uso, as temperaturas e as fans, com um atalho para cada tela. Depois, o mapa do armazenamento mostra quanto ocupam os apps, os documentos, os downloads, os caches e o sistema.</td>
     <td width="50%" valign="top"><img src="../screenshots/visual.webp" alt="Treemap da tela Visualizações" width="100%" /><br /><strong>Visualizações</strong><br />Mostra as pastas em um mapa de blocos (treemap), em um gráfico de pizza ou em um gráfico de barras. Assim, você encontra as pastas mais pesadas com uma olhada.</td>
   </tr>
   <tr>

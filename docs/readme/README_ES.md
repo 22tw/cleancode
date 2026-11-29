@@ -87,7 +87,7 @@ El modelador de ventiladores es la herramienta que creó estos modelos, y no for
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="../screenshots/overview.webp" alt="Pantalla de Visión general" width="100%" /><br /><strong>Visión general</strong><br />Muestra cada disco con el espacio usado y el espacio libre. Justo debajo, el mapa del almacenamiento muestra cuánto ocupan las apps, los documentos, las descargas, las cachés y el sistema.</td>
+    <td width="50%" valign="top"><img src="../screenshots/overview.webp" alt="Pantalla de Visión general" width="100%" /><br /><strong>Visión general</strong><br />Muestra cada disco con el espacio usado y el espacio libre. Justo debajo, las tarjetas de Hardware y Airflow muestran en vivo el uso, las temperaturas y los ventiladores, con un acceso directo a cada pantalla. Después, el mapa del almacenamiento muestra cuánto ocupan las apps, los documentos, las descargas, las cachés y el sistema.</td>
     <td width="50%" valign="top"><img src="../screenshots/visual.webp" alt="Treemap de la pantalla de Visualizaciones" width="100%" /><br /><strong>Visualizaciones</strong><br />Muestra las carpetas en un mapa de bloques (treemap), en un gráfico circular o en un gráfico de barras. Así, encuentras las carpetas más pesadas de un vistazo.</td>
   </tr>
   <tr>

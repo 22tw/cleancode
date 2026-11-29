@@ -11,6 +11,7 @@ import { Badge, Button, Card, cx, PageHeader, ProgressBar } from '../components/
 import { CardParticles, DriveArt, driveKind } from '../components/DriveArt';
 import { BarList, Donut, DriveBadges, FullDiskAccessBanner, Legend, PageBody, useDriveHardware } from './common';
 import { StorageMapCard } from '../components/StorageMap';
+import { HardwareSummary } from '../components/HardwareSummary';
 import { AppIcon, cancelPrefetch, openUninstaller, prefetchDossier, RecentInstalls, useApps } from './appsShared';
 import { t } from '../lib/i18n';
 
@@ -113,6 +114,9 @@ export default function Overview() {
       </div>
 
 
+      {/* Resumo do hardware e das fans, com atalhos para o Monitor de hardware e o Airflow Control */}
+      <HardwareSummary />
+
       {/* KPIs */}
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Kpi icon={<Database size={16} />} label={t("Armazenamento total")} value={drives ? fmtSize(total, units) : null} sub={t("{0} unidade(s)", real.length)} />
@@ -125,6 +129,7 @@ export default function Overview() {
       <div className="mt-4">
         <StorageMapCard drives={drives} apps={apps} />
       </div>
+
 
       {/* Insights da varredura ativa */}
       {active ? <ScanInsights key={active.id} /> : (
