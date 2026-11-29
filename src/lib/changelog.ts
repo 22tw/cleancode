@@ -5,12 +5,14 @@ export interface Release { version: string; date: string; headline: string; grou
 
 export const CHANGELOG: Release[] = [
   {
-    version: '1.4.38', date: '2026-11-28', headline: 'Ventoinhas firmes depois da suspensão',
+    version: '1.4.38', date: '2026-11-28', headline: 'Airflow Control: fans firmes e identificação automática',
     groups: [
       { title: 'Ventoinhas', icon: 'chip', items: [
         'Depois que o PC volta da suspensão ou da hibernação, o CleanCode aplica de novo a velocidade de todas as ventoinhas. Antes, a placa voltava ao modo da BIOS ao acordar, a ventoinha podia ir para 100%, e o app achava que a placa não obedecia.',
         'O CleanCode escreve o valor de cada ventoinha em toda leitura e nunca mais devolve a ventoinha para a BIOS sozinho. Quando outro programa ou a BIOS também muda a ventoinha, ele só mostra o aviso Em disputa e continua aplicando o valor dele.',
         'A ajuda para fazer uma ventoinha obedecer aparece fechada, e você abre quando quiser.',
+        'O botão Identificar fans agora testa cada saída sozinho, sem você precisar ouvir nada. Ele descobre qual sensor de RPM pertence a cada saída, quais saídas estão vazias e mede cada fan de 100% a 0%, com o RPM máximo e a porcentagem em que ela para e volta a girar.',
+        'A tela de controle das fans agora se chama Airflow Control, e os textos do app passaram a dizer fan e fans.',
         'Ao passar o mouse num item do menu com o triângulo vermelho, um popup mostra o que precisa ser resolvido, com o nome de cada ventoinha e o problema dela. O alerta das ventoinhas segue a mesma leitura da tela Ventoinhas.',
       ] },
     ],

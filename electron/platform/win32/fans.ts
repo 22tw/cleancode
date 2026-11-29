@@ -99,7 +99,7 @@ export async function state(): Promise<FanState> {
   const s = await Lhm.snapshot().catch(() => null);
   if (s) adlxOk = !!s.adlx;
   const active = await Lhm.advancedActive().catch(() => false);
-  const controls: FanControlInfo[] = [], temps: FanTempSource[] = [];
+  const controls: FanControlInfo[] = [], temps: FanTempSource[] = [], speeds: { id: string; name: string; hw: string; value: number }[] = [];
   const status = new Map((s?.fans || []).map((f) => [f.id, f]));
   const walk = (h: Lhm.LhmHardware, top: Lhm.LhmHardware) => {
     const sensors = h.sensors || [];
@@ -111,6 +111,8 @@ export async function state(): Promise<FanState> {
           id: x.id, name: x.name, hw: top === h ? h.name : `${top.name} (${h.name})`, kind: KIND[h.type] || KIND[top.type] || 'other',
           pct: x.value ?? undefined, rpm: fan?.value ?? undefined, status: status.get(x.id), locked: gpuLocked(x.id) || undefined,
         });
+      } else if (x.type === 'Fan' && typeof x.value === 'number') {
+        speeds.push({ id: x.id, name: x.name, hw: top === h ? h.name : `${top.name} (${h.name})`, value: x.value });
       } else if (x.type === 'Temperature' && typeof x.value === 'number' && x.value > 0 && x.value < 125 && !NOT_TEMP.test(x.name)) {
         temps.push({ id: x.id, name: x.name, hw: h.name, kind: TEMP_KIND[h.type] || TEMP_KIND[top.type] || 'board', value: x.value });
       }
@@ -119,7 +121,7 @@ export async function state(): Promise<FanState> {
   };
   (s?.hardware || []).forEach((h) => walk(h, h));
   return {
-    available: !!Lhm.helperPath(), active, helperReady: !!s?.fanControl, controls, temps,
+    available: !!Lhm.helperPath(), active, helperReady: !!s?.fanControl, controls, temps, speeds,
     emergency: (s?.fans || []).some((f) => f.mode === 'emergency'),
     // outro programa só é apontado com prova: uma ventoinha que mudou sozinha ou não seguiu o pedido
     rivals: rivals({

@@ -975,7 +975,7 @@ function GpuDetail({ hist, open, fans }: { hist: number[]; open: Open; fans: Fan
         <MeterRow delay={120} icon={<Gauge size={12} />} label={tr("Uso")} value={d ? `${Math.round(utilT)}%` : '…'} pct={util} />
         {t !== undefined && <MeterRow delay={160} icon={<Thermometer size={12} />} label={tr("Temperatura")} value={`${Math.round(t)}°C`} pct={t} sub={t >= 85 ? tr("Muito quente.") : tr("Dentro do normal.")} />}
         {memPct !== undefined && <MeterRow delay={200} icon={<MemoryStick size={12} />} label={isMac ? tr("Memória da GPU") : tr("Memória de vídeo")} value={`${fmtSize(live.memUsed, 'auto', 1)} / ${fmtSize(live.memTotal, 'auto', 0)}`} pct={memPct} />}
-        {gf?.pct !== undefined && <MeterRow delay={240} icon={<Fan size={12} />} label={tr("Ventoinha")} value={`${Math.round(gf.pct)}%`} pct={gf.pct} />}
+        {gf?.pct !== undefined && <MeterRow delay={240} icon={<Fan size={12} />} label={tr("Fan")} value={`${Math.round(gf.pct)}%`} pct={gf.pct} />}
       </div>
       <div className="anim-rise mt-2 flex flex-wrap gap-1.5 px-0.5" style={dl(260)}>
         <span className="rounded-md border border-[var(--p-line)] bg-[var(--p-track)] px-2 py-0.5 text-[10.5px] text-[var(--p-soft)]"><span className="text-[var(--p-muted)]">{isMac ? tr("Gráficos") : tr("Driver")}</span> {isMac ? g?.api || 'Metal' : g?.driver || '—'}</span>
@@ -1149,7 +1149,7 @@ function useFanState() {
   return st;
 }
 const fanRpm = (v?: number) => (v === undefined ? '—' : Math.round(v).toLocaleString(LOCALE));
-const fanKind = (k: FanControlInfo['kind']) => (k === 'gpu' ? tr("Placa de vídeo") : k === 'board' ? tr("Placa-mãe") : k === 'cooler' ? tr("Refrigeração") : tr("Outras ventoinhas"));
+const fanKind = (k: FanControlInfo['kind']) => (k === 'gpu' ? tr("Placa de vídeo") : k === 'board' ? tr("Placa-mãe") : k === 'cooler' ? tr("Refrigeração") : tr("Outras fans"));
 /** A ventoinha da placa de vídeo, que aparece em 3D quando a placa tem foto no catálogo. */
 const gpuFan = (fans: FanState) => fans.controls.find((f) => f.kind === 'gpu');
 
@@ -1196,7 +1196,7 @@ function FansCard({ fans, cfg, delay, onOpen, activeId }: { fans: FanState; cfg?
     <>
       <div className="anim-rise flex items-center gap-2 px-1 pb-1.5 pt-3" style={dl(delay)}>
         <Fan size={15} className="text-[var(--p-muted)]" />
-        <span className="text-[14px] font-semibold text-[var(--p-muted)]">{tr("Ventoinhas")}</span>
+        <span className="text-[14px] font-semibold text-[var(--p-muted)]">{tr("Fans")}</span>
         <span className="ml-auto text-xs text-[var(--p-muted)]">{tr("{0} ligadas", list.length)}</span>
       </div>
       {card && g && (
@@ -1298,10 +1298,10 @@ function FanDetail({ fans, id, cfg, hist, open }: { fans: FanState | null; id: s
       <Section title={MODE_LABEL[mode]} delay={280} />
       <div className="anim-rise rounded-xl border border-[var(--p-line)] bg-[var(--p-card)] px-3 py-2.5" style={dl(300)}>
         {mode === 'curve' && c?.points?.length ? <CurveChart points={c.points} temp={src?.value} /> : null}
-        {mode === 'fixed' && <><div className="flex justify-between text-[12px]"><span className="text-[var(--p-soft)]">{tr("A ventoinha fica sempre nesta força.")}</span><span className="font-semibold tabular-nums">{c?.value ?? 0}%</span></div><Bar value={c?.value ?? 0} className="mt-1.5" /></>}
+        {mode === 'fixed' && <><div className="flex justify-between text-[12px]"><span className="text-[var(--p-soft)]">{tr("A fan fica sempre nesta força.")}</span><span className="font-semibold tabular-nums">{c?.value ?? 0}%</span></div><Bar value={c?.value ?? 0} className="mt-1.5" /></>}
         <p className={cx('text-[11.5px] leading-snug text-[var(--p-soft)]', mode !== 'auto' && 'mt-2')}>{st.long}</p>
       </div>
-      <div className="anim-rise mt-3 flex" style={dl(340)}><BigAction icon={<Fan size={14} />} onClick={() => open('fans')}>{tr("Abrir a tela Ventoinhas")}</BigAction></div>
+      <div className="anim-rise mt-3 flex" style={dl(340)}><BigAction icon={<Fan size={14} />} onClick={() => open('fans')}>{tr("Abrir a tela Airflow Control")}</BigAction></div>
     </>
   );
 }

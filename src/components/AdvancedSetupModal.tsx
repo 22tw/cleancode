@@ -105,7 +105,7 @@ export function AdvancedSetupModal({ live }: { live: HardwareLive | null }) {
   const benefits = [
     { icon: <Thermometer size={14} />, text: tr("A temperatura do processador, de cada núcleo e da placa-mãe.") },
     { icon: <Gauge size={14} />, text: tr("O consumo de energia do processador e da placa de vídeo.") },
-    { icon: <Fan size={14} />, text: tr("A velocidade das ventoinhas e as tensões da placa-mãe.") },
+    { icon: <Fan size={14} />, text: tr("A velocidade das fans e as tensões da placa-mãe.") },
     { icon: <Cpu size={14} />, text: tr("A frequência de cada núcleo e os sensores da memória.") },
   ];
 
@@ -151,7 +151,7 @@ export function AdvancedSetupModal({ live }: { live: HardwareLive | null }) {
               </div>
               <div className="mt-2.5 flex items-start gap-2.5 rounded-lg border border-[color-mix(in_srgb,var(--warn)_35%,transparent)] bg-warn-soft px-3.5 py-3 text-[12.5px] text-fg">
                 <AlertTriangle size={15} className="mt-0.5 shrink-0 text-warn" />
-                <span>{tr("Sem o mapeamento, o widget e o Monitor de hardware ficam sem temperaturas, consumo e ventoinhas.")}</span>
+                <span>{tr("Sem o mapeamento, o widget e o Monitor de hardware ficam sem temperaturas, consumo e fans.")}</span>
               </div>
             </div>
           )}

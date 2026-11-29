@@ -242,7 +242,7 @@ async function hwLive(): Promise<HwLive> {
       gpu: { util: pick('gpu', 'load', /GPU Core|^D3D 3D/i)?.value !== undefined ? Math.round(pick('gpu', 'load', /GPU Core|^D3D 3D/i)!.value) : typeof j.util === 'number' ? Math.round(j.util) : undefined, memUsed: (pick('gpu', 'data', /Memory Used|GPU Memory Used/i)?.value ?? 0) * 1048576 || j.mem || undefined, memTotal: (pick('gpu', 'data', /Memory Total/i)?.value ?? 0) * 1048576 || hw?.gpus[0]?.vram, temp: pick('gpu', 'temp', /GPU Core|GPU Temperature|^GPU$/i)?.value ?? gpuTemp, procs: (Array.isArray(j.procs) ? j.procs : j.procs ? [j.procs] : []).map((p: any) => ({ name: p.name || `PID ${p.pid}`, pid: p.pid, util: p.util })) },
       power: { systemW: cpuPkgW !== undefined ? cpuPkgW + (gpuW || 0) : undefined, batteryW: rate ? rate / 1000 : undefined, voltage: b.Voltage ? b.Voltage / 1000 : undefined, plan: /\(([^)]+)\)\s*$/.exec(String(j.plan || '').trim())?.[1] },
       cpuMHz: cpuClocks.length ? Math.round(cpuClocks.reduce((a, b) => a + b, 0) / cpuClocks.length) : j.perf && hw?.cpu.baseMHz ? Math.round((j.perf / 100) * hw.cpu.baseMHz) : undefined,
-      fans: flat.some((x) => x.group === 'fan') ? flat.filter((x) => x.group === 'fan' && x.value > 0).map((x) => ({ name: `${x.name} · ${x.hw}`, rpm: Math.round(x.value) })) : gpus.filter((g) => g.fanRPM).map((g) => ({ name: tr("Ventoinha da {0}", g.name), rpm: g.fanRPM! })),
+      fans: flat.some((x) => x.group === 'fan') ? flat.filter((x) => x.group === 'fan' && x.value > 0).map((x) => ({ name: `${x.name} · ${x.hw}`, rpm: Math.round(x.value) })) : gpus.filter((g) => g.fanRPM).map((g) => ({ name: tr("Fan da {0}", g.name), rpm: g.fanRPM! })),
     };
     liveCache = { at: Date.now(), value };
     return value;

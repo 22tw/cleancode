@@ -48,7 +48,7 @@ function defaultSource(fan: FanControlInfo, temps: FanTempSource[]) {
 /** Nome mostrado: o apelido que você deu ou o nome da biblioteca ("Fan #2"). Com apelido, o nome da biblioteca fica embaixo. */
 const fanName = (fan: FanControlInfo, cfg?: FanConfig) => cfg?.label || fan.name;
 const fanSub = (fan: FanControlInfo, cfg?: FanConfig) => (cfg?.label ? `${fan.name}, ${fan.hw}` : fan.hw);
-const kindLabel =(k: FanControlInfo['kind']) => (k === 'gpu' ? tr("Placa de vídeo") : k === 'board' ? tr("Placa-mãe") : k === 'cooler' ? tr("Refrigeração") : tr("Outras ventoinhas"));
+const kindLabel =(k: FanControlInfo['kind']) => (k === 'gpu' ? tr("Placa de vídeo") : k === 'board' ? tr("Placa-mãe") : k === 'cooler' ? tr("Refrigeração") : tr("Outras fans"));
 
 // ---------- estado das ventoinhas (consulta a cada 1,5 segundo enquanto a tela está aberta) ----------
 function useFans(active: boolean) {
@@ -135,34 +135,37 @@ export default function FansPage() {
   const [wizard, setWizard] = useState(false);
   const candidates = visible.filter((c) => !c.locked && (c.rpm || 0) > 0);
   const generic = candidates.some((c) => !draft[c.id]?.label);
+  // o teste automático passa por todas as saídas que aceitam controle, inclusive as vazias (para descobrir que estão vazias)
+  const testable = controls.filter((c) => !c.locked);
+  const untested = testable.some((c) => !draft[c.id]?.calib);
   const ready = !!state && state.active && state.helperReady && controls.length > 0;
 
   return (
     <PageBody>
-      <Hero state={state} draft={draft} ready={ready} onIdentify={candidates.length > 0 && generic ? () => setWizard(true) : undefined} />
+      <Hero state={state} draft={draft} ready={ready} onIdentify={testable.length > 0 && (untested || generic) ? () => setWizard(true) : undefined} />
       <div className="mt-4 space-y-4">
         {!state ? (
-          <div className="flex items-center gap-2 text-[13px] text-muted"><Loader2 size={15} className="animate-spin" />{tr("O CleanCode está lendo as ventoinhas.")}</div>
+          <div className="flex items-center gap-2 text-[13px] text-muted"><Loader2 size={15} className="animate-spin" />{tr("O CleanCode está lendo as fans.")}</div>
         ) : !state.active ? (
           <Notice icon={<ShieldCheck size={22} />} title={tr("Ative o monitoramento avançado primeiro")}
-            text={tr("O controle das ventoinhas precisa do monitoramento avançado.")}
+            text={tr("O controle das fans precisa do monitoramento avançado.")}
             action={<Button variant="primary" icon={<ShieldCheck size={14} />} onClick={openActivation}>{tr("Ativar o monitoramento avançado")}</Button>} />
         ) : !state.helperReady ? (
           <Notice icon={<Loader2 size={22} className="animate-spin" />} title={tr("O CleanCode está esperando a tarefa de administrador")}
             text={tr("Se este aviso continuar, ative o monitoramento avançado de novo.")}
             action={<Button icon={<ShieldCheck size={14} />} onClick={openActivation}>{tr("Ativar de novo")}</Button>} />
         ) : !controls.length ? (
-          <Notice icon={<Info size={22} />} title={tr("Nenhuma ventoinha aceita controle neste PC")}
+          <Notice icon={<Info size={22} />} title={tr("Nenhuma fan aceita controle neste PC")}
             text={tr("O chip de sensores desta placa-mãe não aceita comandos.")} />
         ) : (
           <>
-            {state.preview && <Banner tone="warn" icon={<FlaskConical size={18} />} title={tr("Esta é uma prévia com ventoinhas simuladas")}
-              text={tr("Nenhuma mudança chega às ventoinhas de verdade.")} />}
+            {state.preview && <Banner tone="warn" icon={<FlaskConical size={18} />} title={tr("Esta é uma prévia com fans simuladas")}
+              text={tr("Nenhuma mudança chega às fans de verdade.")} />}
             {state.emergency && <Banner tone="danger" icon={<AlertTriangle size={18} />} title={tr("A proteção de temperatura está ativa")}
-              text={tr("Uma peça chegou a 90 °C, então as ventoinhas ficam em 100% até a temperatura cair para 85 °C.")} />}
+              text={tr("Uma peça chegou a 90 °C, então as fans ficam em 100% até a temperatura cair para 85 °C.")} />}
             {!!state.rivals?.length && <RivalStrip rivals={state.rivals} />}
 
-            <FanWizard open={wizard} onClose={() => setWizard(false)} candidates={candidates} live={ref} nameOf={(f) => fanName(f, draftRef.current[f.id])}
+            <FanWizard open={wizard} onClose={() => setWizard(false)} candidates={testable} live={ref} nameOf={(f) => fanName(f, draftRef.current[f.id])}
               onName={(id, patch) => change(id, patch)} />
             {/* as saídas sem ventoinha ligada ficam escondidas; o botão fica no canto direito, em cima dos cartões */}
             {hidden.length > 0 && (
@@ -173,7 +176,7 @@ export default function FansPage() {
             <div className="grid gap-2.5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(270px, 1fr))' }}>
               {visible.map((f) => <FanTile key={f.id} fan={f} cfg={draft[f.id]} active={sel?.id === f.id} onClick={() => setSelected(f.id)} />)}
             </div>
-            {showEmpty && hidden.length > 0 && <p className="-mt-2 text-[12px] text-muted">{tr("As saídas com 0 RPM estão sem ventoinha ligada.")}</p>}
+            {showEmpty && hidden.length > 0 && <p className="-mt-2 text-[12px] text-muted">{tr("As saídas com 0 RPM estão sem fan ligada.")}</p>}
             {sel && <SelectedGpu key={`foto-${sel.id}-${draft[sel.id]?.pump ? 'bomba' : 'fan'}`} fan={sel} cfg={draft[sel.id]} />}
             {sel && <Editor key={sel.id} fan={sel} cfg={draft[sel.id]} temps={state.temps} onChange={(p) => change(sel.id, p)} live={ref} />}
             <HowItWorks />
@@ -203,8 +206,8 @@ function Hero({ state, draft, ready, onIdentify }: { state: FanState | null; dra
       <div className="flex flex-wrap items-center gap-5">
         <FanDial size={92} pct={avgPct} rpm={maxRpm} />
         <div className="min-w-[240px] flex-1">
-          <h1 className="text-[22px] font-semibold tracking-tight">{tr("Ventoinhas")}</h1>
-          <p className="mt-0.5 max-w-[620px] text-[13px] text-muted">{tr("Escolha a velocidade de cada ventoinha.")}</p>
+          <h1 className="text-[22px] font-semibold tracking-tight">{tr("Airflow Control")}</h1>
+          <p className="mt-0.5 max-w-[620px] text-[13px] text-muted">{tr("Escolha a velocidade de cada fan.")}</p>
           {ready && (
             <div className="mt-3 flex flex-wrap items-center gap-3">
               <div className="inline-flex items-center gap-1.5 rounded-full border border-[color-mix(in_srgb,var(--accent)_35%,transparent)] bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--accent)]">
@@ -225,8 +228,8 @@ function Hero({ state, draft, ready, onIdentify }: { state: FanState | null; dra
       {ready && onIdentify && (
         <div className="mt-4 flex items-center gap-2.5 border-t border-[var(--line)] pt-3 text-[12px]">
           <Fan size={15} className="shrink-0 animate-[spin_2.4s_linear_infinite] text-[var(--accent)]" />
-          <span className="min-w-0 flex-1 text-muted">{tr("Descubra qual ventoinha é cada uma. O assistente acelera uma ventoinha por vez e pergunta onde ela fica.")}</span>
-          <Button size="sm" variant="primary" onClick={onIdentify}>{tr("Identificar as ventoinhas")}</Button>
+          <span className="min-w-0 flex-1 text-muted">{tr("O CleanCode pode testar cada saída sozinho: ele descobre qual sensor é de cada fan, quais saídas estão vazias e mede cada fan de 100% a 0%.")}</span>
+          <Button size="sm" variant="primary" onClick={onIdentify}>{tr("Identificar fans")}</Button>
         </div>
       )}
     </div>
@@ -253,10 +256,10 @@ function RivalStrip({ rivals }: { rivals: FanRival[] }) {
     setBusy(null);
   };
   const text = (r: FanRival) =>
-    r.takenOver ? tr("O CleanCode assumiu as ventoinhas no lugar do {0}.", r.name)
-      : r.kind === 'board' ? (r.canTakeOver ? tr("O {0} está mudando as ventoinhas da placa-mãe ao mesmo tempo que o CleanCode.", r.name) : tr("O {0} está mudando as ventoinhas da placa-mãe. Desligue o controle de ventoinhas dele para o CleanCode controlar sozinho.", r.name))
-        : r.kind === 'usb' ? tr("Uma ventoinha não seguiu o pedido. Se ela estiver num hub do {0}, ligue nele a sincronização com a placa-mãe.", r.name)
-          : tr("O {0} está mudando a ventoinha da placa de vídeo. Desligue o controle de ventoinhas dele.", r.name);
+    r.takenOver ? tr("O CleanCode assumiu as fans no lugar do {0}.", r.name)
+      : r.kind === 'board' ? (r.canTakeOver ? tr("O {0} está mudando as fans da placa-mãe ao mesmo tempo que o CleanCode.", r.name) : tr("O {0} está mudando as fans da placa-mãe. Desligue o controle de fans dele para o CleanCode controlar sozinho.", r.name))
+        : r.kind === 'usb' ? tr("Uma fan não seguiu o pedido. Se ela estiver num hub do {0}, ligue nele a sincronização com a placa-mãe.", r.name)
+          : tr("O {0} está mudando a fan da placa de vídeo. Desligue o controle de fans dele.", r.name);
   return (
     <div className="divide-y divide-[var(--line)] rounded-lg border border-[var(--line)] bg-[var(--surface)]">
       {rivals.map((r) => (
@@ -296,16 +299,16 @@ function Banner({ tone, icon, title, text }: { tone: 'warn' | 'danger'; icon: Re
 // ---------- estado de cada ventoinha (texto e cor) ----------
 export function fanStatus(fan: FanControlInfo, mode: Mode): { tone: 'ok' | 'warn' | 'danger' | 'idle'; short: string; long: string } {
   const st = fan.status;
-  if (fan.locked) return { tone: 'ok', short: tr("Em breve"), long: tr("Por enquanto, o CleanCode só mostra a velocidade desta ventoinha.") };
-  if (mode === 'auto') return { tone: 'idle', short: tr("Automático"), long: tr("A placa decide a velocidade desta ventoinha, pelo perfil do BIOS.") };
+  if (fan.locked) return { tone: 'ok', short: tr("Em breve"), long: tr("Por enquanto, o CleanCode só mostra a velocidade desta fan.") };
+  if (mode === 'auto') return { tone: 'idle', short: tr("Automático"), long: tr("A placa decide a velocidade desta fan, pelo perfil do BIOS.") };
   if (!st) return { tone: 'ok', short: tr("Aplicando"), long: tr("O CleanCode está aplicando a configuração.") };
   // a ventoinha continua no controle do CleanCode nesses dois casos: o aviso só diz que algo de fora está atrapalhando
-  if (st.error === 'refused') return { tone: 'warn', short: tr("Em disputa"), long: tr("Outro programa ou a BIOS também está mudando esta ventoinha. O CleanCode continua aplicando o valor dele.") };
-  if (st.error === 'norpm') return { tone: 'warn', short: tr("RPM não acompanha"), long: tr("O RPM não acompanhou o pedido. Se a ventoinha estiver num hub, ligue nele a sincronização com a placa-mãe. O CleanCode continua aplicando o valor.") };
-  if (st.error === 'notfound') return { tone: 'warn', short: tr("Não encontrada"), long: tr("A tarefa de administrador não encontrou esta ventoinha.") };
-  if (st.error === 'nosource') return { tone: 'warn', short: tr("Sem temperatura"), long: tr("A temperatura escolhida está sem leitura agora. Por isso, a ventoinha ficou no modo automático.") };
+  if (st.error === 'refused') return { tone: 'warn', short: tr("Em disputa"), long: tr("Outro programa ou a BIOS também está mudando esta fan. O CleanCode continua aplicando o valor dele.") };
+  if (st.error === 'norpm') return { tone: 'warn', short: tr("RPM não acompanha"), long: tr("O RPM não acompanhou o pedido. Se a fan estiver num hub, ligue nele a sincronização com a placa-mãe. O CleanCode continua aplicando o valor.") };
+  if (st.error === 'notfound') return { tone: 'warn', short: tr("Não encontrada"), long: tr("A tarefa de administrador não encontrou esta fan.") };
+  if (st.error === 'nosource') return { tone: 'warn', short: tr("Sem temperatura"), long: tr("A temperatura escolhida está sem leitura agora. Por isso, a fan ficou no modo automático.") };
   if (st.error) return { tone: 'warn', short: tr("Erro"), long: tr("A placa recusou o comando: {0}", st.error.replace(/^error:\s*/, '')) };
-  if (st.mode === 'emergency') return { tone: 'danger', short: tr("Proteção"), long: tr("A proteção de temperatura colocou esta ventoinha em 100%.") };
+  if (st.mode === 'emergency') return { tone: 'danger', short: tr("Proteção"), long: tr("A proteção de temperatura colocou esta fan em 100%.") };
   const long = typeof st.read === 'number' ? tr("O CleanCode está aplicando {0}%, e a placa informa {1}%.", fmt(st.pct), fmt(st.read)) : tr("O CleanCode está aplicando {0}%.", fmt(st.pct));
   return { tone: 'ok', short: `${fmt(st.pct)}%`, long };
 }
@@ -491,7 +494,7 @@ function Editor({ fan, cfg, temps, onChange, live }: { fan: FanControlInfo; cfg?
               <div className={cx('flex items-center gap-1.5', card && 'justify-center min-[1500px]:justify-start')}>
                 {/* com arte atrás: sombra escura no tema escuro e brilho branco suave no claro, para o nome se destacar da imagem */}
                 <span className={cx('font-semibold text-[var(--accent)]', card ? 'text-[26px] leading-tight [text-shadow:0_1px_10px_rgba(255,255,255,.85)] dark:[text-shadow:0_2px_12px_rgba(0,0,0,.85)]' : 'text-[17px]')}>{fanName(fan, cfg)}</span>
-                <button title={tr("Dar um nome para esta ventoinha")} onClick={() => { setName(cfg?.label || ''); setEditing(true); }} className="rounded p-1 text-faint hover:bg-[var(--hover)] hover:text-[var(--fg)]"><Pencil size={13} /></button>
+                <button title={tr("Dar um nome para esta fan")} onClick={() => { setName(cfg?.label || ''); setEditing(true); }} className="rounded p-1 text-faint hover:bg-[var(--hover)] hover:text-[var(--fg)]"><Pencil size={13} /></button>
               </div>
             )}
             <div className="text-[12px] text-muted">{fanSub(fan, cfg)}</div>
@@ -516,7 +519,7 @@ function Editor({ fan, cfg, temps, onChange, live }: { fan: FanControlInfo; cfg?
             <Sparkles size={18} className="mt-0.5 shrink-0 text-[var(--accent)]" />
             <div className="space-y-1">
               <div className="flex items-center gap-2 font-semibold">{tr("Controle da placa de vídeo")}<span className="rounded-full px-2 py-0.5 text-[10.5px] font-semibold text-[var(--on-accent)]" style={{ background: `linear-gradient(135deg, var(--accent), ${ACC2})` }}>{tr("Em breve")}</span></div>
-              <div className="text-muted">{tr("O CleanCode ainda não controla a ventoinha desta placa de vídeo.")}</div>
+              <div className="text-muted">{tr("O CleanCode ainda não controla a fan desta placa de vídeo.")}</div>
               <div className="text-muted">{tr("Até lá, use o programa da fabricante da placa.")}</div>
             </div>
           </div>
@@ -540,7 +543,7 @@ function Editor({ fan, cfg, temps, onChange, live }: { fan: FanControlInfo; cfg?
         {!locked && (fan.status?.error === 'norpm' || fan.status?.error === 'refused') && <div className="mt-2"><FanHelp compact /></div>}
         {pump && <div className="mt-1 text-[12px] text-muted">{tr("Como bomba do water cooler, esta saída nunca fica abaixo de {0}%.", PUMP_MIN)}</div>}
         {/* placa AMD: o 0% liga o Zero RPM do driver */}
-        {fan.id.startsWith("/gpu-amd/") && mode !== "auto" && <div className="mt-1 text-[12px] text-muted">{tr("Em 0%, a ventoinha para enquanto a placa está fria e volta a girar quando ela esquenta (Zero RPM).")}</div>}
+        {fan.id.startsWith("/gpu-amd/") && mode !== "auto" && <div className="mt-1 text-[12px] text-muted">{tr("Em 0%, a fan para enquanto a placa está fria e volta a girar quando ela esquenta (Zero RPM).")}</div>}
 
         {mode === 'fixed' && (
           <div className="mt-4">
@@ -549,7 +552,7 @@ function Editor({ fan, cfg, temps, onChange, live }: { fan: FanControlInfo; cfg?
               {[30, 50, 75, 100].filter((v) => v >= floor).map((v) => (
                 <button key={v} onClick={() => onChange({ value: v })} className={cx('rounded-full border px-3 py-1 text-[12px] font-medium tabular-nums transition-colors', value === v ? 'border-[var(--accent)] text-[var(--accent)]' : 'border-[var(--line)] text-muted hover:text-[var(--fg)]')}>{v}%</button>
               ))}
-              {value < 30 && <span className="text-[12px] text-[var(--warn)]">{tr("Abaixo de 30%, algumas ventoinhas param de girar. A proteção de temperatura continua ligada.")}</span>}
+              {value < 30 && <span className="text-[12px] text-[var(--warn)]">{tr("Abaixo de 30%, algumas fans param de girar. A proteção de temperatura continua ligada.")}</span>}
             </div>
           </div>
         )}
@@ -581,8 +584,8 @@ function Editor({ fan, cfg, temps, onChange, live }: { fan: FanControlInfo; cfg?
 
         {test && (
           <div className="mt-4 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3 text-[12.5px]">
-            {test.phase === 'low' ? tr("Teste em andamento: a ventoinha está em {0}% por 8 segundos.", test.lowPct)
-              : test.phase === 'high' ? tr("Teste em andamento: a ventoinha está em 100% por 8 segundos.")
+            {test.phase === 'low' ? tr("Teste em andamento: a fan está em {0}% por 8 segundos.", test.lowPct)
+              : test.phase === 'high' ? tr("Teste em andamento: a fan está em 100% por 8 segundos.")
               : testResult(test.lowPct, test.low, test.high)}
           </div>
         )}
@@ -591,9 +594,9 @@ function Editor({ fan, cfg, temps, onChange, live }: { fan: FanControlInfo; cfg?
   );
 }
 function testResult(lowPct: number, low?: number, high?: number) {
-  if (low === undefined || high === undefined) return tr("Esta saída não informa o RPM, então o teste não consegue conferir a ventoinha.");
-  if (!low && !high) return tr("A ventoinha não girou no teste. Talvez não exista uma ventoinha nesta saída.");
-  if (high - low > Math.max(150, high * 0.15)) return tr("A ventoinha obedeceu: {0} RPM em {1}% e {2} RPM em 100%.", fmt(low), lowPct, fmt(high));
+  if (low === undefined || high === undefined) return tr("Esta saída não informa o RPM, então o teste não consegue conferir a fan.");
+  if (!low && !high) return tr("A fan não girou no teste. Talvez não exista uma fan nesta saída.");
+  if (high - low > Math.max(150, high * 0.15)) return tr("A fan obedeceu: {0} RPM em {1}% e {2} RPM em 100%.", fmt(low), lowPct, fmt(high));
   return tr("O RPM quase não mudou: {0} RPM em {1}% e {2} RPM em 100%.", fmt(low), lowPct, fmt(high));
 }
 
@@ -717,12 +720,12 @@ function HowItWorks() {
       </button>
       {open && (
         <ul className="list-disc space-y-1 px-4 pb-3 pl-9 text-muted">
-          <li>{tr("O CleanCode só muda as ventoinhas que saem do modo Automático.")}</li>
-          <li>{tr("Se a placa não obedecer, a ventoinha volta ao modo automático.")}</li>
-          <li>{tr("A 90 °C, o CleanCode coloca as ventoinhas em 100% até a temperatura cair para 85 °C.")}</li>
-          <li>{tr("Quando você fecha o CleanCode, as ventoinhas voltam ao modo automático.")}</li>
-          <li>{tr("Se o programa dos sensores fechar de repente, uma ventoinha pode ficar na última velocidade até você reiniciar o Windows.")}</li>
-          <li>{tr("Para desfazer uma mudança, escolha Automático na ventoinha.")}</li>
+          <li>{tr("O CleanCode só muda as fans que saem do modo Automático.")}</li>
+          <li>{tr("Se a placa não obedecer, a fan volta ao modo automático.")}</li>
+          <li>{tr("A 90 °C, o CleanCode coloca as fans em 100% até a temperatura cair para 85 °C.")}</li>
+          <li>{tr("Quando você fecha o CleanCode, as fans voltam ao modo automático.")}</li>
+          <li>{tr("Se o programa dos sensores fechar de repente, uma fan pode ficar na última velocidade até você reiniciar o Windows.")}</li>
+          <li>{tr("Para desfazer uma mudança, escolha Automático na fan.")}</li>
         </ul>
       )}
     </div>

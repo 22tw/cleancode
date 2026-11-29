@@ -129,7 +129,7 @@ El modelador de ventiladores es la herramienta que creó estos modelos, y no for
     <td width="50%" valign="top"><img src="../screenshots/hw-board.webp" alt="Pestaña Placa base" width="100%" /><br /><strong>Placa base y placa lógica</strong><br />Muestra el modelo de la placa, el chip, la versión del firmware (o de la BIOS, en un PC) y los voltajes. En un PC, también muestra los ventiladores y los módulos de memoria instalados.</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="../screenshots/fans.webp" alt="Pantalla Ventiladores" width="100%" /><br /><strong>Ventiladores</strong><br />En Windows, eliges una velocidad fija o una curva de temperatura para cada ventilador de la placa base y de las tarjetas gráficas AMD. Un asistente descubre qué ventilador es cada uno, y cada ventilador vuelve al modo automático cuando cierras CleanCode.</td>
+    <td width="50%" valign="top"><img src="../screenshots/fans.webp" alt="Pantalla Airflow Control" width="100%" /><br /><strong>Airflow Control</strong><br />En Windows, eliges una velocidad fija o una curva de temperatura para cada ventilador de la placa base y de las tarjetas gráficas AMD. Una prueba automática descubre qué sensor pertenece a cada ventilador y mide cada ventilador del 100% al 0%, y cada ventilador vuelve al modo automático cuando cierras CleanCode.</td>
   </tr>
 </table>
 
@@ -163,7 +163,7 @@ El modelador de ventiladores es la herramienta que creó estos modelos, y no for
   <tr>
     <td width="33%" valign="top"><img src="../screenshots/panel-storage.webp" alt="Detalle del almacenamiento" width="100%" /><br /><strong>Almacenamiento</strong><br />Muestra lo que ocupa el disco, la salud del SSD y el tamaño de la Papelera.</td>
     <td width="33%" valign="top"><img src="../screenshots/panel-network.webp" alt="Detalle de la red" width="100%" /><br /><strong>Red</strong><br />Muestra si tu Wi-Fi es seguro y cuántos datos descargaste y enviaste. Además, hace una prueba de velocidad de internet.</td>
-    <td width="33%" valign="top"><img src="../screenshots/panel-fans.webp" alt="Detalle de los ventiladores" width="100%" /><br /><strong>Ventiladores</strong><br />Muestra la velocidad de cada ventilador, la temperatura que lo guía y la curva de velocidad. Desde aquí, también puedes abrir la pantalla Ventiladores.</td>
+    <td width="33%" valign="top"><img src="../screenshots/panel-fans.webp" alt="Detalle de los ventiladores" width="100%" /><br /><strong>Ventiladores</strong><br />Muestra la velocidad de cada ventilador, la temperatura que lo guía y la curva de velocidad. Desde aquí, también puedes abrir la pantalla Airflow Control.</td>
   </tr>
 </table>
 
@@ -262,11 +262,11 @@ El modelador de ventiladores es la herramienta que creó estos modelos, y no for
   - cada pieza tiene un modelo 3D con acabado mate: tarjeta gráfica, procesador, memoria, placa base, SSD y energía;
   - en la visión general, el modelo es tu propio ordenador: un PC con caja de cristal, un MacBook o un portátil con Windows;
   - la cámara se mueve sola alrededor del modelo, y aparecen circuitos animados en el fondo.
-- **Ventiladores (Windows)**:
+- **Airflow Control (Windows)**:
   - eliges, para cada ventilador que acepta control, el modo automático, una velocidad fija o una curva que sigue una temperatura;
   - si el procesador o la tarjeta gráfica llega a 90 °C, los ventiladores controlados pasan al 100% hasta que la temperatura baja a 85 °C;
-  - después de cada comando, CleanCode comprueba el valor y las RPM que informa la placa, y devuelve el ventilador al modo automático cuando no obedece;
-  - el asistente "Identificar los ventiladores" acelera un ventilador por vez y pregunta dónde está, y una guía explica qué hacer cuando un ventilador no obedece;
+  - CleanCode escribe el valor de cada ventilador en cada lectura, una vez por segundo, y vuelve a aplicar todo después de que el PC despierta de la suspensión. Cuando otro programa o la BIOS también cambia un ventilador, CleanCode muestra un aviso y sigue aplicando su valor;
+  - la prueba "Identificar ventiladores" empareja cada salida con su sensor de RPM, encuentra las salidas vacías y mide cada ventilador del 100% al 0%, sin que tengas que escuchar nada. Una guía explica qué hacer cuando un ventilador no sigue a la placa;
   - en las tarjetas gráficas AMD (RX 5000 y más nuevas), CleanCode controla el ventilador por el controlador de AMD (ADLX), y devuelve la curva del controlador y el Zero RPM cuando vuelves al modo automático;
   - las tarjetas gráficas NVIDIA e Intel por ahora solo muestran la velocidad del ventilador, y su control llega en una próxima versión.
 

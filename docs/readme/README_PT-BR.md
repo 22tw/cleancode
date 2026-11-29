@@ -129,7 +129,7 @@ O modelador de ventoinhas é a ferramenta que criou esses modelos, e ele não fa
     <td width="50%" valign="top"><img src="../screenshots/hw-board.webp" alt="Aba Placa-mãe" width="100%" /><br /><strong>Placa-mãe e placa lógica</strong><br />Mostra o modelo da placa, o chip, a versão do firmware (ou da BIOS, no PC) e as tensões. No PC, também mostra as ventoinhas e os pentes de memória instalados.</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="../screenshots/fans.webp" alt="Tela Ventoinhas" width="100%" /><br /><strong>Ventoinhas</strong><br />No Windows, você escolhe uma velocidade fixa ou uma curva pela temperatura para cada ventoinha da placa-mãe e das placas de vídeo AMD. Um assistente descobre qual ventoinha é cada uma, e cada ventoinha volta ao modo automático quando você fecha o CleanCode.</td>
+    <td width="50%" valign="top"><img src="../screenshots/fans.webp" alt="Tela Airflow Control" width="100%" /><br /><strong>Airflow Control</strong><br />No Windows, você escolhe uma velocidade fixa ou uma curva pela temperatura para cada fan da placa-mãe e das placas de vídeo AMD. Um teste automático descobre qual sensor pertence a cada fan e mede cada fan de 100% a 0%, e cada fan volta ao modo automático quando você fecha o CleanCode.</td>
   </tr>
 </table>
 
@@ -163,7 +163,7 @@ O modelador de ventoinhas é a ferramenta que criou esses modelos, e ele não fa
   <tr>
     <td width="33%" valign="top"><img src="../screenshots/panel-storage.webp" alt="Detalhe do armazenamento" width="100%" /><br /><strong>Armazenamento</strong><br />Mostra o que ocupa o disco, a saúde do SSD e o tamanho da Lixeira.</td>
     <td width="33%" valign="top"><img src="../screenshots/panel-network.webp" alt="Detalhe da rede" width="100%" /><br /><strong>Rede</strong><br />Mostra se o Wi-Fi é seguro e quanto você baixou e enviou. Além disso, faz um teste de velocidade da internet.</td>
-    <td width="33%" valign="top"><img src="../screenshots/panel-fans.webp" alt="Detalhe das ventoinhas" width="100%" /><br /><strong>Ventoinhas</strong><br />Mostra a velocidade de cada ventoinha, a temperatura que guia essa ventoinha e a curva de velocidade. Daqui, você também abre a tela Ventoinhas.</td>
+    <td width="33%" valign="top"><img src="../screenshots/panel-fans.webp" alt="Detalhe das ventoinhas" width="100%" /><br /><strong>Ventoinhas</strong><br />Mostra a velocidade de cada ventoinha, a temperatura que guia essa ventoinha e a curva de velocidade. Daqui, você também abre a tela Airflow Control.</td>
   </tr>
 </table>
 
@@ -262,11 +262,11 @@ O modelador de ventoinhas é a ferramenta que criou esses modelos, e ele não fa
   - cada peça tem um modelo 3D com acabamento fosco: placa de vídeo, processador, memória, placa-mãe, SSD e energia;
   - na visão geral, o modelo é o seu computador: um PC com gabinete de vidro, um MacBook ou um notebook com Windows;
   - a câmera se move sozinha ao redor do modelo, e circuitos animados aparecem ao fundo.
-- **Ventoinhas (Windows)**:
+- **Airflow Control (Windows)**:
   - você escolhe, para cada ventoinha que aceita controle, o modo automático, uma velocidade fixa ou uma curva que acompanha uma temperatura;
   - se o processador ou a placa de vídeo chegar a 90 °C, as ventoinhas controladas vão para 100% até a temperatura cair para 85 °C;
-  - depois de cada comando, o CleanCode confere o valor e o RPM que a placa informa, e devolve a ventoinha ao modo automático quando ela não obedece;
-  - o assistente "Identificar as ventoinhas" acelera uma ventoinha por vez e pergunta onde ela fica, e um guia explica o que fazer quando uma ventoinha não obedece;
+  - o CleanCode escreve o valor de cada fan em toda leitura, uma vez por segundo, e aplica tudo de novo depois que o PC volta da suspensão. Quando outro programa ou a BIOS também muda uma fan, o CleanCode mostra um aviso e continua aplicando o valor dele;
+  - o teste "Identificar fans" pareia cada saída com o sensor de RPM dela, acha as saídas vazias e mede cada fan de 100% a 0%, sem você precisar ouvir nada. Um guia explica o que fazer quando uma fan não segue a placa;
   - nas placas de vídeo AMD (RX 5000 e mais novas), o CleanCode controla a ventoinha pelo driver da AMD (ADLX), e devolve a curva do driver e o Zero RPM quando você volta ao modo automático;
   - as placas de vídeo NVIDIA e Intel por enquanto só mostram a velocidade da ventoinha, e o controle delas chega numa próxima versão.
 

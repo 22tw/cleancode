@@ -34,15 +34,15 @@ export function useAlerts(): Map<Page, string[]> {
 export function fanAlert(s: FanState | null, cfg?: Record<string, FanConfig>): string[] {
   if (!s || !s.active) return [];
   const out: string[] = [];
-  for (const r of s.rivals || []) if (!r.takenOver) out.push(r.kind === 'usb' ? tr("Uma ventoinha não seguiu o pedido. Se ela estiver num hub do {0}, ligue nele a sincronização com a placa-mãe.", r.name) : tr("O {0} está mudando as ventoinhas ao mesmo tempo que o CleanCode. Na tela Ventoinhas, use Assumir o controle.", r.name));
+  for (const r of s.rivals || []) if (!r.takenOver) out.push(r.kind === 'usb' ? tr("Uma fan não seguiu o pedido. Se ela estiver num hub do {0}, ligue nele a sincronização com a placa-mãe.", r.name) : tr("O {0} está mudando as fans ao mesmo tempo que o CleanCode. Na tela Airflow Control, use Assumir o controle.", r.name));
   for (const c of s.controls) {
     const name = cfg?.[c.id]?.label || c.name;
     const e = c.status?.error;
-    if (e === 'refused') out.push(tr("{0}: outro programa ou a BIOS também está mudando esta ventoinha.", name));
+    if (e === 'refused') out.push(tr("{0}: outro programa ou a BIOS também está mudando esta fan.", name));
     else if (e === 'norpm') out.push(tr("{0}: o RPM não acompanhou o pedido. Se ela estiver num hub, ligue nele a sincronização com a placa-mãe.", name));
-    else if (e === 'notfound') out.push(tr("{0}: a tarefa de administrador não encontrou esta ventoinha.", name));
+    else if (e === 'notfound') out.push(tr("{0}: a tarefa de administrador não encontrou esta fan.", name));
   }
-  if (!s.helperReady) out.push(tr("A tarefa de administrador das ventoinhas não está respondendo."));
+  if (!s.helperReady) out.push(tr("A tarefa de administrador das fans não está respondendo."));
   return out;
 }
 

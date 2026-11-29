@@ -78,7 +78,7 @@ const NAV: { group: string; items: { page: Page; label: string; icon: React.Reac
     group: 'Hardware', items: [
       { page: 'hardware', label: tr("Monitor de hardware"), icon: <CircuitBoard size={17} /> },
       // o controle das ventoinhas usa o LibreHardwareMonitor, que só existe no Windows
-      ...(isMac ? [] : [{ page: 'fans' as Page, label: tr("Ventoinhas"), icon: <Fan size={17} /> }]),
+      ...(isMac ? [] : [{ page: 'fans' as Page, label: tr("Airflow Control"), icon: <Fan size={17} /> }]),
     ],
   },
   {

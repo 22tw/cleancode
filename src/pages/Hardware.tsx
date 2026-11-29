@@ -25,7 +25,7 @@ const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: 'power', label: tr("Energia"), icon: <Zap size={15} /> },
   { id: 'sensors', label: tr("Sensores"), icon: <Thermometer size={15} /> },
 ];
-const GROUP_LABEL: Record<string, string> = { temp: tr("Temperaturas"), volt: tr("Tensões"), current: tr("Correntes"), power: tr("Consumo"), clock: tr("Frequências"), load: tr("Uso"), fan: tr("Ventoinhas"), control: tr("Controle das ventoinhas"), level: 'Níveis', data: tr("Dados"), throughput: tr("Transferência"), energy: tr("Energia"), factor: tr("Fatores"), time: tr("Tempo"), limit: tr("Limites (de fábrica)") };
+const GROUP_LABEL: Record<string, string> = { temp: tr("Temperaturas"), volt: tr("Tensões"), current: tr("Correntes"), power: tr("Consumo"), clock: tr("Frequências"), load: tr("Uso"), fan: tr("Fans"), control: tr("Controle das fans"), level: 'Níveis', data: tr("Dados"), throughput: tr("Transferência"), energy: tr("Energia"), factor: tr("Fatores"), time: tr("Tempo"), limit: tr("Limites (de fábrica)") };
 const GROUP_ORDER = ['temp', 'power', 'volt', 'current', 'clock', 'load', 'fan', 'control', 'level', 'data', 'throughput', 'energy', 'factor', 'time', 'limit'];
 /**
  * Botão da varredura de hardware (Windows). Ele mostra se a varredura foi feita e refaz a varredura com um clique:
@@ -339,7 +339,7 @@ export default function Hardware() {
             <Stage build={m.board} buildKey={`board-${m.key}`} live={lv} height={460} />
             <div className="grid gap-4 xl:grid-cols-[360px_1fr]">
               <Spec title={tr("Placa")} rows={[[tr("Computador"), info?.board.system], [tr("Fabricante"), info?.board.manufacturer], [isMac ? tr("Identificador do modelo") : tr("Modelo da placa"), info?.board.model], [isMac ? tr("Número do modelo") : tr("Revisão"), info?.board.version], [isMac ? 'Chip' : tr("Processador"), info?.board.chip || info?.cpu.name], [isMac ? 'Firmware (iBoot)' : 'BIOS', info?.board.firmware], [tr("Data do firmware"), info?.board.firmwareDate], [tr("Memória"), info ? `${fmtSize(info.memory.total, 'auto', 0)}${info.memory.type ? ` ${info.memory.type}` : ''}` : undefined], [tr("Slots de memória"), !isMac && info?.memory.slots ? info.memory.slots : undefined]]} />
-              <SensorTable live={live} stats={stats} kinds={['board']} title={isMac ? tr("Sensores da placa") : tr("Sensores da placa-mãe (tensões e ventoinhas)")} />
+              <SensorTable live={live} stats={stats} kinds={['board']} title={isMac ? tr("Sensores da placa") : tr("Sensores da placa-mãe (tensões e fans)")} />
             </div>
           </>
         )}

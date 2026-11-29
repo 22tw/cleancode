@@ -20,10 +20,10 @@ export function previewChecks(kind: string): HwCheck[] {
   const ok = kind === 'ok', fail = kind === 'falha';
   return [
     cpu(ok ? 'ok' : fail ? 'fail' : 'warn'),
-    { id: 'gpu', name: 'AMD Radeon RX 6800 XT', status: 'ok', detail: 'Tudo mapeado.', found: [{ what: 'Temperatura', value: '48 °C' }, { what: 'Carga', value: '52 %' }, { what: 'Memória de vídeo', value: '6.912 MB' }, { what: 'Consumo', value: '38,2 W' }, { what: 'Ventoinha', value: '1.044 RPM' }], missing: [] },
+    { id: 'gpu', name: 'AMD Radeon RX 6800 XT', status: 'ok', detail: 'Tudo mapeado.', found: [{ what: 'Temperatura', value: '48 °C' }, { what: 'Carga', value: '52 %' }, { what: 'Memória de vídeo', value: '6.912 MB' }, { what: 'Consumo', value: '38,2 W' }, { what: 'Fan', value: '1.044 RPM' }], missing: [] },
     ok ? { id: 'ram', status: 'ok', detail: 'Tudo mapeado.', found: [{ what: 'Uso', value: '43 %' }, { what: 'Temperatura dos pentes', value: '41 °C' }], missing: [] }
       : { id: 'ram', status: 'warn', detail: '1 de 2 dados mapeados.', found: [{ what: 'Uso', value: '43 %' }], missing: [{ what: 'Temperatura dos pentes', why: 'Os pentes de memória não informaram a temperatura. Muitos pentes DDR4 e alguns DDR5 não têm esse sensor.' }] },
-    { id: 'board', name: 'ROG STRIX Z790-A GAMING WIFI', status: 'ok', detail: 'Tudo mapeado.', found: [{ what: 'Temperaturas', value: '36 °C' }, { what: 'Ventoinhas', value: '812 RPM' }, { what: 'Tensões', value: '1,21 V' }], missing: [] },
+    { id: 'board', name: 'ROG STRIX Z790-A GAMING WIFI', status: 'ok', detail: 'Tudo mapeado.', found: [{ what: 'Temperaturas', value: '36 °C' }, { what: 'Fans', value: '812 RPM' }, { what: 'Tensões', value: '1,21 V' }], missing: [] },
     ok ? { id: 'disk', status: 'ok', detail: 'Tudo mapeado.', found: [{ what: 'XPG GAMMIX S70 BLADE', value: '53 °C' }, { what: 'NX-1TB', value: '41 °C' }], missing: [] }
       : { id: 'disk', status: 'warn', detail: '2 de 3 discos com temperatura.', found: [{ what: 'XPG GAMMIX S70 BLADE', value: '53 °C' }, { what: 'NX-1TB', value: '41 °C' }], missing: [{ what: 'Disco USB', why: 'O disco não informou a temperatura. Discos USB, cartões de memória e controladoras RAID costumam esconder esse dado.' }] },
     fail ? { id: 'power', status: 'fail', detail: '1 de 2 dados mapeados.', found: [{ what: 'Consumo da placa de vídeo', value: '38,2 W' }], missing: [{ what: 'Consumo do processador', why: 'A abertura dessa peça passou de 20 segundos, então o programa dos sensores seguiu sem ela.' }] }

@@ -256,7 +256,10 @@ export interface MetricsApi {
 }
 
 /** Configuração de uma ventoinha: automático (a placa decide), velocidade fixa ou curva pela temperatura de um sensor. */
-export interface FanConfig { mode: 'auto' | 'fixed' | 'curve'; value?: number; source?: string; points?: [number, number][]; label?: string; pump?: boolean }
+/** Resultado da identificação automática de uma saída: o sensor de RPM que reagiu, o RPM máximo, o RPM medido em cada
+ *  porcentagem (de 100% a 0%), onde a fan para e onde ela volta a girar. */
+export interface FanCalib { sensor?: string; maxRpm?: number; points: [number, number][]; stopPct?: number; startPct?: number; result: 'ok' | 'empty' | 'nofollow'; at: number }
+export interface FanConfig { mode: 'auto' | 'fixed' | 'curve'; value?: number; source?: string; points?: [number, number][]; label?: string; pump?: boolean; calib?: FanCalib }
 export interface FanControlInfo {
   id: string; name: string; hw: string; kind: 'board' | 'gpu' | 'cooler' | 'other'; pct?: number; rpm?: number; locked?: boolean;
   /** o que a tarefa de administrador aplicou: modo, porcentagem e erro (notfound, nosource ou error: mensagem) */
@@ -266,7 +269,8 @@ export interface FanTempSource { id: string; name: string; hw: string; kind: str
 /** helperReady: a tarefa de administrador está rodando uma versão do helper que controla as ventoinhas */
 /** Outro programa que briga pelas ventoinhas (ver electron/platform/win32/fanRivals.ts). */
 export interface FanRival { id: string; name: string; kind: 'board' | 'usb' | 'gpu'; canTakeOver: boolean; takenOver?: boolean }
-export interface FanState { available: boolean; active: boolean; helperReady: boolean; controls: FanControlInfo[]; temps: FanTempSource[]; emergency: boolean; preview?: boolean; rivals?: FanRival[] }
+/** speeds: todos os sensores de RPM, inclusive os que não têm controle (para a identificação automática parear cada saída) */
+export interface FanState { available: boolean; active: boolean; helperReady: boolean; controls: FanControlInfo[]; temps: FanTempSource[]; emergency: boolean; preview?: boolean; rivals?: FanRival[]; speeds?: { id: string; name: string; hw: string; value: number }[] }
 
 export interface DiskDetail {
   id: string; name: string; model?: string; firmware?: string; serialHidden?: boolean; bus?: string; media?: string; size?: number;

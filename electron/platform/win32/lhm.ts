@@ -340,7 +340,7 @@ export async function validate(): Promise<HwCheck[]> {
       { what: t("Carga"), list: gpuOf('load'), prefer: [/core|d3d 3d/i], why: t("O driver da placa de vídeo não informou a carga.") },
       { what: t("Memória de vídeo"), list: [...gpuOf('data')].filter((x) => /memory|dedicated|shared/i.test(x.name)), prefer: [/used|dedicated/i], why: t("O driver da placa de vídeo não informou o uso da memória de vídeo.") },
       { what: t("Consumo"), list: gpuOf('power'), prefer: [/package|total|board|gpu power/i], why: integrated ? t("As placas de vídeo integradas não informam o consumo separado. O consumo delas entra no do processador.") : t("O driver da placa de vídeo não informa o consumo.") },
-      ...(integrated ? [] : [{ what: t("Ventoinha"), list: of('gpu', 'fan', h.id), why: t("A placa de vídeo não informou a ventoinha. Muitas placas param a ventoinha com pouca carga, e algumas não informam a rotação.") }]),
+      ...(integrated ? [] : [{ what: t("Fan"), list: of('gpu', 'fan', h.id), why: t("A placa de vídeo não informou a fan. Muitas placas param a fan com pouca carga, e algumas não informam a rotação.") }]),
     ], '', h.name));
   }
 
@@ -353,10 +353,10 @@ export async function validate(): Promise<HwCheck[]> {
   // placa-mãe: os sensores ficam no chip de sensores (SuperIO) ou no controlador embutido (EC)
   const board = hw.find((h) => h.type === 'Motherboard');
   const chip = board?.sub?.find((x) => x.type === 'SuperIO' || x.type === 'EmbeddedController');
-  const noChip = t("A placa-mãe não tem um chip de sensores que o LibreHardwareMonitor reconheça, então ela não informa temperaturas, ventoinhas nem tensões.");
+  const noChip = t("A placa-mãe não tem um chip de sensores que o LibreHardwareMonitor reconheça, então ela não informa temperaturas, fans nem tensões.");
   out.push(build('board', [
     { what: t("Temperaturas"), list: of('board', 'temp'), driver: true, why: chip ? t("O chip de sensores {0} não informou temperaturas.", chip.name) : noChip },
-    { what: t("Ventoinhas"), list: of('board', 'fan').filter((x) => x.value > 0), driver: true, why: chip ? t("O chip de sensores {0} não informou ventoinhas girando. Elas podem estar ligadas num controlador separado, como um hub de RGB, ou paradas neste momento.", chip.name) : noChip },
+    { what: t("Fans"), list: of('board', 'fan').filter((x) => x.value > 0), driver: true, why: chip ? t("O chip de sensores {0} não informou fans girando. Elas podem estar ligadas num controlador separado, como um hub de RGB, ou paradas neste momento.", chip.name) : noChip },
     { what: t("Tensões"), list: of('board', 'volt'), driver: true, why: chip ? t("O chip de sensores {0} não informou tensões.", chip.name) : noChip },
   ], stageWhy('motherboard'), board?.name));
 

@@ -14,26 +14,26 @@ export function FanHelp({ defaultOpen = false, compact = false, general = false 
   return (
     <div className={cx('rounded-xl border border-[var(--line)] text-[12.5px]', compact ? 'bg-[var(--surface-2)]' : 'bg-[var(--surface)]')}>
       <button className="flex w-full items-center gap-2 px-3.5 py-2.5 text-left font-semibold" onClick={() => setOpen((v) => !v)}>
-        <HelpCircle size={15} className="text-[var(--accent)]" />{general ? tr("Quando uma ventoinha não obedece") : tr("Como fazer esta ventoinha obedecer")}
+        <HelpCircle size={15} className="text-[var(--accent)]" />{general ? tr("Quando uma fan não obedece") : tr("Como fazer esta fan obedecer")}
         <ChevronDown size={15} className={cx('ml-auto text-faint transition-transform', open && 'rotate-180')} />
       </button>
       {open && (
         <div className="space-y-3 px-3.5 pb-3.5">
-          <Cause icon={<Network size={15} />} title={tr("Ventoinhas num hub de outra marca")}>
-            <p>{tr("Ventoinhas num hub da marca, como Lian Li, Corsair ou NZXT, seguem o programa da marca, e não a placa-mãe.")}</p>
+          <Cause icon={<Network size={15} />} title={tr("Fans num hub de outra marca")}>
+            <p>{tr("Fans num hub da marca, como Lian Li, Corsair ou NZXT, seguem o programa da marca, e não a placa-mãe.")}</p>
             <p>{tr("No programa da marca, ative o modo que segue a placa-mãe, que costuma se chamar MB Sync.")}</p>
             <p>{tr("Na Lian Li, essa opção fica no L-Connect.")}</p>
-            <p>{tr("Se o hub não tiver esse modo, ligue as ventoinhas direto na placa-mãe.")}</p>
+            <p>{tr("Se o hub não tiver esse modo, ligue as fans direto na placa-mãe.")}</p>
           </Cause>
-          <Cause icon={<Plug size={15} />} title={tr("Ventoinha de 3 pinos num conector em modo PWM")}>
-            <p>{tr("Uma ventoinha de 3 pinos ignora o sinal PWM. Na BIOS, mude o modo desse conector para DC.")}</p>
+          <Cause icon={<Plug size={15} />} title={tr("Fan de 3 pinos num conector em modo PWM")}>
+            <p>{tr("Uma fan de 3 pinos ignora o sinal PWM. Na BIOS, mude o modo desse conector para DC.")}</p>
           </Cause>
           <Cause icon={<Cpu size={15} />} title={tr("Conector ligado a outro chip, ou que copia outro conector")}>
             <p>{tr("Alguns conectores usam um chip sem suporte, ou copiam outro conector, como o CPU_OPT, que segue o CPU_FAN.")}</p>
-            <p>{tr("Use o Testar em cada saída. Se nenhuma mexer na ventoinha, ligue ela em outro conector.")}</p>
+            <p>{tr("Use o Testar em cada saída. Se nenhuma mexer na fan, ligue ela em outro conector.")}</p>
           </Cause>
           <Cause icon={<Usb size={15} />} title={tr("Peças controladas pelo USB")}>
-            <p>{tr("Peças controladas pelo cabo USB, como a ventoinha de alguns water coolers, só mudam pelo programa da marca.")}</p>
+            <p>{tr("Peças controladas pelo cabo USB, como a fan de alguns water coolers, só mudam pelo programa da marca.")}</p>
           </Cause>
           <p className="text-muted">{tr("Depois, use o Testar para conferir.")}</p>
         </div>

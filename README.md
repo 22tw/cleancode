@@ -129,7 +129,7 @@ The fan modeler is the tool that created these models, and it is not part of the
     <td width="50%" valign="top"><img src="docs/screenshots/hw-board.webp" alt="Motherboard tab" width="100%" /><br /><strong>Motherboard and logic board</strong><br />Shows the board model, the chip, the firmware version (or the BIOS version, on a PC) and the voltages. On a PC, it also shows the fans and the installed memory modules.</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/fans.webp" alt="Fans screen" width="100%" /><br /><strong>Fans</strong><br />On Windows, you choose a fixed speed or a temperature curve for each motherboard fan and for AMD graphics cards. An assistant finds out which fan is which, and each fan goes back to automatic mode when you close CleanCode.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/fans.webp" alt="Airflow Control screen" width="100%" /><br /><strong>Airflow Control</strong><br />On Windows, you choose a fixed speed or a temperature curve for each motherboard fan and for AMD graphics cards. An automatic test finds out which sensor belongs to each fan and measures each fan from 100% to 0%, and each fan goes back to automatic mode when you close CleanCode.</td>
   </tr>
 </table>
 
@@ -163,7 +163,7 @@ The fan modeler is the tool that created these models, and it is not part of the
   <tr>
     <td width="33%" valign="top"><img src="docs/screenshots/panel-storage.webp" alt="Storage details" width="100%" /><br /><strong>Storage</strong><br />Shows what takes up the disk, the health of the SSD and the size of the Trash.</td>
     <td width="33%" valign="top"><img src="docs/screenshots/panel-network.webp" alt="Network details" width="100%" /><br /><strong>Network</strong><br />Shows whether your Wi-Fi is secure and how much data you downloaded and uploaded. In addition, it runs an internet speed test.</td>
-    <td width="33%" valign="top"><img src="docs/screenshots/panel-fans.webp" alt="Fan details" width="100%" /><br /><strong>Fans</strong><br />Shows the speed of each fan, the temperature that guides it and the speed curve. From here, you can open the Fans screen.</td>
+    <td width="33%" valign="top"><img src="docs/screenshots/panel-fans.webp" alt="Fan details" width="100%" /><br /><strong>Fans</strong><br />Shows the speed of each fan, the temperature that guides it and the speed curve. From here, you can open the Airflow Control screen.</td>
   </tr>
 </table>
 
@@ -262,11 +262,11 @@ The fan modeler is the tool that created these models, and it is not part of the
   - each part has a 3D model with a matte finish: graphics card, processor, memory, motherboard, SSD and power;
   - on the overview, the model is your own computer: a desktop PC with a glass case, a MacBook or a Windows laptop;
   - the camera moves around the model on its own, and animated circuits appear in the background.
-- **Fans (Windows)**:
+- **Airflow Control (Windows)**:
   - you choose, for each fan that accepts control, the automatic mode, a fixed speed or a curve that follows a temperature;
   - if the processor or the graphics card reaches 90 °C, the controlled fans go to 100% until the temperature drops to 85 °C;
-  - after each command, CleanCode checks the value and the RPM that the board reports, and it returns the fan to automatic mode when the fan does not obey;
-  - the "Identify the fans" assistant speeds up one fan at a time and asks where it is, and a guide explains what to do when a fan does not obey;
+  - CleanCode writes the value of each fan on every reading, once per second, and applies everything again after the PC wakes from sleep. When another program or the BIOS also changes a fan, CleanCode shows a warning and keeps applying its value;
+  - the "Identify fans" test pairs each header with its RPM sensor, finds the empty headers and measures each fan from 100% to 0%, without you having to listen for anything. A guide explains what to do when a fan does not follow the board;
   - on AMD graphics cards (RX 5000 and newer), CleanCode controls the fan through the AMD driver (ADLX), and it restores the driver fan curve and Zero RPM when you go back to automatic mode;
   - NVIDIA and Intel graphics cards show only the fan speed for now, and their control arrives in a future version.
 
