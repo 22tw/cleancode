@@ -108,6 +108,8 @@ export interface MonitorEvent {
   detail?: string;
   /** app recém-instalado: o clique abre o dossiê dele (key = caminho do .app ou chave do registro) */
   app?: { key: string; name: string };
+  /** animação do ícone da notificação; sem ela, vale a do tipo (disk, app, repair; update vira download) */
+  icon?: 'disk' | 'app' | 'download' | 'repair' | 'memory' | 'fans';
 }
 
 // ---------- proteção ----------

@@ -126,7 +126,7 @@ function createTray() {
     { type: 'separator' },
     { label: tr("Liberar memória"), click: async () => {
       const r = await system.game.freeMemory(false).catch(() => ({ ok: false, freed: 0, message: tr("Não foi possível liberar a memória") }));
-      showNotification({ kind: 'update', title: r.ok ? tr("Memória liberada") : tr("Liberar memória"), detail: r.message } as MonitorEvent);
+      showNotification({ kind: 'update', icon: 'memory', title: r.ok ? tr("Memória liberada") : tr("Liberar memória"), detail: r.message } as MonitorEvent);
     } },
     { type: 'separator' },
     { label: tr("Notificações"), type: 'checkbox', checked: settings.notifyEnabled, click: (i) => { settings.notifyEnabled = i.checked; saveSettings(); applyMonitor(); broadcastSettings(); } },
@@ -526,6 +526,9 @@ function showNotification(e: MonitorEvent, force = false) {
     amount: e.amount ? fmtBytes(e.amount) : '', amountNote: e.kind === 'app' && e.amount ? '(estimado)' : e.kind === 'disk' ? 'consumidos' : '',
     detail: e.kind === 'app' ? (e.amount ? '' : tr("O instalador ainda não informou o tamanho")) : (e.detail || ''),
     theme: dark ? 'dark' : 'light', ms: '10000', variant: e.kind === 'update' ? 'update' : 'growth', accent: accentHex(dark), corner: top ? 'top' : 'bottom',
+    // animação do ícone de acordo com o aviso: o disco cresceu (setas subindo), app instalado (caixa chegando), atualização
+    // (download), item quebrado (chave inglesa), memória liberada (memória esvaziando), teste das fans (fan girando)
+    icon: e.icon || (e.kind === 'update' ? 'download' : e.kind),
   };
   if (e.kind === 'update' || e.kind === 'repair') Object.assign(query, { title: e.title, drive: '', amount: '', amountNote: '', detail: e.detail || '', variant: 'update' });
   win.loadFile(path.join(__dirname, '..', 'dist', 'notify.html'), { query });
@@ -802,7 +805,7 @@ ipcMain.handle('monitor:state', () => monitor.state());
 ipcMain.handle('monitor:checkNow', async () => { await monitor.check(); return monitor.state(); });
 // fim do teste das fans: a notificação da área de trabalho aparece mesmo com as notificações desligadas, porque o aviso
 // foi pedido ao começar o teste; clicar nela abre a tela Airflow Control
-ipcMain.handle('fans:testDone', (_e, title: string, detail: string) => { showNotification({ kind: 'update', title: String(title), detail: String(detail), page: 'fans', drive: '', amount: 0 }, true); return true; });
+ipcMain.handle('fans:testDone', (_e, title: string, detail: string) => { showNotification({ kind: 'update', icon: 'fans', title: String(title), detail: String(detail), page: 'fans', drive: '', amount: 0 }, true); return true; });
 // durante o teste das fans, a janela não pode ser desacelerada pelo Chromium quando fica minimizada (os tempos de espera
 // do teste ficariam muito mais longos)
 ipcMain.handle('app:throttle', (e, on: boolean) => { e.sender.setBackgroundThrottling(!!on); return true; });
