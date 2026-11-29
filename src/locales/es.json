@@ -2456,5 +2456,8 @@
  "A bomba nunca desce abaixo de 60%, por segurança. Por isso, ela gira sempre, no mínimo a {0} RPM.": "La bomba nunca baja del 60%, por seguridad. Por eso siempre gira, como mínimo a {0} RPM.",
  "Esta fan nunca desliga: mesmo pedindo 0%, ela continua girando a {0} RPM.": "Este ventilador nunca se apaga: incluso al 0%, sigue girando a {0} RPM.",
  "Esta fan desliga em {0}% ou menos, e não voltou a girar até {1}%.": "Este ventilador se apaga al {0}% o menos, y no volvió a girar hasta el {1}%.",
- "Esta fan desliga em {0}% ou menos. Para voltar a girar, ela precisa de pelo menos {1}%.": "Este ventilador se apaga al {0}% o menos. Para volver a girar, necesita al menos el {1}%."
+ "Esta fan desliga em {0}% ou menos. Para voltar a girar, ela precisa de pelo menos {1}%.": "Este ventilador se apaga al {0}% o menos. Para volver a girar, necesita al menos el {1}%.",
+ "Resultado do teste das fans mais claro": "Resultado de la prueba de ventiladores más claro",
+ "O resultado do teste das fans explica, em palavras simples, quando cada fan desliga e de quanto ela precisa para voltar a girar, ou que ela nunca desliga e com qual RPM mínimo.": "El resultado de la prueba de los ventiladores explica, con palabras simples, cuándo se apaga cada ventilador y cuánto necesita para volver a girar, o que nunca se apaga y con qué RPM mínimas.",
+ "Durante o teste, a linha do tempo fica embaixo da fan em teste, e a lista das fans ocupa a coluna da direita inteira.": "Durante la prueba, la línea de tiempo queda debajo del ventilador en prueba, y la lista de ventiladores ocupa toda la columna derecha."
 }

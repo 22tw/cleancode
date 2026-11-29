@@ -5,6 +5,15 @@ export interface Release { version: string; date: string; headline: string; grou
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.4.40', date: '2026-11-28', headline: 'Resultado do teste das fans mais claro',
+    groups: [
+      { title: 'Airflow Control', icon: 'chip', items: [
+        'O resultado do teste das fans explica, em palavras simples, quando cada fan desliga e de quanto ela precisa para voltar a girar, ou que ela nunca desliga e com qual RPM mínimo.',
+        'Durante o teste, a linha do tempo fica embaixo da fan em teste, e a lista das fans ocupa a coluna da direita inteira.',
+      ] },
+    ],
+  },
+  {
     version: '1.4.39', date: '2026-11-28', headline: 'Notificações com animação própria',
     groups: [
       { title: 'Notificações', icon: 'chip', items: [

@@ -2652,5 +2652,8 @@
  "A bomba nunca desce abaixo de 60%, por segurança. Por isso, ela gira sempre, no mínimo a {0} RPM.": "The pump never goes below 60%, for safety. That is why it always spins, at least at {0} RPM.",
  "Esta fan nunca desliga: mesmo pedindo 0%, ela continua girando a {0} RPM.": "This fan never turns off: even at 0%, it keeps spinning at {0} RPM.",
  "Esta fan desliga em {0}% ou menos, e não voltou a girar até {1}%.": "This fan turns off at {0}% or less, and did not spin again up to {1}%.",
- "Esta fan desliga em {0}% ou menos. Para voltar a girar, ela precisa de pelo menos {1}%.": "This fan turns off at {0}% or less. To spin again, it needs at least {1}%."
+ "Esta fan desliga em {0}% ou menos. Para voltar a girar, ela precisa de pelo menos {1}%.": "This fan turns off at {0}% or less. To spin again, it needs at least {1}%.",
+ "Resultado do teste das fans mais claro": "Clearer fan test result",
+ "O resultado do teste das fans explica, em palavras simples, quando cada fan desliga e de quanto ela precisa para voltar a girar, ou que ela nunca desliga e com qual RPM mínimo.": "The fan test result explains, in plain words, when each fan turns off and how much it needs to spin again, or that it never turns off and at what minimum RPM.",
+ "Durante o teste, a linha do tempo fica embaixo da fan em teste, e a lista das fans ocupa a coluna da direita inteira.": "During the test, the timeline sits below the fan under test, and the list of fans takes the whole right column."
 }
