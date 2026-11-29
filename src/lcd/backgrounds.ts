@@ -239,7 +239,7 @@ const defs: BgDef[] = [
     for (let i = 0; i < 400; i++) { c.fillStyle = r() > 0.5 ? mix(o.c1, 0.25) : mix(o.c2, 0.18); c.fillRect(r() * W, r() * H, 1.5, 1.5); }
   } },
   { id: 'ecg', name: tr("Batimento (reage à carga)"), kind: 'reactive', draw: (c, W, H, t, o) => {
-    const amp = 18 + o.react * 50, rate = (1 + o.react * 2.5) * o.speed;
+    const amp = 18 + o.react * 50, rate = 1.8 * o.speed;
     c.strokeStyle = o.c1; c.lineWidth = 2; c.shadowColor = o.c1; c.shadowBlur = 8; c.beginPath();
     for (let x = 0; x <= W; x += 2) {
       const ph = ((x / W) * 3 - t * rate * 0.5) % 1, p = ph < 0 ? ph + 1 : ph;
@@ -261,7 +261,7 @@ const defs: BgDef[] = [
     const g = c.createRadialGradient(W / 2, H * 1.1, 0, W / 2, H * 1.1, H * (0.5 + o.react * 0.9));
     g.addColorStop(0, mix(o.c2, 0.65)); g.addColorStop(0.5, mix(o.c1, 0.35)); g.addColorStop(1, mix(o.c1, 0));
     c.fillStyle = g; c.fillRect(0, 0, W, H);
-    for (const [a, b, sp] of points('heat', 30, 3)) { const life = (b + t * (0.2 + o.react * 0.8) * o.speed * (0.5 + sp)) % 1; c.fillStyle = mix(o.c2, (1 - life) * 0.6); c.beginPath(); c.arc(a * W, H - life * H, 1.5, 0, TAU); c.fill(); }
+    for (const [a, b, sp] of points('heat', 30, 3)) { const life = (b + t * 0.6 * o.speed * (0.5 + sp)) % 1; c.fillStyle = mix(o.c2, (1 - life) * 0.6); c.beginPath(); c.arc(a * W, H - life * H, 1.5, 0, TAU); c.fill(); }
   } },
   { id: 'spectrum', name: tr("Espectro circular (reage à carga)"), kind: 'reactive', draw: (c, W, H, t, o) => {
     const n = 48, R = Math.min(W, H) * 0.25; c.lineWidth = 3; c.lineCap = 'round';

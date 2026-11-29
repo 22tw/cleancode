@@ -336,6 +336,20 @@ function drawEl(ctx: CanvasRenderingContext2D, el: El, t: number) {
   }
 }
 
+/**
+ * Tempo acumulado do fundo animado, separado por tela (canvas) e por cena: a prévia do editor, as miniaturas e a bomba
+ * andam cada uma no seu ritmo. dt é o tempo desde o último quadro, em segundos (no máximo meio segundo, para uma pausa
+ * longa não fazer o fundo pular).
+ */
+const bgPhases = new WeakMap<object, Map<string, { last: number; phase: number; react: number; dt: number }>>();
+function bgPhase(ctx: CanvasRenderingContext2D, id: string, clock: number) {
+  let m = bgPhases.get(ctx.canvas); if (!m) { m = new Map(); bgPhases.set(ctx.canvas, m); }
+  let st = m.get(id);
+  if (!st) { st = { last: clock, phase: clock / 1000, react: 0.3, dt: 0 }; m.set(id, st); }
+  st.dt = clock >= st.last ? Math.min(0.5, (clock - st.last) / 1000) : 0;
+  st.last = clock;
+  return st;
+}
 /** Desenha uma tela no tamanho lógico do projeto. t: segundo da tela (anima os quadros-chave); clock: relógio dos GIFs, em ms. */
 export function drawScene(ctx: CanvasRenderingContext2D, p: Project, sc: Scene, t: number, clock: number) {
   const W = p.width, H = p.height;
@@ -346,8 +360,14 @@ export function drawScene(ctx: CanvasRenderingContext2D, p: Project, sc: Scene, 
   if (sc.bg.anim) {
     const load = Math.max(0, Math.min(1, (sensors.value('sys:cpuLoad').value ?? 30) / 100));
     const reactive = bgById(sc.bg.anim)?.kind === 'reactive';
-    const speed = (sc.bg.animSpeed ?? 1) * (sc.bg.animReact && !reactive ? 0.4 + load * 1.6 : 1);
-    drawBackground(ctx, sc.bg.anim, W, H, clock / 1000, { c1: firstColor(sc.bg.animC1 || '#22d3ee'), c2: firstColor(sc.bg.animC2 || '#a855f7'), speed, react: load });
+    // A carga chega aos saltos (uma leitura nova a cada atualização dos sensores). Por isso, ela é suavizada aos poucos,
+    // e a velocidade muda só o quanto a animação avança dali em diante. Antes, a posição era o tempo total vezes a
+    // velocidade, e cada leitura nova fazia o fundo pular para outro ponto, com um corte seco.
+    const st = bgPhase(ctx, sc.id, clock);
+    st.react += (load - st.react) * Math.min(1, st.dt * 2.5);
+    const speed = (sc.bg.animSpeed ?? 1) * (reactive ? 0.5 + st.react * 1.5 : sc.bg.animReact ? 0.4 + st.react * 1.6 : 1);
+    st.phase += st.dt * speed;
+    drawBackground(ctx, sc.bg.anim, W, H, st.phase, { c1: firstColor(sc.bg.animC1 || '#22d3ee'), c2: firstColor(sc.bg.animC2 || '#a855f7'), speed: 1, react: st.react });
   }
   const bgm = mediaNow(sc.bg.media);
   if (bgm) {
