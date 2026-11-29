@@ -207,16 +207,33 @@ async function amAdmin() {
   return isAdminCache;
 }
 
+// Partes lentas da leitura ao vivo (uma consulta do PowerShell, os discos e o resto do Windows), que levam um ou dois
+// segundos. Elas são guardadas e renovadas em segundo plano a cada 2,5 segundos, sem fazer a leitura esperar. Antes, a
+// leitura inteira esperava por elas e ainda ficava guardada por 2,5 segundos, e os sensores chegavam com uns 4 segundos
+// de atraso, mesmo com a atualização dos sensores em 0,5 segundo.
+type SlowLive = { j: any; hw: Awaited<ReturnType<typeof hardware>> | null; disks: Awaited<ReturnType<typeof diskTemps>>; admin: boolean };
+let slowLive: { at: number; value: SlowLive } | null = null;
+let slowRunning: Promise<SlowLive> | null = null;
+function slowPart(): Promise<SlowLive> {
+  const refresh = () => (slowRunning ||= (async () => {
+    let j: any = {}; try { j = JSON.parse((await ps(LIVE)).trim() || '{}'); } catch { /* */ }
+    const hw = await hardware().catch(() => null);
+    const [disks, admin] = await Promise.all([diskTemps(), amAdmin()]);
+    slowLive = { at: Date.now(), value: { j, hw, disks, admin } };
+    return slowLive.value;
+  })().finally(() => { slowRunning = null; }));
+  if (slowLive) { if (Date.now() - slowLive.at > 2500) refresh().catch(() => {}); return Promise.resolve(slowLive.value); }
+  return refresh();
+}
 let liveCache: { at: number; value: HwLive } | null = null;
 let liveRunning: Promise<HwLive> | null = null;
 async function hwLive(): Promise<HwLive> {
-  if (liveCache && Date.now() - liveCache.at < 2500) return liveCache.value;
+  // várias telas pedindo ao mesmo tempo recebem a mesma leitura (vale por 200 milissegundos)
+  if (liveCache && Date.now() - liveCache.at < 200) return liveCache.value;
   return (liveRunning ||= (async () => {
-    let j: any = {}; try { j = JSON.parse((await ps(LIVE)).trim() || '{}'); } catch { /* */ }
-    const hw = await hardware().catch(() => null);
+    const { j, hw, disks, admin } = await slowPart();
     const b = j.bat || {};
     const rate = b.PowerOnline ? b.ChargeRate : -(b.DischargeRate || 0);
-    const [disks, admin] = await Promise.all([diskTemps(), amAdmin()]);
     const gpus = readGpuSensors();
     const zones: { name: string; c: number }[] = (Array.isArray(j.zones) ? j.zones : j.zones ? [j.zones] : []).filter((z: any) => z && z.c > 0);
     const gpuTemp = gpus.find((g) => g.temp !== undefined)?.temp ?? (j.temp ? Number(j.temp) : undefined);
