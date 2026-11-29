@@ -3244,5 +3244,8 @@
  "Os sensores ao vivo chegavam com uns 4 segundos de atraso, mesmo com a atualização em meio segundo. Agora, os valores chegam assim que o programa dos sensores lê o hardware.": "Live sensors arrived about 4 seconds late, even with updates set to half a second. Now, the values arrive as soon as the sensor program reads the hardware.",
  "Antes, cada atualização do CleanCode apagava a cópia do programa dos sensores, e você precisava refazer a varredura. Agora, essa cópia fica numa pasta que as atualizações não apagam.": "Before, every CleanCode update deleted the copy of the sensor program, and you had to run the scan again. Now, that copy stays in a folder that updates do not delete.",
  "Quando uma atualização traz uma versão nova do programa dos sensores, ele se atualiza sozinho, sem pedir a varredura nem a permissão de administrador de novo.": "When an update brings a new version of the sensor program, it updates itself, without asking for the scan or for administrator permission again.",
- "Como a cópia mudou de pasta, o CleanCode pede a varredura mais uma vez depois desta atualização. Nas próximas, isso não acontece mais.": "Because the copy moved to a new folder, CleanCode asks for the scan one more time after this update. In the next updates, this no longer happens."
+ "Como a cópia mudou de pasta, o CleanCode pede a varredura mais uma vez depois desta atualização. Nas próximas, isso não acontece mais.": "Because the copy moved to a new folder, CleanCode asks for the scan one more time after this update. In the next updates, this no longer happens.",
+ "Ao vivo": "Live",
+ "Ao vivo: a bomba gira todas as telas, com as transições, enquanto você edita.": "Live: the pump cycles through all screens, with the transitions, while you edit.",
+ "Editar: a bomba mostra só a tela que você está editando, com as animações dela repetindo.": "Edit: the pump shows only the screen you are editing, with its animations repeating."
 }

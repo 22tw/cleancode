@@ -14,7 +14,7 @@ import {
   Play, Pause, SkipBack, Diamond, Sparkles, Repeat, Film, Timer, Wand2, X, Palette, FileType2,
   AlignHorizontalJustifyStart, AlignHorizontalJustifyEnd, AlignVerticalJustifyStart, AlignVerticalJustifyEnd,
   AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter, ArrowUp, ArrowDown, BringToFront, SendToBack, Keyboard,
-  Bold, Italic, Underline, Strikethrough, CaseUpper, CaseLower, CaseSensitive, AlignLeft, AlignCenter, AlignRight, GripVertical, TypeOutline, PanelTop, PanelBottom, PanelLeft, PanelRight,
+  Bold, Italic, Underline, Strikethrough, CaseUpper, CaseLower, CaseSensitive, AlignLeft, AlignCenter, AlignRight, GripVertical, TypeOutline, Pencil, PanelTop, PanelBottom, PanelLeft, PanelRight,
   Cpu, Gpu, MemoryStick, Droplet, Fan, CircuitBoard, HardDrive, Battery, Plug, Microchip, Thermometer, Activity, Zap, PlugZap, Cable, Database, ArrowDownUp, BatteryCharging,
 } from 'lucide-react';
 import { cc, LcdStatus } from '../lib/api';
@@ -583,6 +583,9 @@ export default function PumpScreen() {
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [playAll, setPlayAll] = useState(false);
+  // Ao vivo: a bomba gira todas as telas, com as transições, enquanto você edita. Editar: a bomba mostra só a tela aberta.
+  const [onAir, setOnAirState] = useState(() => localStorage.getItem('cc.lcd.aoVivo') === '1');
+  const setOnAir = (v: boolean) => { setOnAirState(v); try { localStorage.setItem('cc.lcd.aoVivo', v ? '1' : '0'); } catch { /* */ } };
   const [globalMs, setGlobalMs] = useState(0);
   const [tplOpen, setTplOpen] = useState(false);
   const [keysOpen, setKeysOpen] = useState(false);
@@ -646,7 +649,7 @@ export default function PumpScreen() {
   // fontes importadas do projeto
   useEffect(() => { loadProjectFonts(project); }, [project.fonts]); // eslint-disable-line react-hooks/exhaustive-deps
   // a bomba mostra a tela em edição; tocando todas as telas, ela volta para a rotação
-  useEffect(() => { cc.lcdFocus(playing && playAll ? null : scene.id); }, [scene.id, playing, playAll]);
+  useEffect(() => { cc.lcdFocus(onAir || (playing && playAll) ? null : scene.id); }, [scene.id, playing, playAll, onAir]);
   useEffect(() => () => cc.lcdFocus(null), []);
 
   // reprodução
@@ -1052,12 +1055,25 @@ export default function PumpScreen() {
 
         {/* centro */}
         <div className="flex min-w-0 flex-1 flex-col">
+          <div className="relative flex min-h-0 flex-1 flex-col">
           <Stage project={project} scene={stageScene} time={playInfo ? playInfo.t : time} globalMs={playInfo ? globalMs : null} sel={playInfo ? null : sel} ids={playInfo ? [] : ids}
             onSel={(id, additive, single) => { pickEl(id, additive, single); if (playing) setPlaying(false); }} set={set} setEls={setEls} cloneEls={cloneEls}
             onSelMany={(list) => { setSelIds(list); setSel(list.length ? list[list.length - 1] : null); setSelKey(null); }}
             onContext={(ev, n) => contextRef.current(ev, n)}
             onDropType={(type, x, y) => add(makeEl(type, x, y))} onDropWidget={(id, x, y) => { const w = widgets().find((k) => k.id === id); if (w) addMany(w.make(x, y)); }}
             onDropFiles={addFiles} onPickImage={() => pickImage(null)} live={live} />
+          {/* o que a bomba mostra enquanto você edita */}
+          <div className="absolute bottom-3 right-3 z-20 flex gap-0.5 rounded-lg border border-line bg-surface/90 p-0.5 shadow-lg backdrop-blur">
+            <button type="button" onClick={() => setOnAir(true)} title={tr("Ao vivo: a bomba gira todas as telas, com as transições, enquanto você edita.")}
+              className={cx('flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[12px] font-semibold transition', onAir ? 'bg-[#ef4444] text-white shadow-sm' : 'text-muted hover:bg-hover hover:text-fg')}>
+              <span className={cx('h-2 w-2 rounded-full', onAir ? 'animate-pulse bg-white' : 'bg-[#ef4444]')} />{tr("Ao vivo")}
+            </button>
+            <button type="button" onClick={() => setOnAir(false)} title={tr("Editar: a bomba mostra só a tela que você está editando, com as animações dela repetindo.")}
+              className={cx('flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[12px] font-semibold transition', !onAir ? 'bg-surface-2 text-fg shadow-sm' : 'text-muted hover:bg-hover hover:text-fg')}>
+              <Pencil size={12} />{tr("Editar")}
+            </button>
+          </div>
+          </div>
           <Timeline project={project} scene={scene} time={time} setTime={(t) => { setTime(t); if (playing && !playAll) setPlaying(false); }}
             playing={playing} setPlaying={setPlaying} playAll={playAll} setPlayAll={(v) => { setPlayAll(v); setGlobalMs(0); }} playInfo={playInfo} globalMs={globalMs}
             sel={sel} selKey={selKey} onSelEl={(id) => pickEl(id)} onSelKey={(elId, keyId, t) => { setSel(elId); setSelKey(keyId); setTime(t); }}
