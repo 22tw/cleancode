@@ -479,7 +479,8 @@ export function setupLcd(opts: { url: (hash: string) => { url?: string; file?: s
   ipcMain.handle('lcd:addMedia', (_e, name: string, data: ArrayBuffer) => addMedia(String(name), data));
   ipcMain.handle('lcd:media', (_e, id: string) => readMedia(id));
   // o editor mostra na bomba a tela que você está editando (null: volta para a rotação de todas as telas)
-  ipcMain.on('lcd:focus', (_e, id: string | null) => { focus = typeof id === 'string' ? id : null; renderWin?.webContents.send('lcd:focus', focus); });
+  // só avisa a janela da bomba quando a tela fixa muda de verdade: repetir o mesmo aviso recomeçava a rotação
+  ipcMain.on('lcd:focus', (_e, id: string | null) => { const f = typeof id === 'string' ? id : null; if (f === focus) return; focus = f; renderWin?.webContents.send('lcd:focus', focus); });
   ipcMain.handle('lcd:getFocus', () => focus);
   ipcMain.on('lcd:frame', (_e, w: number, h: number, rgba: Uint8Array) => {
     if (!enabled || !(rgba instanceof Uint8Array) || rgba.length !== w * h * 4 || w > 1024 || h > 1024) return;

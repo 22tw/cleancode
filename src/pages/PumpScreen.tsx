@@ -649,7 +649,8 @@ export default function PumpScreen() {
   // fontes importadas do projeto
   useEffect(() => { loadProjectFonts(project); }, [project.fonts]); // eslint-disable-line react-hooks/exhaustive-deps
   // a bomba mostra a tela em edição; tocando todas as telas, ela volta para a rotação
-  useEffect(() => { cc.lcdFocus(onAir || (playing && playAll) ? null : scene.id); }, [scene.id, playing, playAll, onAir]);
+  // a bomba segue só o modo: Ao vivo gira todas as telas; Editar mostra a tela aberta. O play mexe só na prévia do editor.
+  useEffect(() => { cc.lcdFocus(onAir ? null : scene.id); }, [onAir ? '' : scene.id, onAir]);
   useEffect(() => () => cc.lcdFocus(null), []);
 
   // reprodução

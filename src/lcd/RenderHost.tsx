@@ -23,7 +23,7 @@ export default function RenderHost() {
     // tela em edição: a bomba mostra só essa tela, com as animações dela repetindo
     let focus: string | null = null;
     cc.lcdGetFocus().then((f) => { focus = f; });
-    const unsubFocus = cc.onLcdFocus((f) => { focus = f; t0 = performance.now(); });
+    const unsubFocus = cc.onLcdFocus((f) => { if (f === focus) return; focus = f; t0 = performance.now(); });
     let dev = { w: 320, h: 240 };
     const refreshDevice = () => cc.lcdStatus().then((s) => { if (s.device?.width) dev = { w: s.device.width, h: s.device.height }; }).catch(() => {});
     refreshDevice();
