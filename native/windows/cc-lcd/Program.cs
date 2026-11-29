@@ -537,6 +537,7 @@ static class Fast
         try { if (hid != null) hid.Dispose(); } catch { }
         hid = null;
         byte[] x; while (replies.TryTake(out x)) { }
+        announced = false; live = false;
     }
 
     static void Cmd(params byte[] c)
@@ -567,19 +568,33 @@ static class Fast
             try { locked = asusLock.WaitOne(250); } catch (AbandonedMutexException) { locked = true; }
             if (!locked) { LastError = "outro programa da ASUS está usando a tela"; return false; }
             byte[] x; while (replies.TryTake(out x)) { }
-            Cmd(0xEC, 0x51, 0x20, 0, 0);
-            if (!WaitFor(0xEC, 0x51, 300)) { LastError = "a bomba não confirmou o modo ao vivo"; return Fail(); }
-            Cmd(0xEC, 0x7F, 0x03, (byte)len, (byte)(len >> 8), (byte)(len >> 16), (byte)(len >> 24));
-            if (!WaitFor(0xEC, 0x7F, 300)) { LastError = "a bomba não confirmou o tamanho do quadro"; return Fail(); }
+            // mesma ordem da biblioteca da ASUS: o tamanho do quadro é avisado logo depois do quadro anterior (e, no primeiro
+            // quadro, antes do modo ao vivo). Ligar o modo ao vivo e só depois avisar o tamanho apagava a tela antes de cada
+            // quadro, e aparecia uma faixa preta subindo e descendo.
+            if (!announced)
+            {
+                Cmd(0xEC, 0x7F, 0x03, (byte)len, (byte)(len >> 8), (byte)(len >> 16), (byte)(len >> 24));
+                if (!WaitFor(0xEC, 0x7F, 300)) { LastError = "a bomba não confirmou o tamanho do quadro"; return Fail(); }
+            }
+            // o modo ao vivo é ligado só no começo (ou depois de uma recusa): religar o modo apaga a tela, e o quadro novo
+            // aparecia de cima para baixo, com uma faixa preta embaixo
+            if (!live)
+            {
+                Cmd(0xEC, 0x51, 0x20, 0, 0);
+                if (!WaitFor(0xEC, 0x51, 300)) { LastError = "a bomba não confirmou o modo ao vivo"; return Fail(); }
+                live = true;
+            }
             int sent;
             if (!WinUsb_WritePipe(usb, outPipe, frame, len, out sent, IntPtr.Zero) || sent != len) { LastError = "a bomba recusou o quadro (erro " + Marshal.GetLastWin32Error() + ")"; return Fail(); }
-            // o aviso de fim chega uns 5 ms depois; sem ele, o próximo quadro ainda funciona na maioria das vezes
             WaitFor(0xEE, 0x20, 200);
+            Cmd(0xEC, 0x7F, 0x03, (byte)len, (byte)(len >> 8), (byte)(len >> 16), (byte)(len >> 24));
+            announced = WaitFor(0xEC, 0x7F, 300);
             return true;
         }
         catch (Exception e) { LastError = e.Message; return Fail(); }
         finally { if (locked) try { asusLock.ReleaseMutex(); } catch { } }
     }
 
+    static bool announced, live;
     static bool Fail() { Close(); return false; }
 }
