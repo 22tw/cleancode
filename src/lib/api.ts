@@ -252,6 +252,8 @@ interface CC {
   newWindow(): Promise<boolean>;
   titlebar(dark: boolean): Promise<boolean>;
   notifyTest(): Promise<boolean>;
+  fanTestDone(title: string, detail: string): Promise<boolean>;
+  setThrottle(on: boolean): Promise<boolean>;
   updateState(): Promise<UpdateState>;
   updateCheck(): Promise<UpdateState>;
   updatePickSource(): Promise<string | null>;

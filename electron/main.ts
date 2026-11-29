@@ -503,9 +503,10 @@ function fmtBytes(n: number) {
   while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
   return v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + ' ' + u[i];
 }
-function showNotification(e: MonitorEvent) {
-  if (!settings.notifyEnabled) return;
-  if (notifyWin && !notifyWin.isDestroyed()) { notifyQueue.push(e); return; }
+/** force: mostra mesmo com as notificações desligadas (quando você mesmo pediu o aviso, como no fim do teste das fans). */
+function showNotification(e: MonitorEvent, force = false) {
+  if (!settings.notifyEnabled && !force) return;
+  if (notifyWin && !notifyWin.isDestroyed()) { notifyQueue.push(force ? Object.assign(e, { force: true }) : e); return; }
   const W_ = 380, H_ = 134, M = 10;
   const area = screen.getPrimaryDisplay().workArea;
   const dark = settings.theme === 'dark' || (settings.theme === 'system' && nativeTheme.shouldUseDarkColors);
@@ -547,7 +548,7 @@ function showNotification(e: MonitorEvent) {
   win.on('closed', () => {
     notifyWin = null;
     const next = notifyQueue.shift();
-    if (next) setTimeout(() => showNotification(next), 400);
+    if (next) setTimeout(() => showNotification(next, !!(next as MonitorEvent & { force?: boolean }).force), 400);
   });
 }
 /** Clique na notificação de app instalado: relê a lista de programas e abre o dossiê dele na janela principal. */
@@ -799,6 +800,12 @@ app.whenReady().then(() => {
 
 ipcMain.handle('monitor:state', () => monitor.state());
 ipcMain.handle('monitor:checkNow', async () => { await monitor.check(); return monitor.state(); });
+// fim do teste das fans: a notificação da área de trabalho aparece mesmo com as notificações desligadas, porque o aviso
+// foi pedido ao começar o teste; clicar nela abre a tela Airflow Control
+ipcMain.handle('fans:testDone', (_e, title: string, detail: string) => { showNotification({ kind: 'update', title: String(title), detail: String(detail), page: 'fans', drive: '', amount: 0 }, true); return true; });
+// durante o teste das fans, a janela não pode ser desacelerada pelo Chromium quando fica minimizada (os tempos de espera
+// do teste ficariam muito mais longos)
+ipcMain.handle('app:throttle', (e, on: boolean) => { e.sender.setBackgroundThrottling(!!on); return true; });
 ipcMain.handle('notify:test', () => {
   const d = drives()[0];
   const tag = d ? (/^[a-zA-Z]:/.test(d.root) ? d.root.slice(0, 2) : d.root) : 'C:';

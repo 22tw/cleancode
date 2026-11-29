@@ -107,6 +107,8 @@ contextBridge.exposeInMainWorld('cc', {
   newWindow: () => inv('window:new'),
   titlebar: (dark: boolean) => inv('app:titlebar', dark),
   notifyTest: () => inv('notify:test'),
+  fanTestDone: (title: string, detail: string) => inv('fans:testDone', title, detail),
+  setThrottle: (on: boolean) => inv('app:throttle', on),
   updateState: () => inv('update:state'),
   updateCheck: () => inv('update:check'),
   updatePickSource: () => inv('update:pickSource'),
