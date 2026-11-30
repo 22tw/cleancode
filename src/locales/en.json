@@ -3470,5 +3470,13 @@
  "Sonho": "Dream",
  "Estação Espacial": "Space Station",
  "Mac": "Mac",
- "RPM": "RPM"
+ "RPM": "RPM",
+ "Escolha a pasta dos projetos da tela da bomba": "Choose the folder for pump screen projects",
+ "Pasta dos projetos": "Projects folder",
+ "Trocar a pasta": "Change folder",
+ "Os projetos agora ficam em {0}. {1} projetos foram movidos para lá.": "Projects are now kept in {0}. {1} projects were moved there.",
+ "Os projetos agora ficam em {0}.": "Projects are now kept in {0}.",
+ "Ao trocar, os projetos da pasta atual são movidos para a nova.": "When you change it, the projects in the current folder are moved to the new one.",
+ "Correções internas": "Internal fixes",
+ "Esta versão traz correções internas. Nada muda no jeito de usar o CleanCode.": "This version brings internal fixes. Nothing changes in how you use CleanCode."
 }

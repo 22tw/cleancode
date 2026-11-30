@@ -3323,5 +3323,13 @@
   "Componente": "Componente",
   "Mapa térmico": "Mapa térmico",
   "Exportar CSV": "Exportar CSV",
-  "RPM": "RPM"
+  "RPM": "RPM",
+  "Escolha a pasta dos projetos da tela da bomba": "Elige la carpeta de los proyectos de la pantalla de la bomba",
+  "Pasta dos projetos": "Carpeta de proyectos",
+  "Trocar a pasta": "Cambiar carpeta",
+  "Os projetos agora ficam em {0}. {1} projetos foram movidos para lá.": "Los proyectos ahora se guardan en {0}. Se movieron {1} proyectos allí.",
+  "Os projetos agora ficam em {0}.": "Los proyectos ahora se guardan en {0}.",
+  "Ao trocar, os projetos da pasta atual são movidos para a nova.": "Al cambiarla, los proyectos de la carpeta actual se mueven a la nueva.",
+  "Correções internas": "Correcciones internas",
+  "Esta versão traz correções internas. Nada muda no jeito de usar o CleanCode.": "Esta versión trae correcciones internas. Nada cambia en la forma de usar CleanCode."
 }

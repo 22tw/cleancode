@@ -508,7 +508,8 @@ function Projects({ project, width, onOpen }: { project: Project; width: number;
   const [busy, setBusy] = useState(false);
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const refresh = () => cc.lcdProjList().then(setList).catch(() => setList([]));
+  const [dir, setDir] = useState('');
+  const refresh = () => { cc.lcdProjDirGet().then(setDir).catch(() => {}); return cc.lcdProjList().then(setList).catch(() => setList([])); };
   useEffect(() => { refresh(); }, []);
   const remember = (m: { id: string; name: string } | null) => { setCurrent(m); try { localStorage.setItem('cc.lcd.projAtual', JSON.stringify(m)); } catch { /* */ } };
   const save = async (asNew: boolean) => {
@@ -568,7 +569,15 @@ function Projects({ project, width, onOpen }: { project: Project; width: number;
             </div>
           ))}
         </div>
-        <button type="button" onClick={() => cc.lcdProjFolder()} className="mt-3 w-full rounded-lg py-1.5 text-[11.5px] text-muted transition hover:bg-hover hover:text-fg">{tr("Abrir a pasta dos projetos")}</button>
+        <div className="mt-3 rounded-lg border border-line p-2">
+          <div className="text-[11px] text-faint">{tr("Pasta dos projetos")}</div>
+          <div className="mb-1.5 break-all text-[11.5px] text-muted">{dir}</div>
+          <div className="flex gap-1">
+            <Button size="sm" variant="ghost" className="flex-1" onClick={() => cc.lcdProjFolder()}>{tr("Abrir")}</Button>
+            <Button size="sm" variant="ghost" className="flex-1" onClick={async () => { const r = await cc.lcdProjDirPick(true); if (r) { toast(r.moved ? tr("Os projetos agora ficam em {0}. {1} projetos foram movidos para lá.", r.dir, r.moved) : tr("Os projetos agora ficam em {0}.", r.dir)); refresh(); } }}>{tr("Trocar a pasta")}</Button>
+          </div>
+          <p className="mt-1 text-[10.5px] leading-snug text-faint">{tr("Ao trocar, os projetos da pasta atual são movidos para a nova.")}</p>
+        </div>
       </div>
     </div>
   );

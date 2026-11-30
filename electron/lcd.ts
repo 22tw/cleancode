@@ -9,7 +9,7 @@
 // - A biblioteca da ASUS exige permissão de administrador. Se o app já roda como administrador, ele abre o helper direto.
 //   Senão, o app cria uma vez a tarefa agendada "CleanCodeLcd" (com a sua permissão) e depois só pede para o Windows
 //   rodar essa tarefa, sem perguntar de novo.
-import { app, BrowserWindow, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, shell, dialog } from 'electron';
 import { execFile, execFileSync, spawn, ChildProcess } from 'child_process';
 import crypto from 'crypto';
 import fs from 'fs';
@@ -107,7 +107,7 @@ function helperSource(): string | null {
 let enabled = false;
 let colorOrder: 'bgr' | 'rgb' = 'bgr';
 function saveSettings() {
-  try { fs.mkdirSync(dataDir(), { recursive: true }); fs.writeFileSync(settingsFile(), JSON.stringify({ enabled, colorOrder })); } catch { /* */ }
+  try { fs.mkdirSync(dataDir(), { recursive: true }); fs.writeFileSync(settingsFile(), JSON.stringify({ enabled, colorOrder, projFolder })); } catch { /* */ }
 }
 
 // ---------- probe (sem administrador: a biblioteca abre e informa a tela, só o envio exige a permissão) ----------
@@ -363,7 +363,9 @@ async function status(): Promise<LcdStatus> {
 // ---------- projetos salvos (aba Projetos do editor) ----------
 // Ficam em Documentos\CleanCode\Projetos da tela da bomba, um arquivo .cclcd.json por projeto, no mesmo formato do botão
 // de exportar (com as imagens e os GIFs dentro). Assim, a pessoa pode copiar, levar para outro PC ou importar.
-const projDir = () => path.join(app.getPath('documents'), 'CleanCode', 'Projetos da tela da bomba');
+// a pasta pode ser trocada na aba Projetos (por exemplo, para um disco fora do OneDrive); vazio usa a pasta padrão
+let projFolder = '';
+const projDir = () => projFolder || path.join(app.getPath('documents'), 'CleanCode', 'Projetos da tela da bomba');
 /** Nome de arquivo seguro: sem pastas e sem caracteres especiais. */
 const projFile = (id: string) => (/^[\w\- ().]{1,120}$/u.test(id) && !id.includes('..') ? path.join(projDir(), id + '.cclcd.json') : null);
 function projList() {
@@ -494,7 +496,7 @@ function setSensorRate(ms: number) {
 
 export function setupLcd(opts: { url: (hash: string) => { url?: string; file?: string; hash?: string } }) {
   rendererUrl = opts.url;
-  try { const j = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); enabled = !!j.enabled; if (j.colorOrder === 'rgb') colorOrder = 'rgb'; } catch { /* primeira vez */ }
+  try { const j = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); enabled = !!j.enabled; if (j.colorOrder === 'rgb') colorOrder = 'rgb'; if (typeof j.projFolder === 'string') projFolder = j.projFolder; } catch { /* primeira vez */ }
   ipcMain.handle('lcd:status', () => status());
   ipcMain.handle('lcd:setEnabled', async (_e, on: boolean) => {
     enabled = !!on; saveSettings();
@@ -531,6 +533,29 @@ export function setupLcd(opts: { url: (hash: string) => { url?: string; file?: s
     try { const j = JSON.parse(fs.readFileSync(f, 'utf8')); j.name = String(name || '').trim().slice(0, 80) || j.name; if (j.project && typeof j.project === 'object') j.project.name = j.name; fs.writeFileSync(f, JSON.stringify(j)); return true; } catch { return false; }
   });
   ipcMain.handle('lcd:projFolder', () => { fs.mkdirSync(projDir(), { recursive: true }); return shell.openPath(projDir()); });
+  ipcMain.handle('lcd:projDirGet', () => projDir());
+  // troca a pasta dos projetos; com move, leva os projetos da pasta antiga para a nova (e tira da antiga)
+  ipcMain.handle('lcd:projDirPick', async (e, move: boolean) => {
+    const win = BrowserWindow.fromWebContents(e.sender) || undefined;
+    const r = await dialog.showOpenDialog(win!, { title: t("Escolha a pasta dos projetos da tela da bomba"), defaultPath: projDir(), properties: ['openDirectory', 'createDirectory'] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    const from = projDir(), to = r.filePaths[0];
+    let moved = 0;
+    if (move && path.resolve(from) !== path.resolve(to)) {
+      try {
+        fs.mkdirSync(to, { recursive: true });
+        for (const f of fs.readdirSync(from).filter((x) => x.toLowerCase().endsWith('.cclcd.json'))) {
+          const dst = path.join(to, f);
+          if (fs.existsSync(dst)) continue; // não sobrescreve um projeto que já está na pasta nova
+          fs.copyFileSync(path.join(from, f), dst);
+          fs.unlinkSync(path.join(from, f));
+          moved++;
+        }
+      } catch { /* o que não deu para mover fica na pasta antiga */ }
+    }
+    projFolder = to; saveSettings();
+    return { dir: to, moved };
+  });
   ipcMain.handle('lcd:saveLayout', (_e, layout: any) => { writeLayout(layout); return true; });
   ipcMain.handle('lcd:addMedia', (_e, name: string, data: ArrayBuffer) => addMedia(String(name), data));
   ipcMain.handle('lcd:media', (_e, id: string) => readMedia(id));

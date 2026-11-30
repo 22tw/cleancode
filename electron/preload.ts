@@ -81,6 +81,8 @@ contextBridge.exposeInMainWorld('cc', {
   lcdProjDelete: (id: string) => inv('lcd:projDelete', id),
   lcdProjRename: (id: string, name: string) => inv('lcd:projRename', id, name),
   lcdProjFolder: () => inv('lcd:projFolder'),
+  lcdProjDirGet: () => inv('lcd:projDirGet'),
+  lcdProjDirPick: (move: boolean) => inv('lcd:projDirPick', move),
   lcdAddMedia: (name: string, data: ArrayBuffer) => inv('lcd:addMedia', name, data),
   lcdMedia: (id: string) => inv('lcd:media', id),
   lcdFrame: (w: number, h: number, rgba: Uint8Array) => ipcRenderer.send('lcd:frame', w, h, rgba),

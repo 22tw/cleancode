@@ -237,6 +237,8 @@ interface CC {
   lcdProjDelete(id: string): Promise<boolean>;
   lcdProjRename(id: string, name: string): Promise<boolean>;
   lcdProjFolder(): Promise<string>;
+  lcdProjDirGet(): Promise<string>;
+  lcdProjDirPick(move: boolean): Promise<{ dir: string; moved: number } | null>;
   lcdAddMedia(name: string, data: ArrayBuffer): Promise<{ id: string } | { error: string }>;
   lcdMedia(id: string): Promise<ArrayBuffer | null>;
   lcdFrame(w: number, h: number, rgba: Uint8Array): void;
