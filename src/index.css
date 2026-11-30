@@ -300,12 +300,12 @@ body.panel-body, body.panel-body #root { background: transparent !important; hei
 @media (prefers-reduced-motion: reduce) { .f3d-ring, .f3d-float, .f3d-sway, .f3d-particle { animation: none; } }
 
 /* ---------- brilho radial na cor de destaque, do topo para baixo (atrás das abas) ---------- */
-:root { --glow-o: color-mix(in srgb, var(--rad-1) 22%, transparent); --glow-o2: color-mix(in srgb, var(--rad-1) 13%, transparent); --glow: color-mix(in srgb, var(--rad-g) 28%, transparent); --glow-2: color-mix(in srgb, var(--rad-2) 14%, transparent); --glow-3: color-mix(in srgb, var(--rad-g) 16%, transparent); --glow-4: color-mix(in srgb, var(--rad-1) 7%, transparent); }
-.dark { --glow-o: color-mix(in srgb, var(--rad-1) 18%, transparent); --glow-o2: color-mix(in srgb, var(--rad-1) 11%, transparent); --glow: color-mix(in srgb, var(--rad-g) 23%, transparent); --glow-2: color-mix(in srgb, var(--rad-2) 12%, transparent); --glow-3: color-mix(in srgb, var(--rad-g) 13%, transparent); --glow-4: color-mix(in srgb, var(--rad-1) 6%, transparent); }
+:root { --glow-o: color-mix(in srgb, var(--rad-1) 15%, transparent); --glow-o2: color-mix(in srgb, var(--rad-1) 9%, transparent); --glow: color-mix(in srgb, var(--rad-g) 19%, transparent); --glow-2: color-mix(in srgb, var(--rad-2) 14%, transparent); --glow-3: color-mix(in srgb, var(--rad-g) 16%, transparent); --glow-4: color-mix(in srgb, var(--rad-1) 7%, transparent); }
+.dark { --glow-o: color-mix(in srgb, var(--rad-1) 12%, transparent); --glow-o2: color-mix(in srgb, var(--rad-1) 7%, transparent); --glow: color-mix(in srgb, var(--rad-g) 16%, transparent); --glow-2: color-mix(in srgb, var(--rad-2) 12%, transparent); --glow-3: color-mix(in srgb, var(--rad-g) 13%, transparent); --glow-4: color-mix(in srgb, var(--rad-1) 6%, transparent); }
 /* Cada brilho é uma mancha desfocada que vaga devagar, muda um pouco de tamanho e se deforma de leve.
    As manchas das duas cores se movem em ritmos diferentes, então elas se misturam de um jeito diferente o tempo todo. */
 .app-glow {
-  position: absolute; inset: -230px 0 auto 0; height: 560px; pointer-events: none; z-index: 0;
+  position: absolute; inset: -250px 0 auto 0; height: 470px; pointer-events: none; z-index: 0;
   filter: blur(58px);
 }
 .app-glow-br { position: absolute; right: -160px; bottom: -180px; width: 720px; height: 560px; pointer-events: none; z-index: 0; filter: blur(50px); opacity: .32; }
@@ -319,8 +319,8 @@ body.panel-body, body.panel-body #root { background: transparent !important; hei
 .glow-blob > i:nth-child(4) { width: 30%; height: 36%; animation: lobo-4 11s linear infinite; }
 .app-glow .glow-blob > i:nth-child(1) { animation-duration: 13s; } .app-glow .glow-blob > i:nth-child(2) { animation-duration: 10s; } .app-glow .glow-blob > i:nth-child(3) { animation-duration: 16s; } .app-glow .glow-blob > i:nth-child(4) { animation-duration: 8.5s; }
 .app-glow-br .glow-blob > i:nth-child(1) { animation-duration: 9s; } .app-glow-br .glow-blob > i:nth-child(2) { animation-duration: 7s; } .app-glow-br .glow-blob > i:nth-child(3) { animation-duration: 11s; } .app-glow-br .glow-blob > i:nth-child(4) { animation-duration: 6s; }
-.app-glow .g1 { top: 20px; left: calc(var(--glow-x, 50%) - 24vw); width: 48vw; height: 340px; transition: left .6s cubic-bezier(.2,.8,.2,1); animation: glow-a 10s linear infinite; }
-.app-glow .g2 { top: 0; left: calc(var(--glow-x, 50%) - 42vw); width: 84vw; height: 440px; transition: left .6s cubic-bezier(.2,.8,.2,1); animation: glow-b 13s linear infinite; }
+.app-glow .g1 { top: 20px; left: calc(var(--glow-x, 50%) - 24vw); width: 48vw; height: 280px; transition: left .6s cubic-bezier(.2,.8,.2,1); animation: glow-a 10s linear infinite; }
+.app-glow .g2 { top: 0; left: calc(var(--glow-x, 50%) - 42vw); width: 84vw; height: 360px; transition: left .6s cubic-bezier(.2,.8,.2,1); animation: glow-b 13s linear infinite; }
 .app-glow-br .g3 { inset: 0; animation: glow-c 9s linear infinite; }
 .app-glow-br .g4 { left: 6%; top: 14%; width: 58%; height: 64%; animation: glow-d 7s linear infinite; }
 /* cores das bolhas: quase todas no verde, com azul-acinzentado e um toque pequeno de bege */
