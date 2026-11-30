@@ -269,7 +269,7 @@ export function ContextMenuHost() {
     </div>, document.body);
 }
 
-export function Modal({ open, onClose, title, children, footer, width = 520 }: { open: boolean; onClose: () => void; title: React.ReactNode; children: React.ReactNode; footer?: React.ReactNode; width?: number }) {
+export function Modal({ open, onClose, title, children, footer, width = 520, height }: { open: boolean; onClose: () => void; title: React.ReactNode; children: React.ReactNode; footer?: React.ReactNode; width?: number; height?: number }) {
   useEffect(() => {
     if (!open) return;
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -279,12 +279,12 @@ export function Modal({ open, onClose, title, children, footer, width = 520 }: {
   if (!open) return null;
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[2px] anim-fade p-6" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="flex max-h-full w-full flex-col rounded-xl border border-line bg-surface shadow-2xl anim-pop" style={{ maxWidth: width }}>
+      <div className="flex max-h-full w-full flex-col rounded-xl border border-line bg-surface shadow-2xl anim-pop" style={{ maxWidth: width, height }}>
         <div className="flex items-center justify-between border-b border-line px-5 py-3">
           <div className="text-sm font-semibold text-fg">{title}</div>
           <IconButton title={tr("Fechar")} onClick={onClose}><X size={16} /></IconButton>
         </div>
-        <div className="min-h-0 overflow-auto px-5 py-4">{children}</div>
+        <div className="min-h-0 flex-1 overflow-auto px-5 py-4">{children}</div>
         {footer && <div className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
       </div>
     </div>, document.body);

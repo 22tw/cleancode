@@ -22,7 +22,7 @@ import { useApp } from '../lib/store';
 import { Button, Modal, Toggle, cx, openContextMenu, MenuItem } from '../components/ui';
 import { t as tr, LOCALE } from '../lib/i18n';
 import {
-  El, ElType, Project, Scene, TYPE_LABEL, TRANS_LABEL, EASE_LABEL, FONTS, PRESETS, makeEl, makeScene, normalize, templates,
+  El, ElType, Project, Scene, TYPE_LABEL, TRANS_LABEL, TRANS_ALL, TRANS_GROUP, TRANS_GROUP_LABEL, type TransGroup, EASE_LABEL, FONTS, PRESETS, makeEl, makeScene, normalize, templates,
   fitProject, uid, Align, Ease, LoopMode, TransType, Transition, Key, poseAt, setKey, shiftKeys, applyPreset, sortKeys, sceneDuration, sceneTransition, defaultBg,
 } from '../lcd/model';
 import type { Pose } from '../lcd/model';
@@ -43,6 +43,7 @@ import { widgets, bounds, CAT_LABEL, WidgetCat, Widget } from '../lcd/widgets';
 import { PaintField } from '../lcd/ColorPicker';
 import { fitEl, isTextLike, fitSize } from '../lcd/fit';
 import { drawBackground, bgById, BACKGROUNDS } from '../lcd/backgrounds';
+import { galleryTemplates, STYLE_LABEL, type GalleryStyle } from '../lcd/gallery';
 import { ICONS, drawIcon } from '../lcd/icons';
 import { MODELS_3D } from '../lcd/models3d';
 import { parseGrad, gradToString } from '../lcd/paint';
@@ -53,7 +54,7 @@ const ICON: Record<ElType, React.ReactNode> = {
   icon: <Fan size={16} />, model3d: <Box size={16} />,
 };
 const PALETTE: ElType[] = ['sensor', 'ring', 'bar', 'graph', 'text', 'clock', 'image', 'rect'];
-const TRANS_TYPES: TransType[] = ['none', 'fade', 'slideLeft', 'slideRight', 'slideUp', 'slideDown', 'push', 'zoom', 'wipe', 'circle', 'blur'];
+const TRANS_TYPES: TransType[] = TRANS_ALL;
 const DND_TYPE = 'application/x-cc-lcd';
 const DND_WIDGET = 'application/x-cc-lcd-widget';
 const HANDLES: [number, number][] = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
@@ -646,6 +647,65 @@ function SceneThumb({ project, scene, width = 112, t = 1.5, fluid }: { project: 
   });
   return <canvas ref={ref} style={fluid ? { width: '100%', height: 'auto', aspectRatio: `${project.width} / ${project.height}` } : { width, height: h }} className="block" />;
 }
+/** Um modelo do acervo: a miniatura passa pelas telas enquanto o mouse está em cima. */
+function TemplateCard({ project, name, style, onPick }: { project: Project; name: string; style?: string; onPick: () => void }) {
+  const [i, setI] = useState(0);
+  const [hover, setHover] = useState(false);
+  useEffect(() => {
+    if (!hover || project.scenes.length < 2) { setI(0); return; }
+    const iv = setInterval(() => setI((x) => (x + 1) % project.scenes.length), 1100);
+    return () => clearInterval(iv);
+  }, [hover, project.scenes.length]);
+  return (
+    <button type="button" onClick={onPick} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
+      className="group flex flex-col gap-2 rounded-xl border border-line bg-surface-2/50 p-2.5 text-left transition hover:border-accent/60 hover:bg-hover">
+      <div className="relative overflow-hidden rounded-lg ring-1 ring-black/40">
+        <SceneThumb project={project} scene={project.scenes[i] || project.scenes[0]} width={268} fluid />
+        <span className="absolute right-1.5 top-1.5 rounded-md bg-black/70 px-1.5 py-0.5 text-[10.5px] text-white">{project.scenes.length > 1 ? tr("{0} telas", project.scenes.length) : tr("1 tela")}</span>
+        {project.scenes.length > 1 && (
+          <div className="absolute inset-x-0 bottom-1.5 flex justify-center gap-1">
+            {project.scenes.map((s, k) => <span key={s.id} className={cx('h-1.5 rounded-full transition-all', k === i ? 'w-4 bg-white' : 'w-1.5 bg-white/45')} />)}
+          </div>
+        )}
+      </div>
+      <div className="flex items-center gap-2 px-0.5">
+        <span className="min-w-0 flex-1 text-[12.5px] font-semibold leading-tight">{name}</span>
+        {style && <span className="shrink-0 rounded-full border border-line px-1.5 py-0.5 text-[10px] text-muted">{style}</span>}
+      </div>
+      <span className="px-0.5 text-[11px] leading-snug text-faint">{project.scenes.map((s) => s.name).join(' · ')}</span>
+    </button>
+  );
+}
+/** Acervo de modelos com filtros por quantidade de telas e por estilo. */
+function TemplateGallery({ dev, onPick }: { dev: { width: number; height: number } | null | undefined; onPick: (p: Project) => void }) {
+  const [screens, setScreens] = useState<number>(0);
+  const [style, setStyle] = useState<GalleryStyle | ''>('');
+  const all = useMemo(() => {
+    const base = templates().map((t) => ({ id: t.id, name: t.name, screens: t.id === 'showcase' ? 3 : 1, style: (t.id === 'graph' ? 'tech' : t.id === 'duo' || t.id === 'showcase' ? 'neon' : 'minimal') as GalleryStyle, make: t.make }));
+    return [...base, ...galleryTemplates()].map((t) => { const p0 = t.make(); return { ...t, project: dev ? fitProject(p0, dev.width, dev.height) : p0 }; });
+  }, [dev]);
+  const list = all.filter((t) => (!screens || t.screens === screens) && (!style || t.style === style || t.id === 'blank'));
+  const chip = (active: boolean) => cx('h-7 rounded-full border px-3 text-[12px] transition', active ? 'border-accent bg-accent-soft text-fg' : 'border-line text-muted hover:border-line-strong hover:text-fg');
+  return (
+    <div className="flex h-full flex-col">
+      <p className="mb-3 text-[13px] text-muted">{tr("Escolha um modelo para começar. O modelo troca o projeto atual, e você pode voltar ao anterior com Ctrl+Z. Passe o mouse num modelo para ver as telas dele.")}</p>
+      <div className="mb-2 flex flex-wrap items-center gap-1.5">
+        <span className="mr-1 text-[11.5px] font-semibold uppercase tracking-wide text-faint">{tr("Telas")}</span>
+        {[0, 1, 2, 3, 4].map((n) => <button key={n} type="button" className={chip(screens === n)} onClick={() => setScreens(n)}>{n === 0 ? tr("Todas") : n === 1 ? tr("1 tela") : tr("{0} telas", n)}</button>)}
+      </div>
+      <div className="mb-3 flex flex-wrap items-center gap-1.5">
+        <span className="mr-1 text-[11.5px] font-semibold uppercase tracking-wide text-faint">{tr("Estilo")}</span>
+        <button type="button" className={chip(!style)} onClick={() => setStyle('')}>{tr("Todos")}</button>
+        {(Object.keys(STYLE_LABEL) as GalleryStyle[]).map((s) => <button key={s} type="button" className={chip(style === s)} onClick={() => setStyle(s)}>{STYLE_LABEL[s]}</button>)}
+        <span className="ml-auto text-[11.5px] text-faint">{tr("{0} modelos", list.length)}</span>
+      </div>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+        {list.map((t) => <TemplateCard key={t.id} project={t.project} name={t.name} style={STYLE_LABEL[t.style]} onPick={() => onPick(dev ? fitProject(t.make(), dev.width, dev.height) : t.make())} />)}
+      </div>
+    </div>
+  );
+}
+
 /** Prévia animada da transição (passe o mouse para ver o movimento). */
 function TransTile({ type, active, onClick }: { type: TransType; active: boolean; onClick: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -674,9 +734,15 @@ function TransTile({ type, active, onClick }: { type: TransType; active: boolean
 function TransPicker({ value, onChange }: { value: Transition; onChange: (t: Transition, commit?: boolean) => void }) {
   return (
     <div className="space-y-2.5">
-      <div className="grid grid-cols-3 gap-1.5">
-        {TRANS_TYPES.map((tp) => <TransTile key={tp} type={tp} active={value.type === tp} onClick={() => onChange({ ...value, type: tp, ms: tp === 'none' ? 0 : value.ms || 600 })} />)}
-      </div>
+      {(['basic', '3d', 'blend', 'shape', 'morph'] as TransGroup[]).map((grp) => (
+        <div key={grp}>
+          <div className="mb-1 text-[10.5px] font-semibold uppercase tracking-wide text-faint">{TRANS_GROUP_LABEL[grp]}</div>
+          {grp === 'morph' && <p className="mb-1.5 text-[11px] leading-snug text-faint">{tr("Cada elemento da tela anterior voa até o elemento parecido da tela nova, como uma metamorfose.")}</p>}
+          <div className="grid grid-cols-3 gap-1.5">
+            {TRANS_TYPES.filter((tp) => TRANS_GROUP[tp] === grp).map((tp) => <TransTile key={tp} type={tp} active={value.type === tp} onClick={() => onChange({ ...value, type: tp, ms: tp === 'none' ? 0 : value.ms || (grp === 'basic' ? 600 : 900) })} />)}
+          </div>
+        </div>
+      ))}
       {value.type !== 'none' && (
         <Field label={tr("Duração da transição: {0} segundo", fmtSec(value.ms / 1000))}>
           <Slider value={value.ms} min={150} max={3000} step={50} onChange={(v) => onChange({ ...value, ms: v })} />
@@ -1329,23 +1395,8 @@ export default function PumpScreen() {
         </div>
       </Modal>
 
-      <Modal open={tplOpen} onClose={() => setTplOpen(false)} title={tr("Modelos")} width={820}>
-        <p className="mb-4 text-[13px] text-muted">{tr("Escolha um modelo para começar. O modelo troca o projeto atual, e você pode voltar ao anterior com Ctrl+Z.")}</p>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {templates().map((tp) => {
-            const p = dev ? fitProject(tp.make(), dev.width, dev.height) : tp.make();
-            return (
-              <button key={tp.id} type="button" onClick={() => { set(p); selectScene(p.scenes[0].id); setTplOpen(false); }}
-                className="group flex flex-col items-center gap-2 rounded-xl border border-line bg-surface-2/50 p-2.5 transition hover:border-accent/60 hover:bg-hover">
-                <div className="relative overflow-hidden rounded-lg ring-1 ring-black/40 transition group-hover:scale-[1.02]">
-                  <SceneThumb project={p} scene={p.scenes[0]} width={200} />
-                  {p.scenes.length > 1 && <span className="absolute right-1.5 top-1.5 rounded-md bg-black/70 px-1.5 py-0.5 text-[10.5px] text-white">{tr("{0} telas", p.scenes.length)}</span>}
-                </div>
-                <span className="text-[12.5px] font-medium">{tp.name}</span>
-              </button>
-            );
-          })}
-        </div>
+      <Modal open={tplOpen} onClose={() => setTplOpen(false)} title={tr("Modelos")} width={1280} height={720}>
+        <TemplateGallery dev={dev} onPick={(p) => { set(p); selectScene(p.scenes[0].id); setTplOpen(false); }} />
       </Modal>
     </div>
   );

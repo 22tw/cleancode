@@ -9,6 +9,7 @@ import { fillOf, parseGrad, firstColor, lastColor } from './paint';
 import { drawBackground, bgById } from './backgrounds';
 import { drawIcon, iconById } from './icons';
 import { drawModel3D } from './models3d';
+import { drawTransition } from './transitions';
 import type { IconEl, Model3DEl } from './model';
 
 const fontOf = (s: Pick<TextStyle, 'font' | 'size' | 'weight' | 'italic'>, size = s.size) => `${s.italic ? 'italic ' : ''}${s.weight} ${size}px "${s.font}", "Inter Variable", "Segoe UI", sans-serif`;
@@ -110,6 +111,24 @@ function mixHex(a: string, b: string, k: number) {
 }
 const unitOf = (u: string) => (u === '%' || u === '°C' ? u : u ? ' ' + u : '');
 
+/**
+ * Valor mostrado de cada medidor, barra e número: quando chega uma leitura nova, ele desliza até ela em vez de saltar.
+ * O valor anda uns 63% da distância a cada 0,25 segundo (curva exponencial), separado por tela e por elemento.
+ */
+const shown = new WeakMap<object, Map<string, { v: number; last: number }>>();
+function glide(ctx: CanvasRenderingContext2D, id: string, raw: number | null): number | null {
+  if (raw === null || raw === undefined || !isFinite(raw)) return raw ?? null;
+  const now = performance.now();
+  let m = shown.get(ctx.canvas); if (!m) { m = new Map(); shown.set(ctx.canvas, m); }
+  const st = m.get(id);
+  if (!st) { m.set(id, { v: raw, last: now }); return raw; }
+  const dt = Math.min(1, (now - st.last) / 1000); st.last = now;
+  st.v += (raw - st.v) * (1 - Math.exp(-dt / 0.25));
+  if (Math.abs(raw - st.v) < 1e-3) st.v = raw;
+  return st.v;
+}
+const glided = (ctx: CanvasRenderingContext2D, id: string, v: { value: number | null; unit: string }) => ({ ...v, value: glide(ctx, id, v.value) });
+
 /** Quanto cada ícone já girou (em voltas), separado por tela e por elemento: a velocidade muda sem o ícone pular. */
 const iconSpin = new WeakMap<object, Map<string, { spin: number; last: number }>>();
 const norm = (v: number | null, min: number, max: number) => (v === null || max <= min ? null : Math.max(0, Math.min(1, (v - min) / (max - min))));
@@ -122,7 +141,7 @@ function drawEl(ctx: CanvasRenderingContext2D, el: El, t: number) {
       let m = iconSpin.get(ctx.canvas); if (!m) { m = new Map(); iconSpin.set(ctx.canvas, m); }
       let st = m.get(e.id); if (!st) { st = { spin: Math.random(), last: now }; m.set(e.id, st); }
       const dt = Math.min(0.2, (now - st.last) / 1000); st.last = now;
-      const v = e.sensor ? norm(sensors.value(e.sensor).value, e.min, e.max) : null;
+      const v = e.sensor ? norm(glide(ctx, e.id, sensors.value(e.sensor).value), e.min, e.max) : null;
       // com sensor, o ícone gira mais rápido quanto maior o valor (por exemplo, a rotação de uma ventoinha)
       const rate = (e.speed || 1) * (v === null ? (e.sensor ? 0.15 : 1) : 0.15 + 2.6 * v);
       st.spin += dt * rate;
@@ -153,7 +172,7 @@ function drawEl(ctx: CanvasRenderingContext2D, el: El, t: number) {
     case 'clock': { const e = el as ClockEl; text(ctx, e, clockText(e.format, new Date()), x, y, w, h); break; }
     case 'sensor': {
       const e = el as SensorEl;
-      const v = sensors.value(e.sensor);
+      const v = glided(ctx, e.id, sensors.value(e.sensor));
       const main = fmtValue(v.value, e.decimals) + (e.unit ? unitOf(v.unit) : '');
       const style = { ...e, color: zone(e, v.value, e.color) };
       if (e.label) {
@@ -176,7 +195,7 @@ function drawEl(ctx: CanvasRenderingContext2D, el: El, t: number) {
     }
     case 'ring': {
       const e = el as RingEl;
-      const v = sensors.value(e.sensor);
+      const v = glided(ctx, e.id, sensors.value(e.sensor));
       const p = pct(v.value, e.min, e.max);
       const c1 = zone(e, v.value, e.color), c2 = zone(e, v.value, e.color2 || e.color);
       const r = Math.min(w, h) / 2 - e.thickness / 2, cx = x + w / 2, cy = y + h / 2;
@@ -254,7 +273,7 @@ function drawEl(ctx: CanvasRenderingContext2D, el: El, t: number) {
     }
     case 'bar': {
       const e = el as BarEl;
-      const v = sensors.value(e.sensor).value;
+      const v = glide(ctx, e.id, sensors.value(e.sensor).value);
       const p = pct(v, e.min, e.max);
       const c1 = zone(e, v, e.color), c2 = zone(e, v, e.color2 || e.color);
       if (e.variant === 'thermo') {
@@ -381,8 +400,32 @@ function bgPhase(ctx: CanvasRenderingContext2D, id: string, clock: number) {
 }
 /** Desenha uma tela no tamanho lógico do projeto. t: segundo da tela (anima os quadros-chave); clock: relógio dos GIFs, em ms. */
 export function drawScene(ctx: CanvasRenderingContext2D, p: Project, sc: Scene, t: number, clock: number) {
-  const W = p.width, H = p.height;
   ctx.save();
+  drawSceneBg(ctx, p, sc, clock);
+  for (const el of sc.elements) {
+    if (el.hidden) continue;
+    const pose = poseAt(el, t);
+    if (pose.opacity <= 0.001) continue;
+    drawPosed(ctx, el, pose, clock);
+  }
+  ctx.restore();
+}
+type PoseT = ReturnType<typeof poseAt>;
+/** Desenha um elemento numa pose. Com box, ele é esticado da própria caixa para a caixa dada (usado na metamorfose). */
+function drawPosed(ctx: CanvasRenderingContext2D, el: El, pose: PoseT, clock: number, alphaK = 1, box?: { x: number; y: number; w: number; h: number }) {
+  const posed = { ...el, x: pose.x, y: pose.y, rot: pose.rot } as El;
+  ctx.save();
+  ctx.globalAlpha *= Math.max(0, Math.min(1, pose.opacity)) * alphaK;
+  if (box) { ctx.translate(box.x, box.y); ctx.scale(box.w / Math.max(1, el.w), box.h / Math.max(1, el.h)); ctx.translate(-pose.x, -pose.y); }
+  const cx = pose.x + el.w / 2, cy = pose.y + el.h / 2;
+  if (pose.rot || pose.scale !== 1) { ctx.translate(cx, cy); ctx.rotate((pose.rot * Math.PI) / 180); ctx.scale(pose.scale, pose.scale); ctx.translate(-cx, -cy); }
+  if (el.glow) { ctx.shadowColor = firstColor(el.glow); ctx.shadowBlur = el.glowBlur ?? 12; }
+  try { drawEl(ctx, posed, clock); } catch { /* um elemento com erro não pode apagar o resto da tela */ }
+  ctx.restore();
+}
+/** Fundo da tela: a cor ou o degradê, o fundo animado e a imagem de fundo. */
+function drawSceneBg(ctx: CanvasRenderingContext2D, p: Project, sc: Scene, clock: number) {
+  const W = p.width, H = p.height;
   ctx.fillStyle = grad(ctx, 0, 0, W, H, sc.bg.color, sc.bg.color2, 135);
   ctx.fillRect(0, 0, W, H);
   // fundo animado: por cima da cor e por baixo da imagem de fundo e dos elementos
@@ -403,20 +446,63 @@ export function drawScene(ctx: CanvasRenderingContext2D, p: Project, sc: Scene, 
     drawImageFit(ctx, frameAt(bgm, clock), 0, 0, W, H, sc.bg.fit);
     if (sc.bg.dim > 0) { ctx.fillStyle = `rgba(0,0,0,${Math.min(0.9, sc.bg.dim)})`; ctx.fillRect(0, 0, W, H); }
   }
-  for (const el of sc.elements) {
-    if (el.hidden) continue;
-    const pose = poseAt(el, t);
-    if (pose.opacity <= 0.001) continue;
-    const posed = { ...el, x: pose.x, y: pose.y, rot: pose.rot } as El;
-    ctx.save();
-    ctx.globalAlpha *= Math.max(0, Math.min(1, pose.opacity));
-    const cx = pose.x + el.w / 2, cy = pose.y + el.h / 2;
-    if (pose.rot || pose.scale !== 1) { ctx.translate(cx, cy); ctx.rotate((pose.rot * Math.PI) / 180); ctx.scale(pose.scale, pose.scale); ctx.translate(-cx, -cy); }
-    if (el.glow) { ctx.shadowColor = firstColor(el.glow); ctx.shadowBlur = el.glowBlur ?? 12; }
-    try { drawEl(ctx, posed, clock); } catch { /* um elemento com erro não pode apagar o resto da tela */ }
-    ctx.restore();
+}
+
+/**
+ * Metamorfose: cada elemento da tela que sai procura um parecido na tela que entra (mesmo tipo e, se der, o mesmo sensor) e
+ * voa até o lugar e o tamanho dele, trocando de aparência no caminho. Os que não têm par somem encolhendo, e os novos
+ * surgem crescendo. O fundo de uma tela se mistura com o da outra.
+ */
+function drawMorph(ctx: CanvasRenderingContext2D, p: Project, sa: Scene, sb: Scene, ta: number, tb: number, clock: number, prog: number) {
+  const W = p.width, H = p.height, e = easeIO(prog);
+  const A = buffer('ma', W, H), B = buffer('mb', W, H);
+  const ac = A.getContext('2d') as unknown as CanvasRenderingContext2D, bc = B.getContext('2d') as unknown as CanvasRenderingContext2D;
+  ac.clearRect(0, 0, W, H); bc.clearRect(0, 0, W, H);
+  drawSceneBg(ac, p, sa, clock); drawSceneBg(bc, p, sb, clock);
+  ctx.drawImage(A, 0, 0); ctx.globalAlpha = e; ctx.drawImage(B, 0, 0); ctx.globalAlpha = 1;
+  type It = { el: El; pose: PoseT };
+  const list = (sc: Scene, t: number): It[] => sc.elements.filter((x) => !x.hidden).map((el) => ({ el, pose: poseAt(el, t) })).filter((x) => x.pose.opacity > 0.001);
+  const la = list(sa, ta), lb = list(sb, tb);
+  const keyOf = (x: El) => (x as any).sensor || (x as any).icon || (x as any).model || (x as any).format || '';
+  const fam = (x: El) => (x.type === 'ring' || x.type === 'bar' ? 'gauge' : x.type === 'sensor' || x.type === 'clock' || x.type === 'text' ? 'text' : x.type);
+  const used = new Set<number>(), pairs = new Map<number, number>();
+  // primeiro os pares mais parecidos (mesmo tipo e sensor), depois o mesmo tipo, depois a mesma família; o mais perto ganha
+  for (const level of [3, 2, 1]) {
+    lb.forEach((b, j) => {
+      if (pairs.has(j)) return;
+      let best = -1, bestD = Infinity;
+      la.forEach((a, i) => {
+        if (used.has(i)) return;
+        const ok = level === 3 ? a.el.type === b.el.type && keyOf(a.el) === keyOf(b.el) : level === 2 ? a.el.type === b.el.type : fam(a.el) === fam(b.el);
+        if (!ok) return;
+        const d = Math.hypot(a.pose.x - b.pose.x, a.pose.y - b.pose.y);
+        if (d < bestD) { bestD = d; best = i; }
+      });
+      if (best >= 0) { used.add(best); pairs.set(j, best); }
+    });
   }
-  ctx.restore();
+  const lerp = (x: number, y: number) => x + (y - x) * e;
+  // os que saem sem par: encolhem e somem
+  la.forEach((a, i) => {
+    if (used.has(i)) return;
+    const k = 1 - 0.5 * e, w = a.el.w * k, h = a.el.h * k;
+    drawPosed(ctx, a.el, a.pose, clock, 1 - e, { x: a.pose.x + (a.el.w - w) / 2, y: a.pose.y + (a.el.h - h) / 2, w, h });
+  });
+  // pares: voam juntos da caixa de a para a caixa de b, com a aparência de a sumindo e a de b aparecendo
+  lb.forEach((b, j) => {
+    const i = pairs.get(j);
+    if (i === undefined) {
+      const k = 0.5 + 0.5 * e, w = b.el.w * k, h = b.el.h * k;
+      drawPosed(ctx, b.el, b.pose, clock, e, { x: b.pose.x + (b.el.w - w) / 2, y: b.pose.y + (b.el.h - h) / 2, w, h });
+      return;
+    }
+    const a = la[i];
+    const box = { x: lerp(a.pose.x, b.pose.x), y: lerp(a.pose.y, b.pose.y), w: lerp(a.el.w, b.el.w), h: lerp(a.el.h, b.el.h) };
+    // um arco leve no caminho: o elemento sobe um pouco no meio da viagem
+    box.y -= Math.sin(prog * Math.PI) * Math.min(18, Math.hypot(a.pose.x - b.pose.x, a.pose.y - b.pose.y) * 0.15);
+    drawPosed(ctx, a.el, a.pose, clock, 1 - e, box);
+    drawPosed(ctx, b.el, b.pose, clock, e, box);
+  });
 }
 
 /** Onde a rotação está no instante dado (em segundos desde o começo): qual tela, o segundo dentro dela e a transição. */
@@ -474,7 +560,12 @@ function composite(ctx: CanvasRenderingContext2D, a: OffscreenCanvas, b: Offscre
       ctx.filter = `blur(${r.toFixed(1)}px)`;
       ctx.drawImage(a, 0, 0); ctx.globalAlpha = e; ctx.drawImage(b, 0, 0); break;
     }
-    default: ctx.drawImage(p < 1 && tr.type === 'none' && p === 0 ? a : b, 0, 0);
+    case 'morph': {
+      // prévia no seletor (sem os elementos das telas): a tela que sai encolhe e a nova cresce do centro
+      ctx.drawImage(a, 0, 0);
+      const k = 0.3 + 0.7 * e; ctx.globalAlpha = e; ctx.translate(W / 2, H / 2); ctx.scale(k, k); ctx.drawImage(b, -W / 2, -H / 2); break;
+    }
+    default: if (!drawTransition(ctx, a, b, tr.type, p, W, H)) ctx.drawImage(p < 1 && tr.type === 'none' && p === 0 ? a : b, 0, 0);
   }
   ctx.restore();
 }
@@ -485,6 +576,7 @@ export function drawProject(ctx: CanvasRenderingContext2D, p: Project, ms: numbe
   const at = timelineAt(p, ms / 1000);
   const cur = p.scenes[at.index];
   if (at.prev < 0) { drawScene(ctx, p, cur, at.t, ms); return at; }
+  if (at.transition.type === 'morph') { ctx.save(); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); drawMorph(ctx, p, p.scenes[at.prev], cur, at.prevT, at.t, ms, at.progress); ctx.restore(); return at; }
   const a = buffer('a', W, H), b = buffer('b', W, H);
   const actx = a.getContext('2d') as unknown as CanvasRenderingContext2D, bctx = b.getContext('2d') as unknown as CanvasRenderingContext2D;
   actx.clearRect(0, 0, W, H); bctx.clearRect(0, 0, W, H);
