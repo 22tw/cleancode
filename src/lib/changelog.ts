@@ -10,6 +10,7 @@ export const CHANGELOG: Release[] = [
       { title: 'Inicialização com o Windows', icon: 'wrench', items: [
         'Quando a opção "Iniciar com o Windows" está ligada, o CleanCode agora abre logo depois que você entra no Windows, antes dos outros apps. Ele continua abrindo minimizado, só com o ícone perto do relógio.',
         'Você não precisa fazer nada: o CleanCode ajusta isso sozinho na primeira vez que abrir depois da atualização, sem pedir permissão de administrador.',
+        'Nesta versão, a opção "Iniciar com o Windows" fica ligada para todo mundo. Se você não quiser, desligue a opção nas Configurações. Depois disso, o CleanCode não liga a opção de novo.',
       ] },
     ],
   },

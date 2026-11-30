@@ -55,7 +55,7 @@ const DEFAULTS = {
   columns: ['name', 'size', 'alloc', 'files', 'pct', 'mtime'], recent: [] as string[],
   treemap: { depth: 4, showFiles: false, labels: true, hierarchy: true, freeSpace: false, cushion: true },
   // segundo plano e notificações
-  runInBackground: true, startWithWindows: false, notifyEnabled: true, notifyDisk: true, notifyApps: true, notifyThresholdMB: 1024,
+  runInBackground: true, startWithWindows: process.platform === 'win32', notifyEnabled: true, notifyDisk: true, notifyApps: true, notifyThresholdMB: 1024,
   // atualizações (pasta com latest.yml + instalador, ou URL)
   updateSource: DEFAULT_UPDATE_SOURCE, autoCheckUpdates: true, autoInstallUpdates: true,
   // reparos: avisar quando aparecer item quebrado; ids já avisados
@@ -64,6 +64,8 @@ const DEFAULTS = {
   lastSeenVersion: '',
   // 1.3.1: a 1.3.0 não mostrava as novidades para quem atualizava; marca que a correção já rodou
   whatsNewFixed: false,
+  // 1.4.48: "Iniciar com o Windows" foi ligado uma vez para todos; marca que isso já rodou e não liga de novo
+  startupOnce: false,
   // Modo Jogo: pastas extras onde procurar jogos
   gameDirs: [] as string[],
   // idioma: 'auto' segue o idioma do computador; 'pt', 'en' ou 'es' fixa um idioma
@@ -78,6 +80,14 @@ const hadSettings = fs.existsSync(settingsFile);
 try { settings = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(settingsFile, 'utf8')) }; } catch { /* primeiro uso */ }
 // a fonte de atualizações é obrigatória: se estiver vazia, usa a definida no app
 if (!settings.updateSource) settings.updateSource = DEFAULT_UPDATE_SOURCE;
+// 1.4.48 (Windows): liga "Iniciar com o Windows" uma vez para todos. Quem estava com a opção desligada recebe um aviso
+// de como desligar. Depois disso, a escolha da pessoa vale e o app não liga de novo.
+let startupTurnedOn = false;
+if (process.platform === 'win32' && app.isPackaged && !settings.startupOnce) {
+  startupTurnedOn = hadSettings && !settings.startWithWindows;
+  settings.startWithWindows = true; settings.startupOnce = true;
+  try { saveSettings(); } catch { /* */ }
+}
 // 1.3.0: o feed passou para o repositório (os anexos do Release ficam só com os instaladores)
 if (DEFAULT_UPDATE_SOURCE && /\/releases\/latest\/download\/?$/.test(settings.updateSource) && settings.updateSource !== DEFAULT_UPDATE_SOURCE) settings.updateSource = DEFAULT_UPDATE_SOURCE;
 function saveSettings() { fs.mkdirSync(userDir, { recursive: true }); fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2)); }
@@ -899,6 +909,9 @@ app.whenReady().then(() => {
   // Windows: a abertura com o sistema passou da chave Run para a tarefa agendada (1.4.48). Refaz a tarefa a cada abertura,
   // alguns segundos depois, para levar quem já tinha a opção ligada e para acompanhar a pasta do app se ela mudar.
   if (process.platform === 'win32' && settings.startWithWindows) setTimeout(applyLoginItem, 15000);
+  if (startupTurnedOn) setTimeout(() => showNotification({ kind: 'update', page: 'settings', drive: '', amount: 0,
+    title: tr("O CleanCode agora abre com o Windows"),
+    detail: tr("Ele abre minimizado, perto do relógio. Para desligar, abra as Configurações e desmarque Iniciar com o Windows.") }), 20000);
   // o widget é montado escondido alguns segundos depois da abertura; assim, o primeiro clique no ícone já mostra tudo carregado
   setTimeout(() => { if (!panelWin || panelWin.isDestroyed()) panelWin = createPanel(); }, 4000);
   // macOS: clicar no ícone do Dock reabre a janela escondida

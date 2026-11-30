@@ -3482,5 +3482,8 @@
  "O CleanCode abre antes dos outros apps quando você entra no Windows": "CleanCode opens before other apps when you sign in to Windows",
  "Inicialização com o Windows": "Starting with Windows",
  "Quando a opção \"Iniciar com o Windows\" está ligada, o CleanCode agora abre logo depois que você entra no Windows, antes dos outros apps. Ele continua abrindo minimizado, só com o ícone perto do relógio.": "When the \"Start with Windows\" option is on, CleanCode now opens right after you sign in to Windows, before other apps. It still opens minimized, with only the icon near the clock.",
- "Você não precisa fazer nada: o CleanCode ajusta isso sozinho na primeira vez que abrir depois da atualização, sem pedir permissão de administrador.": "You do not need to do anything: CleanCode adjusts this by itself the first time it opens after the update, without asking for administrator permission."
+ "Você não precisa fazer nada: o CleanCode ajusta isso sozinho na primeira vez que abrir depois da atualização, sem pedir permissão de administrador.": "You do not need to do anything: CleanCode adjusts this by itself the first time it opens after the update, without asking for administrator permission.",
+ "O CleanCode agora abre com o Windows": "CleanCode now opens with Windows",
+ "Ele abre minimizado, perto do relógio. Para desligar, abra as Configurações e desmarque Iniciar com o Windows.": "It opens minimized, near the clock. To turn this off, open Settings and uncheck Start with Windows.",
+ "Nesta versão, a opção \"Iniciar com o Windows\" fica ligada para todo mundo. Se você não quiser, desligue a opção nas Configurações. Depois disso, o CleanCode não liga a opção de novo.": "In this version, the \"Start with Windows\" option is turned on for everyone. If you do not want it, turn the option off in Settings. After that, CleanCode does not turn it on again."
 }
