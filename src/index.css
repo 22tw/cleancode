@@ -577,6 +577,18 @@ body.panel-body, body.panel-body #root { background: transparent !important; hei
 @keyframes side-pulso { 0%, 100% { opacity: .1; transform: scale(.97); } 50% { opacity: var(--pulso-max, .18); transform: scale(1.03); } }
 @keyframes side-cor { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .side-glow, .side-glow::after { animation: none; } }
+/* borda direita do menu: uma linha fina e bem leve, com as cores dos brilhos subindo devagar e sumindo nas pontas */
+.side-panel::after {
+  content: ''; position: absolute; right: 0; top: 12%; bottom: 12%; width: 2px; border-radius: 2px; pointer-events: none;
+  background: linear-gradient(180deg, transparent 0%, var(--wave-3) 18%, transparent 34%, var(--rad-2) 52%, transparent 68%, var(--rad-1) 82%, transparent 100%);
+  background-size: 100% 300%;
+  -webkit-mask: linear-gradient(180deg, transparent, #000 20%, #000 80%, transparent); mask: linear-gradient(180deg, transparent, #000 20%, #000 80%, transparent);
+  filter: blur(.6px); opacity: .4;
+  animation: side-borda 14s linear infinite;
+}
+.dark .side-panel::after { opacity: .34; }
+@keyframes side-borda { 0% { background-position: 0 150%; } 100% { background-position: 0 0%; } }
+@media (prefers-reduced-motion: reduce) { .side-panel::after { animation: none; } }
 :root:not(.dark)[data-accent="white"] .side-glow { display: none; }
 .dark .side-panel {
   background: linear-gradient(180deg, color-mix(in srgb, #1d1d1f 82%, transparent), color-mix(in srgb, #151515 86%, transparent));
