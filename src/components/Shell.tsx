@@ -171,6 +171,8 @@ export function Sidebar() {
         style={{ width }}
         onTransitionEnd={(e) => { if (e.target === e.currentTarget && e.propertyName === 'width') { window.clearTimeout(settleTimer.current); setSettled(true); measure(); } }}
       >
+        {/* brilho em movimento na lateral direita do menu, quase transparente (ver .side-glow no index.css) */}
+        <div className="side-glow" aria-hidden="true"><span className="glow-blob s1"><i /><i /><i /><i /></span></div>
         <nav ref={navRef} onScroll={onScroll} className="side-nav relative flex-1 overflow-y-auto overflow-x-hidden px-2 py-3">
           <div>
         {NAV.map((g, gi) => (

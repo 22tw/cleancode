@@ -563,7 +563,7 @@ body.panel-body, body.panel-body #root { background: transparent !important; hei
 }
 /* borda direita do menu: uma linha fina e bem leve, com as cores dos brilhos do fundo correndo devagar de cima para baixo */
 .side-panel::after {
-  content: ''; position: absolute; right: -1px; top: 12%; bottom: 12%; width: 2px; border-radius: 2px; pointer-events: none;
+  content: ''; position: absolute; right: 0; top: 12%; bottom: 12%; width: 2px; border-radius: 2px; pointer-events: none;
   background: linear-gradient(180deg, transparent 0%, var(--wave-3) 18%, transparent 34%, var(--rad-2) 52%, transparent 68%, var(--rad-1) 82%, transparent 100%);
   background-size: 100% 300%;
   -webkit-mask: linear-gradient(180deg, transparent, #000 20%, #000 80%, transparent); mask: linear-gradient(180deg, transparent, #000 20%, #000 80%, transparent);
@@ -571,6 +571,16 @@ body.panel-body, body.panel-body #root { background: transparent !important; hei
   animation: side-borda 14s linear infinite;
 }
 .dark .side-panel::after { opacity: .38; }
+/* brilho em movimento na lateral direita do menu: as mesmas bolhas dos brilhos do fundo, numa faixa estreita colada
+   na borda, do lado de dentro, da altura de Manutenção até Atividades, bem desfocadas e quase transparentes. Fica atrás dos itens do menu (z-index -1 dentro do menu). */
+.side-glow { position: absolute; top: 46%; bottom: 15%; right: 0; width: 72px; pointer-events: none; z-index: -1; filter: blur(22px); opacity: .2; }
+.dark .side-glow { opacity: .16; }
+.side-glow .s1 { inset: 0; }
+.side-glow .s1 > i:nth-child(1) { background: radial-gradient(closest-side, var(--rad-g), transparent); animation-duration: 12s; }
+.side-glow .s1 > i:nth-child(2) { background: radial-gradient(closest-side, var(--rad-2), transparent); animation-duration: 9s; }
+.side-glow .s1 > i:nth-child(3) { background: radial-gradient(closest-side, var(--rad-1), transparent); animation-duration: 15s; }
+.side-glow .s1 > i:nth-child(4) { background: radial-gradient(closest-side, var(--rad-g), transparent); animation-duration: 7.5s; }
+:root:not(.dark)[data-accent="white"] .side-glow { display: none; }
 @keyframes side-borda { 0% { background-position: 0 0%; } 100% { background-position: 0 150%; } }
 @media (prefers-reduced-motion: reduce) { .side-panel::after { animation: none; } }
 .dark .side-panel {
