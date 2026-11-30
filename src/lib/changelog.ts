@@ -9,7 +9,8 @@ export const CHANGELOG: Release[] = [
     groups: [
       { title: 'Visual novo', icon: 'sparkles', items: [
         'O CleanCode ganhou um ícone novo: um anel azul-escuro com um trecho separado em bege e azul-acinzentado. No Windows, o ícone aparece sem o quadrado, em branco e cinza, para ficar visível na barra de tarefas escura.',
-        'A cor principal do app agora é o azul-petróleo do ícone. Ela aparece nas seleções e nos gráficos. Os botões principais e as chaves ganharam um degradê do bege ao azul-acinzentado do ícone, e os brilhos do fundo usam essas mesmas duas cores.',
+        'A cor principal do app agora é o azul-petróleo do ícone. Ela aparece nas seleções e nos gráficos. Os botões principais e as chaves ganharam um degradê do bege ao azul-acinzentado do ícone.',
+        'O fundo ganhou brilhos suaves em verde, laranja e azul-acinzentado, que se movem devagar e mudam de forma o tempo todo. No menu lateral, um brilho verde passa pelo item quando você coloca o mouse em cima dele.',
         'Se você usava o verde, que era a cor padrão, o app passa para o azul-petróleo uma vez. As outras cores continuam nas Configurações, em "Cor de destaque". Quem já tinha escolhido outra cor continua com ela.',
       ] },
       { title: 'Inicialização com o Windows', icon: 'wrench', items: [
