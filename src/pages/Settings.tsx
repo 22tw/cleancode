@@ -9,7 +9,7 @@ import { LANG_NAMES } from '../locales/core';
 import type { Settings } from '../lib/api';
 
 const ACCENT_OPTIONS: { key: 'monarch' | 'green' | 'purple' | 'blue' | 'orange' | 'white'; label: string; light: string; dark: string }[] = [
-  { key: 'monarch', label: t("Azul-petróleo (padrão)"), light: '#102a43', dark: '#79a4b7' },
+  { key: 'monarch', label: t("Verde e laranja do logo (padrão)"), light: '#3b7a68', dark: '#e9b07c' },
   { key: 'green', label: t("Verde"), light: '#0e9f6e', dark: '#34d399' },
   { key: 'purple', label: t("Roxo"), light: '#7c3aed', dark: '#a78bfa' },
   { key: 'blue', label: t("Azul"), light: '#2563eb', dark: '#60a5fa' },
