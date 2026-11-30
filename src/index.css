@@ -561,16 +561,22 @@ body.panel-body, body.panel-body #root { background: transparent !important; hei
   -webkit-backdrop-filter: blur(22px) saturate(1.5);
   box-shadow: 0 1px 0 0 color-mix(in srgb, #fff 6%, transparent) inset, 0 18px 40px -18px rgb(0 0 0 / .35), 0 4px 14px -6px rgb(0 0 0 / .18);
 }
-/* brilho na lateral direita do menu, do lado de dentro, entre Manutenção e Atividades: um brilho redondo e parado,
-   no verde do logo, que só pulsa de leve. Os itens do menu ficam sempre na mesma distância do topo, por isso a posição usa pixels. */
+/* brilho na lateral direita do menu, do lado de dentro, entre Manutenção e Atividades: um brilho redondo e parado, que
+   pulsa de leve e troca devagar entre o verde e o laranja do logo. Ele fica quase todo escondido atrás da borda direita.
+   Os itens do menu ficam sempre na mesma distância do topo, por isso a posição usa pixels. */
 .side-glow {
-  position: absolute; top: 470px; height: 360px; right: -40px; width: 120px; pointer-events: none; z-index: -1;
-  background: radial-gradient(closest-side, var(--rad-g), transparent); filter: blur(18px); opacity: .14;
+  position: absolute; top: 380px; height: 540px; right: -78px; width: 130px; pointer-events: none; z-index: -1;
+  filter: blur(18px); opacity: .14;
   animation: side-pulso 6s ease-in-out infinite;
 }
-.dark .side-glow { --pulso-max: .14; }
-@keyframes side-pulso { 0%, 100% { opacity: .09; transform: scale(.97); } 50% { opacity: var(--pulso-max, .17); transform: scale(1.03); } }
-@media (prefers-reduced-motion: reduce) { .side-glow { animation: none; } }
+/* as duas cores, uma por cima da outra: o laranja aparece e some devagar por cima do verde */
+.side-glow::before, .side-glow::after { content: ''; position: absolute; inset: 0; border-radius: 50%; }
+.side-glow::before { background: radial-gradient(closest-side, var(--rad-g), transparent); }
+.side-glow::after { background: radial-gradient(closest-side, var(--rad-1), transparent); animation: side-cor 10s ease-in-out infinite; }
+.dark .side-glow { --pulso-max: .15; }
+@keyframes side-pulso { 0%, 100% { opacity: .1; transform: scale(.97); } 50% { opacity: var(--pulso-max, .18); transform: scale(1.03); } }
+@keyframes side-cor { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .side-glow, .side-glow::after { animation: none; } }
 :root:not(.dark)[data-accent="white"] .side-glow { display: none; }
 .dark .side-panel {
   background: linear-gradient(180deg, color-mix(in srgb, #1d1d1f 82%, transparent), color-mix(in srgb, #151515 86%, transparent));
