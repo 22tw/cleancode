@@ -112,7 +112,8 @@ function mixHex(a: string, b: string, k: number) {
 const unitOf = (u: string) => (u === '%' || u === '°C' ? u : u ? ' ' + u : '');
 
 /**
- * Valor mostrado de cada medidor, barra e número: quando chega uma leitura nova, ele desliza até ela em vez de saltar.
+ * Valor dos elementos gráficos (arco, barra e ícone de nível): quando chega uma leitura nova, ele desliza até ela em vez de
+ * saltar. Os números continuam mostrando a leitura direta.
  * O valor anda uns 63% da distância a cada 0,25 segundo (curva exponencial), separado por tela e por elemento.
  */
 const shown = new WeakMap<object, Map<string, { v: number; last: number }>>();
@@ -172,7 +173,7 @@ function drawEl(ctx: CanvasRenderingContext2D, el: El, t: number) {
     case 'clock': { const e = el as ClockEl; text(ctx, e, clockText(e.format, new Date()), x, y, w, h); break; }
     case 'sensor': {
       const e = el as SensorEl;
-      const v = glided(ctx, e.id, sensors.value(e.sensor));
+      const v = sensors.value(e.sensor); // números mudam direto; só os elementos gráficos deslizam
       const main = fmtValue(v.value, e.decimals) + (e.unit ? unitOf(v.unit) : '');
       const style = { ...e, color: zone(e, v.value, e.color) };
       if (e.label) {
@@ -195,7 +196,8 @@ function drawEl(ctx: CanvasRenderingContext2D, el: El, t: number) {
     }
     case 'ring': {
       const e = el as RingEl;
-      const v = glided(ctx, e.id, sensors.value(e.sensor));
+      const raw = sensors.value(e.sensor);
+      const v = glided(ctx, e.id, raw); // o arco desliza até a leitura nova
       const p = pct(v.value, e.min, e.max);
       const c1 = zone(e, v.value, e.color), c2 = zone(e, v.value, e.color2 || e.color);
       const r = Math.min(w, h) / 2 - e.thickness / 2, cx = x + w / 2, cy = y + h / 2;
@@ -248,7 +250,7 @@ function drawEl(ctx: CanvasRenderingContext2D, el: El, t: number) {
         if (e.value) {
           const size = Math.max(8, rr * 0.34);
           const st: TextStyle = { font: e.font, size, weight: 700, color: e.valueColor, align: 'center', shadow: false };
-          text(ctx, st, fmtValue(v.value, e.decimals) + unitOf(v.unit === '%' || v.unit === '°C' ? v.unit : ''), x, cy + rr * 0.3, w, size * 1.2, size);
+          text(ctx, st, fmtValue(raw.value, e.decimals) + unitOf(raw.unit === '%' || raw.unit === '°C' ? raw.unit : ''), x, cy + rr * 0.3, w, size * 1.2, size);
           if (e.label) text(ctx, { ...st, size: size * 0.5, weight: 600, color: alpha(e.valueColor, 0.7) }, e.label, x, cy + rr * 0.3 + size * 1.05, w, size * 0.8, size * 0.5);
         }
         break;
@@ -266,7 +268,7 @@ function drawEl(ctx: CanvasRenderingContext2D, el: El, t: number) {
       if (e.value) {
         const size = Math.max(8, r * 0.62);
         const st: TextStyle = { font: e.font, size, weight: 700, color: e.valueColor, align: 'center', shadow: false };
-        text(ctx, st, fmtValue(v.value, e.decimals) + (v.unit === '%' || v.unit === '°C' ? v.unit : ''), x, y - (e.label ? size * 0.18 : 0), w, h, size);
+        text(ctx, st, fmtValue(raw.value, e.decimals) + (raw.unit === '%' || raw.unit === '°C' ? raw.unit : ''), x, y - (e.label ? size * 0.18 : 0), w, h, size);
         if (e.label) text(ctx, { ...st, size: size * 0.38, weight: 600, color: alpha(e.valueColor, 0.7) }, e.label, x, y + size * 0.62, w, h, size * 0.38);
       }
       break;
