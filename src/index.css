@@ -305,10 +305,10 @@ body.panel-body, body.panel-body #root { background: transparent !important; hei
 /* Cada brilho é uma mancha desfocada que vaga devagar, muda um pouco de tamanho e se deforma de leve.
    As manchas das duas cores se movem em ritmos diferentes, então elas se misturam de um jeito diferente o tempo todo. */
 .app-glow {
-  position: absolute; inset: -140px 0 auto 0; height: 560px; pointer-events: none; z-index: 0;
+  position: absolute; inset: -230px 0 auto 0; height: 560px; pointer-events: none; z-index: 0;
   filter: blur(58px);
 }
-.app-glow-br { position: absolute; right: -160px; bottom: -180px; width: 720px; height: 560px; pointer-events: none; z-index: 0; filter: blur(50px); opacity: .55; }
+.app-glow-br { position: absolute; right: -160px; bottom: -180px; width: 720px; height: 560px; pointer-events: none; z-index: 0; filter: blur(50px); opacity: .32; }
 .glow-blob { position: absolute; }
 /* cada mancha tem 4 bolhas desfocadas, de tamanhos diferentes, que andam soltas, cada uma no seu laço. Quando elas
    se afastam, a mancha ganha 2, 3 ou 4 pontas; quando se juntam, as pontas somem. Parece uma molécula se mexendo. */
@@ -319,7 +319,7 @@ body.panel-body, body.panel-body #root { background: transparent !important; hei
 .glow-blob > i:nth-child(4) { width: 30%; height: 36%; animation: lobo-4 11s linear infinite; }
 .app-glow .glow-blob > i:nth-child(1) { animation-duration: 13s; } .app-glow .glow-blob > i:nth-child(2) { animation-duration: 10s; } .app-glow .glow-blob > i:nth-child(3) { animation-duration: 16s; } .app-glow .glow-blob > i:nth-child(4) { animation-duration: 8.5s; }
 .app-glow-br .glow-blob > i:nth-child(1) { animation-duration: 9s; } .app-glow-br .glow-blob > i:nth-child(2) { animation-duration: 7s; } .app-glow-br .glow-blob > i:nth-child(3) { animation-duration: 11s; } .app-glow-br .glow-blob > i:nth-child(4) { animation-duration: 6s; }
-.app-glow .g1 { top: 60px; left: calc(var(--glow-x, 50%) - 24vw); width: 48vw; height: 340px; transition: left .6s cubic-bezier(.2,.8,.2,1); animation: glow-a 10s linear infinite; }
+.app-glow .g1 { top: 20px; left: calc(var(--glow-x, 50%) - 24vw); width: 48vw; height: 340px; transition: left .6s cubic-bezier(.2,.8,.2,1); animation: glow-a 10s linear infinite; }
 .app-glow .g2 { top: 0; left: calc(var(--glow-x, 50%) - 42vw); width: 84vw; height: 440px; transition: left .6s cubic-bezier(.2,.8,.2,1); animation: glow-b 13s linear infinite; }
 .app-glow-br .g3 { inset: 0; animation: glow-c 9s linear infinite; }
 .app-glow-br .g4 { left: 6%; top: 14%; width: 58%; height: 64%; animation: glow-d 7s linear infinite; }
@@ -573,9 +573,11 @@ body.panel-body, body.panel-body #root { background: transparent !important; hei
 .dark .side-panel::after { opacity: .38; }
 /* brilho em movimento na lateral direita do menu: as mesmas bolhas dos brilhos do fundo, numa faixa estreita colada
    na borda, do lado de dentro, da altura de Manutenção até Atividades, bem desfocadas e quase transparentes. Fica atrás dos itens do menu (z-index -1 dentro do menu). */
-.side-glow { position: absolute; top: 46%; bottom: 15%; right: 0; width: 72px; pointer-events: none; z-index: -1; filter: blur(22px); opacity: .2; }
-.dark .side-glow { opacity: .16; }
+/* os itens do menu ficam sempre na mesma distância do topo, então a faixa usa pixels: de Manutenção (uns 450 px) até Atividades */
+.side-glow { position: absolute; top: 450px; height: 400px; right: -18px; width: 72px; pointer-events: none; z-index: -1; filter: blur(22px); opacity: .16; }
+.dark .side-glow { opacity: .13; }
 .side-glow .s1 { inset: 0; }
+.side-glow .s1 > i { height: 38% !important; }
 .side-glow .s1 > i:nth-child(1) { background: radial-gradient(closest-side, var(--rad-g), transparent); animation-duration: 12s; }
 .side-glow .s1 > i:nth-child(2) { background: radial-gradient(closest-side, var(--rad-2), transparent); animation-duration: 9s; }
 .side-glow .s1 > i:nth-child(3) { background: radial-gradient(closest-side, var(--rad-1), transparent); animation-duration: 15s; }
