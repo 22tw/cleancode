@@ -27,7 +27,7 @@ function braidTexture() {
 }
 
 /** Monta a bomba. A frente fica no plano XY, virada para +Z; as mangueiras saem por baixo (-Y). */
-function buildPump() {
+export function buildPump() {
   const g = new THREE.Group();
   const W = 7, D = 3.6, R = 2.75;
   // corpo fundo, com cantos chanfrados e a abertura redonda da ventoinha

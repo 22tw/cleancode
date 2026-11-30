@@ -7,6 +7,9 @@ import { mediaNow, frameAt } from './media';
 import { LOCALE } from '../lib/i18n';
 import { fillOf, parseGrad, firstColor, lastColor } from './paint';
 import { drawBackground, bgById } from './backgrounds';
+import { drawIcon, iconById } from './icons';
+import { drawModel3D } from './models3d';
+import type { IconEl, Model3DEl } from './model';
 
 const fontOf = (s: Pick<TextStyle, 'font' | 'size' | 'weight' | 'italic'>, size = s.size) => `${s.italic ? 'italic ' : ''}${s.weight} ${size}px "${s.font}", "Inter Variable", "Segoe UI", sans-serif`;
 
@@ -107,9 +110,35 @@ function mixHex(a: string, b: string, k: number) {
 }
 const unitOf = (u: string) => (u === '%' || u === '°C' ? u : u ? ' ' + u : '');
 
+/** Quanto cada ícone já girou (em voltas), separado por tela e por elemento: a velocidade muda sem o ícone pular. */
+const iconSpin = new WeakMap<object, Map<string, { spin: number; last: number }>>();
+const norm = (v: number | null, min: number, max: number) => (v === null || max <= min ? null : Math.max(0, Math.min(1, (v - min) / (max - min))));
 function drawEl(ctx: CanvasRenderingContext2D, el: El, t: number) {
   const { x, y, w, h } = el;
   switch (el.type) {
+    case 'icon': {
+      const e = el as IconEl;
+      const now = performance.now();
+      let m = iconSpin.get(ctx.canvas); if (!m) { m = new Map(); iconSpin.set(ctx.canvas, m); }
+      let st = m.get(e.id); if (!st) { st = { spin: Math.random(), last: now }; m.set(e.id, st); }
+      const dt = Math.min(0.2, (now - st.last) / 1000); st.last = now;
+      const v = e.sensor ? norm(sensors.value(e.sensor).value, e.min, e.max) : null;
+      // com sensor, o ícone gira mais rápido quanto maior o valor (por exemplo, a rotação de uma ventoinha)
+      const rate = (e.speed || 1) * (v === null ? (e.sensor ? 0.15 : 1) : 0.15 + 2.6 * v);
+      st.spin += dt * rate;
+      const kind = iconById(e.icon)?.kind;
+      const level = v ?? (kind === 'level' ? 0.55 + 0.35 * Math.sin(t / 1600) : 0.5);
+      drawIcon(ctx, e.icon, x, y, w, h, { c1: firstColor(e.color) || '#ffffff', c2: firstColor(e.color2) || '#22d3ee', spin: st.spin, v: level, t: t / 1000 * (e.speed || 1) });
+      break;
+    }
+    case 'model3d': {
+      const e = el as Model3DEl;
+      const rpm = e.sensor ? sensors.value(e.sensor).value ?? 0 : 0;
+      const lk = e.model === 'gpu' ? 'sys:gpuLoad' : e.model === 'ram' ? 'sys:ramPct' : 'sys:cpuLoad';
+      const load = (sensors.value(lk).value ?? 30) / 100;
+      drawModel3D(ctx, e.id, x, y, w, h, { model: e.model, color: e.color, color2: e.color2, rpm, load, view: e.view, speed: e.speed || 1 });
+      break;
+    }
     case 'rect': {
       const e = el as RectEl;
       const fill = grad(ctx, x, y, w, h, e.fill, e.fill2, e.angle);

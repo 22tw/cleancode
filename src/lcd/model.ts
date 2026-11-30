@@ -7,7 +7,7 @@
 // O mesmo modelo serve o editor (src/pages/PumpScreen.tsx) e a janela escondida que envia os quadros (RenderHost.tsx).
 import { t as tr } from '../lib/i18n';
 
-export type ElType = 'text' | 'sensor' | 'ring' | 'bar' | 'graph' | 'image' | 'clock' | 'rect';
+export type ElType = 'text' | 'sensor' | 'ring' | 'bar' | 'graph' | 'image' | 'clock' | 'rect' | 'icon' | 'model3d';
 export type Align = 'left' | 'center' | 'right';
 export type Ease = 'linear' | 'easeIn' | 'easeOut' | 'easeInOut' | 'back' | 'hold';
 export type LoopMode = 'none' | 'loop' | 'pingpong';
@@ -50,7 +50,11 @@ export interface GraphEl extends ElBase { type: 'graph'; variant: GraphVariant; 
 export interface ImageEl extends ElBase { type: 'image'; media: string; fit: 'cover' | 'contain' | 'fill'; radius: number; speed: number }
 export interface ClockEl extends ElBase, TextStyle { type: 'clock'; format: 'HH:mm' | 'HH:mm:ss' | 'date' | 'weekday' | 'full' }
 export interface RectEl extends ElBase { type: 'rect'; shape: ShapeKind; fill: string; fill2: string; radius: number; stroke: string; strokeW: number; angle: number; dashed?: boolean }
-export type El = TextEl | SensorEl | RingEl | BarEl | GraphEl | ImageEl | ClockEl | RectEl;
+/** Ícone animado (ver icons.ts): duas cores, velocidade e, se quiser, um sensor que controla o giro ou o nível. */
+export interface IconEl extends ElBase { type: 'icon'; icon: string; color: string; color2: string; speed: number; sensor: string; min: number; max: number }
+/** Peça em 3D (ver models3d.ts): cor do corpo ('' = original), cor do LED, sensor de rotação e ângulo da câmera. */
+export interface Model3DEl extends ElBase { type: 'model3d'; model: string; color: string; color2: string; sensor: string; view: 'front' | 'angle' | 'turn'; speed: number }
+export type El = TextEl | SensorEl | RingEl | BarEl | GraphEl | ImageEl | ClockEl | RectEl | IconEl | Model3DEl;
 
 export type TransType = 'none' | 'fade' | 'slideLeft' | 'slideRight' | 'slideUp' | 'slideDown' | 'push' | 'zoom' | 'wipe' | 'circle' | 'blur';
 export interface Transition { type: TransType; ms: number }
@@ -89,6 +93,7 @@ const text: TextStyle = { font: 'Inter Variable', size: 22, weight: 600, color: 
 export const TYPE_LABEL: Record<ElType, string> = {
   text: tr("Texto"), sensor: tr("Valor do sensor"), ring: tr("Medidor circular"), bar: tr("Barra"),
   graph: tr("Gráfico"), image: tr("Imagem ou GIF"), clock: tr("Relógio"), rect: tr("Forma"),
+  icon: tr("Ícone animado"), model3d: tr("Peça em 3D"),
 };
 export const TRANS_LABEL: Record<TransType, string> = {
   none: tr("Corte seco"), fade: tr("Esmaecer"), slideLeft: tr("Deslizar para a esquerda"), slideRight: tr("Deslizar para a direita"),
@@ -112,6 +117,8 @@ export function makeEl(type: ElType, cx: number, cy: number, extra: Partial<El> 
     case 'image': el = { ...base(120, 120), type, media: '', fit: 'cover', radius: 0, speed: 1 }; break;
     case 'clock': el = { ...base(150, 44), ...text, size: 34, weight: 700, align: 'center', type, format: 'HH:mm' }; break;
     case 'rect': el = { ...base(120, 70), type, shape: 'rect', fill: 'rgba(255,255,255,0.08)', fill2: '', radius: 14, stroke: '', strokeW: 0, angle: 90 }; break;
+    case 'icon': el = { ...base(80, 80), type, icon: 'fan', color: '#e5e7eb', color2: '#22d3ee', speed: 1, sensor: '', min: 0, max: 100 }; break;
+    case 'model3d': el = { ...base(140, 140), type, model: 'pump', color: '', color2: '#22d3ee', sensor: 'sys:pumpRpm', view: 'angle', speed: 1 }; break;
   }
   const out = { ...el, ...extra } as El;
   // o tamanho pedido muda a largura ou a altura: centraliza de novo no ponto (cx, cy). Antes, o elemento ficava centrado
@@ -269,7 +276,7 @@ export function fitProject(p: Project, width: number, height: number): Project {
   return { ...p, width, height, scenes: p.scenes.map((sc) => ({ ...sc, elements: sc.elements.map(fitEl) })) };
 }
 
-const TYPES: ElType[] = ['text', 'sensor', 'ring', 'bar', 'graph', 'image', 'clock', 'rect'];
+const TYPES: ElType[] = ['text', 'sensor', 'ring', 'bar', 'graph', 'image', 'clock', 'rect', 'icon', 'model3d'];
 const TRANS: TransType[] = ['none', 'fade', 'slideLeft', 'slideRight', 'slideUp', 'slideDown', 'push', 'zoom', 'wipe', 'circle', 'blur'];
 const normTrans = (t: any): Transition | null => (t && TRANS.includes(t.type) ? { type: t.type, ms: Math.max(0, Math.min(5000, +t.ms || 0)) } : null);
 function normEls(list: any[]): El[] {

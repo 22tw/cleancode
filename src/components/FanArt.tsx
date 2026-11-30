@@ -22,11 +22,11 @@ function bladePath(g: CanvasRenderingContext2D, rh: number, rt: number) {
 }
 
 /** Desenha uma ventoinha com o canto de cima à esquerda em (x, y) e lado S. on: 0 (apagada) a 1 (acesa). */
-export function drawFan(g: CanvasRenderingContext2D, x: number, y: number, S: number, angle: number, spread: number, on: number, rgb: string, t: number, leds: 'sides' | 'topBottom' = 'sides') {
+export function drawFan(g: CanvasRenderingContext2D, x: number, y: number, S: number, angle: number, spread: number, on: number, rgb: string, t: number, leds: 'sides' | 'topBottom' = 'sides', frame: [string, string] = ['#f1f3f5', '#d2d6db']) {
   const cx = x + S / 2, cy = y + S / 2, R = S * 0.435, rh = S * 0.155, rt = S * 0.425;
   g.save();
   // moldura
-  const fr = g.createLinearGradient(x, y, x + S, y + S); fr.addColorStop(0, '#f1f3f5'); fr.addColorStop(1, '#d2d6db');
+  const fr = g.createLinearGradient(x, y, x + S, y + S); fr.addColorStop(0, frame[0]); fr.addColorStop(1, frame[1]);
   g.fillStyle = fr; g.beginPath(); g.roundRect(x, y, S, S, S * 0.035); g.fill();
   g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = Math.max(1, S * 0.004); g.stroke();
   // furos dos parafusos

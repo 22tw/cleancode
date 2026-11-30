@@ -19,6 +19,8 @@ const SHORTCUTS: SensorInfo[] = [
   { key: 'sys:ramUsed', label: tr("Memória em uso"), group: tr("Atalhos"), unit: 'GB', min: 0, max: 64 },
   { key: 'sys:liquid', label: tr("Temperatura do líquido"), group: tr("Atalhos"), unit: '°C', min: 20, max: 60 },
   { key: 'sys:pumpRpm', label: tr("Rotação da bomba"), group: tr("Atalhos"), unit: 'RPM', min: 0, max: 4000 },
+  { key: 'sys:fanRpm', label: tr("Rotação da ventoinha do gabinete"), group: tr("Atalhos"), unit: 'RPM', min: 0, max: 3000 },
+  { key: 'sys:gpuFanRpm', label: tr("Rotação das ventoinhas da placa de vídeo"), group: tr("Atalhos"), unit: 'RPM', min: 0, max: 3500 },
 ];
 const RANGE: Record<string, [number, number]> = { temp: [20, 100], load: [0, 100], power: [0, 300], clock: [0, 6000], fan: [0, 3000], volt: [0, 2], data: [0, 64], control: [0, 100], level: [0, 100] };
 const KIND: Record<string, string> = { cpu: tr("Processador"), gpu: tr("Placa de vídeo"), ram: tr("Memória"), board: tr("Placa-mãe"), disk: tr("Discos"), battery: tr("Bateria"), psu: tr("Fonte") };
@@ -87,6 +89,9 @@ class Source {
     set('sys:ramUsed', h.memory.used / 1024 ** 3);
     set('sys:liquid', sensors.find((s) => s.group === 'temp' && /liquid|coolant|water|líquido/i.test(s.name))?.value);
     set('sys:pumpRpm', sensors.find((s) => s.group === 'fan' && /pump|bomba|aio/i.test(s.name))?.value);
+    // ventoinha do gabinete: a primeira da placa-mãe que está girando (sem contar a bomba)
+    set('sys:fanRpm', sensors.find((s) => s.group === 'fan' && s.kind !== 'gpu' && s.value > 0 && !/pump|bomba|aio/i.test(s.name))?.value);
+    set('sys:gpuFanRpm', find('gpu', 'fan', [/fan/i]));
     const cat: SensorInfo[] = [...SHORTCUTS];
     for (const s of sensors) {
       const k = skey(s);

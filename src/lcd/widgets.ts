@@ -4,10 +4,13 @@
 import { El, makeEl, RingEl, BarEl, GraphEl, SensorEl, TextEl, RectEl, ClockEl, ElType } from './model';
 import { t as tr } from '../lib/i18n';
 import { BACKGROUNDS } from './backgrounds';
+import { ICONS } from './icons';
+import { MODELS_3D } from './models3d';
+import type { IconEl, Model3DEl } from './model';
 
-export type WidgetCat = 'basic' | 'text' | 'gauge' | 'bar' | 'graph' | 'value' | 'shape' | 'card' | 'bg';
+export type WidgetCat = 'basic' | 'text' | 'gauge' | 'bar' | 'graph' | 'value' | 'shape' | 'card' | 'icon' | 'model3d' | 'bg';
 export const CAT_LABEL: Record<WidgetCat, string> = {
-  basic: tr("Básicos"), text: tr("Textos"), bg: tr("Fundos animados"), gauge: tr("Medidores"), bar: tr("Barras"), graph: tr("Gráficos"), value: tr("Valores"), shape: tr("Formas"), card: tr("Cartões"),
+  basic: tr("Básicos"), text: tr("Textos"), bg: tr("Fundos animados"), icon: tr("Ícones animados"), model3d: tr("Peças em 3D"), gauge: tr("Medidores"), bar: tr("Barras"), graph: tr("Gráficos"), value: tr("Valores"), shape: tr("Formas"), card: tr("Cartões"),
 };
 /** bg: em vez de criar elementos, o modelo aplica um fundo animado na tela (ver backgrounds.ts) */
 export interface Widget { id: string; cat: WidgetCat; name: string; make: (cx: number, cy: number) => El[]; bg?: string }
@@ -154,12 +157,27 @@ function generated(): Widget[] {
 }
 
 export function widgets(): Widget[] {
-  const basic: Widget[] = (['sensor', 'ring', 'bar', 'graph', 'text', 'clock', 'rect'] as ElType[]).map((type) => ({
+  // ícones animados: cada um com uma das paletas de duas cores (as cores mudam no painel da direita)
+  const icons: Widget[] = ICONS.map((ic, i) => {
+    const pal = PALETTES[i % PALETTES.length];
+    const sensor = ic.id === 'thermo' ? 'sys:cpuTemp' : ic.id === 'rpm' ? 'sys:cpuLoad' : ic.id === 'battery' ? 'sys:ramPct' : '';
+    const [min, max] = ic.id === 'thermo' ? [20, 100] : [0, 100];
+    return { id: 'icon-' + ic.id, cat: 'icon' as WidgetCat, name: ic.name, make: (cx: number, cy: number) => [makeEl('icon', cx, cy, { icon: ic.id, name: ic.name, color: pal.c1, color2: pal.c2, sensor, min, max } as Partial<IconEl> as Partial<El>)] };
+  });
+  const LED: Record<string, string> = { gpucard: '#ec4899', pump: '#22d3ee', fan: '#a855f7', gpu: '#ec4899', cpu: '#f97316', ram: '#22c55e', board: '#38bdf8', ssd: '#facc15', power: '#ef4444', pc: '#8b5cf6' };
+  const SIZE: Record<string, [number, number]> = { gpucard: [260, 120], pump: [150, 150], fan: [130, 130], gpu: [230, 130], ram: [200, 110], board: [170, 170], pc: [160, 180] };
+  const models: Widget[] = MODELS_3D.map((m) => ({
+    id: 'model3d-' + m.id, cat: 'model3d' as WidgetCat, name: m.name,
+    make: (cx: number, cy: number) => { const [w, h] = SIZE[m.id] || [140, 140]; return [makeEl('model3d', cx, cy, { model: m.id, name: m.name, color2: LED[m.id] || '#22d3ee', sensor: m.rpmSensor, w, h } as Partial<Model3DEl> as Partial<El>)]; },
+  }));
+  const basic: Widget[] = (['sensor', 'ring', 'bar', 'graph', 'text', 'clock', 'rect', 'icon', 'model3d'] as ElType[]).map((type) => ({
     id: 'basic-' + type, cat: 'basic' as WidgetCat, name: '', make: (cx: number, cy: number) => [makeEl(type, cx, cy)],
   }));
   return [
     ...basic,
     ...generated(),
+    ...icons,
+    ...models,
     ...BACKGROUNDS.map((b) => ({ id: 'bg-' + b.id, cat: 'bg' as WidgetCat, name: b.name, make: () => [] as El[], bg: b.id })),
     // ---------- medidores ----------
     { id: 'g-neon', cat: 'gauge', name: tr("Arco neon"), make: (cx, cy) => [R(cx, cy, { w: 120, h: 120, sensor: 'sys:cpuTemp', max: 100, label: 'CPU', thickness: 11, color: '#a855f7', color2: '#ec4899', glow: '#d946ef', glowBlur: 14, ...hot })] },

@@ -17,7 +17,7 @@ export interface GpuCard { name: string; file: string; w: number; h: number; box
 
 const BASE = './gpus/';
 let catalog: Promise<GpuCard[]> | null = null, catalogReady: GpuCard[] | null = null;
-const loadCatalog = () => (catalog ??= fetch(BASE + 'gpus.json').then((r) => r.json()).then((j) => (catalogReady = j.cards as GpuCard[])).catch(() => []));
+export const loadCatalog = () => (catalog ??= fetch(BASE + 'gpus.json').then((r) => r.json()).then((j) => (catalogReady = j.cards as GpuCard[])).catch(() => []));
 
 // nome do sensor (por exemplo, "AMD Radeon RX 6800 XT") para a foto: vale o modelo mais comprido cujas palavras
 // aparecem todas no nome. A quantidade de memória no fim do nome da foto ("12 GB") é opcional.
@@ -47,7 +47,7 @@ export function useGpuCard(hw: string | undefined): GpuCard | null {
 }
 
 const images = new Map<string, Promise<HTMLImageElement>>();
-function loadImage(file: string) {
+export function loadImage(file: string) {
   let p = images.get(file);
   if (!p) { p = new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fail; i.src = BASE + file; }); images.set(file, p); }
   return p;

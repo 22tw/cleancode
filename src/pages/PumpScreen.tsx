@@ -14,7 +14,7 @@ import {
   Play, Pause, SkipBack, Diamond, Sparkles, Repeat, Film, Timer, Wand2, X, Palette, FileType2,
   AlignHorizontalJustifyStart, AlignHorizontalJustifyEnd, AlignVerticalJustifyStart, AlignVerticalJustifyEnd,
   AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter, ArrowUp, ArrowDown, BringToFront, SendToBack, Keyboard,
-  Bold, Italic, Underline, Strikethrough, CaseUpper, CaseLower, CaseSensitive, AlignLeft, AlignCenter, AlignRight, GripVertical, TypeOutline, Pencil, PanelTop, PanelBottom, PanelLeft, PanelRight,
+  Bold, Italic, Underline, Strikethrough, CaseUpper, CaseLower, CaseSensitive, AlignLeft, AlignCenter, AlignRight, GripVertical, TypeOutline, Pencil, Box, PanelTop, PanelBottom, PanelLeft, PanelRight,
   Cpu, Gpu, MemoryStick, Droplet, Fan, CircuitBoard, HardDrive, Battery, Plug, Microchip, Thermometer, Activity, Zap, PlugZap, Cable, Database, ArrowDownUp, BatteryCharging,
 } from 'lucide-react';
 import { cc, LcdStatus } from '../lib/api';
@@ -33,11 +33,14 @@ import { widgets, bounds, CAT_LABEL, WidgetCat, Widget } from '../lcd/widgets';
 import { PaintField } from '../lcd/ColorPicker';
 import { fitEl, isTextLike, fitSize } from '../lcd/fit';
 import { drawBackground, bgById, BACKGROUNDS } from '../lcd/backgrounds';
+import { ICONS, drawIcon } from '../lcd/icons';
+import { MODELS_3D } from '../lcd/models3d';
 import { parseGrad, gradToString } from '../lcd/paint';
 
 const ICON: Record<ElType, React.ReactNode> = {
   text: <Type size={16} />, sensor: <Gauge size={16} />, ring: <CircleGauge size={16} />, bar: <BarChart3 size={16} />,
   graph: <LineChart size={16} />, image: <ImageIcon size={16} />, clock: <Clock size={16} />, rect: <Square size={16} />,
+  icon: <Fan size={16} />, model3d: <Box size={16} />,
 };
 const PALETTE: ElType[] = ['sensor', 'ring', 'bar', 'graph', 'text', 'clock', 'image', 'rect'];
 const TRANS_TYPES: TransType[] = ['none', 'fade', 'slideLeft', 'slideRight', 'slideUp', 'slideDown', 'push', 'zoom', 'wipe', 'circle', 'blur'];
@@ -257,6 +260,27 @@ function measureIcon(unit: string, size = 13) {
   return <Gauge size={size} />;
 }
 
+/** Escolha do ícone animado: uma grade com cada ícone desenhado nas cores atuais. */
+function IconPicker({ value, c1, c2, onChange }: { value: string; c1: string; c2: string; onChange: (id: string) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.querySelectorAll('canvas').forEach((cv) => {
+      const g = (cv as HTMLCanvasElement).getContext('2d')!; g.clearRect(0, 0, 64, 64);
+      drawIcon(g, (cv as HTMLCanvasElement).dataset.id || '', 4, 4, 56, 56, { c1: c1 || '#fff', c2: c2 || '#22d3ee', spin: 0.1, v: 0.6, t: 0.4 });
+    });
+  }, [c1, c2]);
+  return (
+    <div ref={box} className="grid max-h-[190px] grid-cols-6 gap-1 overflow-y-auto rounded-lg border border-line bg-surface-2 p-1">
+      {ICONS.map((ic) => (
+        <button key={ic.id} type="button" title={ic.name} onClick={() => onChange(ic.id)}
+          className={cx('flex aspect-square items-center justify-center rounded-md transition', value === ic.id ? 'bg-accent-soft ring-1 ring-accent' : 'hover:bg-hover')}>
+          <canvas data-id={ic.id} width={64} height={64} className="h-full w-full" />
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function SensorPicker({ value, onChange }: { value: string; onChange: (k: string) => void }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
@@ -410,7 +434,7 @@ function WidgetThumb({ project, widget, width }: { project: Project; widget: Wid
   return <canvas ref={ref} style={{ width, height: h }} className="block" />;
 }
 
-const CATS: WidgetCat[] = ['basic', 'text', 'gauge', 'bar', 'graph', 'value', 'shape', 'card', 'bg'];
+const CATS: WidgetCat[] = ['basic', 'text', 'gauge', 'bar', 'graph', 'value', 'shape', 'card', 'icon', 'model3d', 'bg'];
 /** Miniatura de um fundo animado: parada em um quadro; ao passar o mouse, ela se mexe. */
 function BgThumb({ id, width, project }: { id: string; width: number; project: Project }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -2253,6 +2277,44 @@ function Inspector({ el, project, time, selKey, onSelKey, onPatch, onPose, onDel
             <Field label={tr("Espessura da borda")}><Num value={e.strokeW} min={0} max={40} onChange={(v) => P({ strokeW: v })} /></Field>
           </div>
           <Toggle checked={!!e.dashed} onChange={(v) => P({ dashed: v })} label={tr("Borda tracejada")} />
+        </Section>
+      )}
+      {el.type === 'icon' && (
+        <Section title={tr("Ícone animado")}>
+          <Field label={tr("Ícone")}><IconPicker value={e.icon} c1={e.color} c2={e.color2} onChange={(id) => P({ icon: id, name: ICONS.find((i) => i.id === id)?.name || e.name })} /></Field>
+          <div className="grid grid-cols-2 gap-2">
+            <Field label={tr("Cor principal")}><ColorField value={e.color} gradient={false} onChange={(v) => P({ color: v })} /></Field>
+            <Field label={tr("Cor de destaque")}><ColorField value={e.color2} gradient={false} onChange={(v) => P({ color2: v })} /></Field>
+          </div>
+          <Field label={tr("Velocidade")}><Num value={e.speed ?? 1} min={0.1} max={5} step={0.1} suffix="×" onChange={(v) => P({ speed: v })} /></Field>
+          <Toggle checked={!!e.sensor} onChange={(v) => P({ sensor: v ? (ICONS.find((i) => i.id === e.icon)?.kind === 'level' ? 'sys:cpuTemp' : 'sys:fanRpm') : '', min: 0, max: v ? (ICONS.find((i) => i.id === e.icon)?.kind === 'level' ? 100 : 3000) : 100 })} label={tr("Seguir um sensor")} />
+          {e.sensor && (
+            <>
+              {sensorField}
+              <p className="text-[11px] leading-relaxed text-faint">{ICONS.find((i) => i.id === e.icon)?.kind === 'level' ? tr("O nível do ícone acompanha o valor do sensor, entre o mínimo e o máximo.") : tr("O ícone gira mais rápido quanto maior o valor do sensor, entre o mínimo e o máximo.")}</p>
+              {range}
+            </>
+          )}
+        </Section>
+      )}
+      {el.type === 'model3d' && (
+        <Section title={tr("Peça em 3D")}>
+          <Field label={tr("Peça")}>
+            <select className={inputCls} value={e.model} onChange={(ev) => { const m = MODELS_3D.find((x) => x.id === ev.target.value); P({ model: ev.target.value, name: m?.name || e.name, sensor: m?.rpmSensor ?? '' }); }}>
+              {MODELS_3D.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+            </select>
+          </Field>
+          <div className="grid grid-cols-2 gap-2">
+            <Field label={tr("Cor do corpo")}><ColorField value={e.color} gradient={false} allowEmpty onChange={(v) => P({ color: v })} /></Field>
+            <Field label={tr("Cor do LED")}><ColorField value={e.color2} gradient={false} onChange={(v) => P({ color2: v })} /></Field>
+          </div>
+          <Field label={tr("Câmera")}>
+            <Seg value={e.view || 'angle'} onChange={(v) => P({ view: v })} options={[{ value: 'front', label: tr("De frente") }, { value: 'angle', label: tr("Diagonal") }, { value: 'turn', label: tr("Girando") }]} />
+          </Field>
+          <Field label={tr("Velocidade")}><Num value={e.speed ?? 1} min={0.1} max={5} step={0.1} suffix="×" onChange={(v) => P({ speed: v })} /></Field>
+          <Toggle checked={!!e.sensor} onChange={(v) => P({ sensor: v ? (MODELS_3D.find((m) => m.id === e.model)?.rpmSensor || 'sys:fanRpm') : '' })} label={tr("Ventoinhas na rotação de um sensor")} />
+          {e.sensor ? sensorField : <p className="text-[11px] leading-relaxed text-faint">{tr("Sem sensor, as ventoinhas giram numa velocidade fixa, ajustada pela velocidade acima.")}</p>}
+          <p className="text-[11px] leading-relaxed text-faint">{tr("Deixe a cor do corpo vazia para usar a cor original da peça.")}</p>
         </Section>
       )}
     </>
