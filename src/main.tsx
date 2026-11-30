@@ -155,8 +155,8 @@ function App() {
   return (
     <div className="relative flex h-full flex-col overflow-hidden bg-bg">
       {/* brilhos do fundo: manchas desfocadas que vagam devagar (ver .glow-blob no index.css) */}
-      <div className="app-glow" aria-hidden="true"><span className="glow-blob g2" /><span className="glow-blob g1" /></div>
-      <div className="app-glow-br" aria-hidden="true"><span className="glow-blob g3" /><span className="glow-blob g4" /></div>
+      <div className="app-glow" aria-hidden="true"><span className="glow-blob g2"><i /><i /><i /><i /></span><span className="glow-blob g1"><i /><i /><i /><i /></span></div>
+      <div className="app-glow-br" aria-hidden="true"><span className="glow-blob g3"><i /><i /><i /><i /></span><span className="glow-blob g4"><i /><i /><i /><i /></span></div>
       <TopBar />
       <div className="relative z-[1] flex min-h-0 flex-1">
         <Sidebar />
