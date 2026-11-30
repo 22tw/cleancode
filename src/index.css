@@ -29,8 +29,8 @@
 :root, :root[data-accent="monarch"] { --accent-l: #102a43; --accent-d: #79a4b7; --accent-fg-l: #ffffff; --accent-fg-d: #011722; }
 /* Na cor padrão, os botões principais e as chaves usam um degradê do bege ao azul-acinzentado do logo, e os brilhos
    redondos do fundo usam essas mesmas duas cores. Nas outras cores, tudo isso usa a própria cor de destaque. */
-:root { --wave-1: var(--accent); --wave-2: oklch(from var(--accent) l c calc(h + 40)); --wave-3: oklch(from var(--accent) l c calc(h - 40)); --tint-l: var(--accent-l); --tint-d: color-mix(in srgb, var(--accent-d) 35%, #000000); --rad-1: var(--accent); --rad-2: oklch(from var(--accent) l c calc(h + 35)); --grad-fg: var(--accent-fg); }
-:root:not([data-accent]), :root[data-accent="monarch"] { --wave-1: #a9c2c8; --wave-2: #d4b793; --wave-3: #9cc2ad; --tint-l: #102a43; --tint-d: #1d4a63; --rad-1: #d4b793; --rad-2: #a9c2c8; --accent-grad: linear-gradient(135deg, #d4b793, #a9c2c8); --grad-fg: #102a43; }
+:root { --wave-1: var(--accent); --wave-2: oklch(from var(--accent) l c calc(h + 40)); --wave-3: oklch(from var(--accent) l c calc(h - 40)); --rad-1: var(--accent); --rad-2: oklch(from var(--accent) l c calc(h + 35)); --grad-fg: var(--accent-fg); }
+:root:not([data-accent]), :root[data-accent="monarch"] { --wave-1: #a9c2c8; --wave-2: #d4b793; --wave-3: #9cc2ad; --rad-1: #d4b793; --rad-2: #a9c2c8; --accent-grad: linear-gradient(135deg, #d4b793, #a9c2c8); --grad-fg: #102a43; }
 .accent-fill { background-image: var(--accent-grad, none); }
 .accent-fill.text-accent-fg { color: var(--grad-fg); }
 :root[data-accent="green"]          { --accent-l: #0e9f6e; --accent-d: #34d399; --accent-fg-l: #ffffff; --accent-fg-d: #062b1d; }
@@ -44,16 +44,16 @@
 /* texto e ícones sobre a cor de destaque: brancos nas outras cores; pretos com o destaque branco no tema escuro */
 :root.dark[data-accent="white"] { --knob: #111111; --on-accent: #111111; }
 
-/* Fundos e superfícies com um toque da cor: o azul-petróleo na cor padrão e a cor escolhida nas outras. */
+/* Fundos e superfícies sempre neutros; a cor escolhida aparece só nos destaques. */
 :root {
   --accent: var(--accent-l);
   --accent-fg: var(--accent-fg-l);
-  --bg: color-mix(in srgb, var(--tint-l) 5%, #fafafa);
-  --surface: color-mix(in srgb, var(--tint-l) 2%, #ffffff);
-  --surface-2: color-mix(in srgb, var(--tint-l) 5%, #f4f4f5);
-  --hover: color-mix(in srgb, var(--tint-l) 6%, #f0f0f1);
-  --line: color-mix(in srgb, var(--tint-l) 7%, #e6e6e8);
-  --line-strong: color-mix(in srgb, var(--tint-l) 8%, #d4d4d8);
+  --bg: #fafafa;
+  --surface: #ffffff;
+  --surface-2: #f4f4f5;
+  --hover: #f0f0f1;
+  --line: #e6e6e8;
+  --line-strong: #d4d4d8;
   --accent-soft: color-mix(in srgb, var(--accent) 13%, #ffffff);
   --fg: #1c1c1e;
   --muted: #6b6b73;
@@ -68,12 +68,12 @@
 .dark {
   --accent: var(--accent-d);
   --accent-fg: var(--accent-fg-d);
-  --bg: color-mix(in srgb, var(--tint-d) 18%, #101011);
-  --surface: color-mix(in srgb, var(--tint-d) 16%, #151516);
-  --surface-2: color-mix(in srgb, var(--tint-d) 14%, #1d1d1e);
-  --hover: color-mix(in srgb, var(--tint-d) 14%, #232324);
-  --line: color-mix(in srgb, var(--tint-d) 14%, #29292a);
-  --line-strong: color-mix(in srgb, var(--tint-d) 12%, #38383a);
+  --bg: #121212;
+  --surface: #171717;
+  --surface-2: #1f1f1f;
+  --hover: #242424;
+  --line: #2a2a2a;
+  --line-strong: #3a3a3a;
   --accent-soft: color-mix(in srgb, var(--accent) 16%, #121212);
   --fg: #ededed;
   --muted: #a1a1a1;
@@ -344,7 +344,7 @@ body.panel-body, body.panel-body #root { background: transparent !important; hei
   box-shadow: 0 1px 0 0 color-mix(in srgb, #fff 6%, transparent) inset, 0 18px 40px -18px rgb(0 0 0 / .35), 0 4px 14px -6px rgb(0 0 0 / .18);
 }
 .dark .side-panel {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--surface-2) 82%, transparent), color-mix(in srgb, var(--surface) 86%, transparent));
+  background: linear-gradient(180deg, color-mix(in srgb, #1d1d1f 82%, transparent), color-mix(in srgb, #151515 86%, transparent));
   box-shadow: 0 1px 0 0 rgb(255 255 255 / .06) inset, 0 24px 48px -20px rgb(0 0 0 / .7), 0 6px 18px -8px rgb(0 0 0 / .5);
 }
 /* reflexo sutil no topo do vidro */
@@ -377,16 +377,14 @@ body.panel-body, body.panel-body #root { background: transparent !important; hei
 .side-item:active { transform: translateX(1px) scale(.985); }
 .side-item.on {
   background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 20%, transparent), color-mix(in srgb, var(--accent) 7%, transparent));
-  /* brilho do lado de fora: o bege sai pela esquerda e o azul-acinzentado pela direita, como um degradê.
-     São sombras, então aparecem mesmo com o botão cortando o que passa da borda dele. */
+  /* brilho leve do lado de fora, com a mesma força da primeira versão: o bege puxa para a esquerda e o azul-acinzentado para a direita */
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent) inset,
-    -7px 2px 16px -6px color-mix(in srgb, var(--rad-1) 75%, transparent),
-    7px 2px 16px -6px color-mix(in srgb, var(--rad-2) 75%, transparent),
-    0 6px 14px -8px color-mix(in srgb, color-mix(in srgb, var(--rad-1) 50%, var(--rad-2)) 70%, transparent);
+    -4px 6px 18px -10px color-mix(in srgb, var(--rad-1) 60%, transparent),
+    4px 6px 18px -10px color-mix(in srgb, var(--rad-2) 60%, transparent);
 }
 .side-item.on::before {
   content: ''; position: absolute; left: 0; top: 22%; bottom: 22%; width: 3px; border-radius: 0 3px 3px 0;
-  background: var(--accent); box-shadow: 0 0 10px var(--rad-1), 0 0 18px var(--rad-2);
+  background: var(--accent); box-shadow: 0 0 10px var(--rad-1);
   animation: side-bar-in .28s cubic-bezier(.2,.8,.2,1);
 }
 .side-item.on .side-icon { color: var(--accent); filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 55%, transparent)); }

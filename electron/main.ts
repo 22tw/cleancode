@@ -852,12 +852,8 @@ const isDarkTheme = () => settings.theme === 'dark' || (settings.theme === 'syst
 const accentHex = (dark = isDarkTheme()) => (ACCENTS[settings.accent] || ACCENTS.monarch)[dark ? 'd' : 'l'];
 /** fundo neutro (a cor de destaque não tinge o fundo) — igual ao CSS */
 function themeColors(dark = isDarkTheme()) {
-  // mesma conta do CSS (--bg): o fundo puxa um pouco para a cor (o azul-petróleo na cor padrão)
-  const acc = ACCENTS[settings.accent] || ACCENTS.monarch;
-  const monarch = !ACCENTS[settings.accent] || settings.accent === 'monarch';
-  const tint = dark ? (monarch ? '#1d4a63' : mixHex(acc.d, '#000000', 0.35)) : (monarch ? '#102a43' : acc.l);
-  const color = dark ? mixHex(tint, '#101011', 0.18) : mixHex(tint, '#fafafa', 0.05);
-  return { color, symbolColor: dark ? '#ededed' : '#1c1c1c' };
+  void mixHex;
+  return { color: dark ? '#121212' : '#fafafa', symbolColor: dark ? '#ededed' : '#1c1c1c' };
 }
 function applyWindowColors() {
   const c = themeColors();
