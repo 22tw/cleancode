@@ -91,3 +91,37 @@ export function setLoginTask(open: boolean, elevated = false): void {
 export function getLoginTask(): boolean {
   return taskExists() || app.getLoginItemSettings({ path: process.execPath, args: ARGS }).openAtLogin;
 }
+
+/** A tarefa do login existe e roda como administrador? */
+export function elevatedTaskExists(): boolean {
+  try {
+    const xml = execFileSync('schtasks.exe', ['/Query', '/TN', taskName(), '/XML'], { windowsHide: true, timeout: 5000, encoding: 'utf8' });
+    return /HighestAvailable/.test(xml);
+  } catch { return false; }
+}
+
+/** Arquivo que diz ao app aberto pela tarefa como ele foi pedido (os argumentos e a hora). Fica na pasta de dados do app. */
+export const launchFile = () => path.join(app.getPath('userData'), 'abrir-elevado.json');
+
+/** Abre o CleanCode como administrador pela tarefa do login, sem a janela de permissão do Windows. A tarefa sempre passa
+ *  --hidden; por isso, o arquivo launchFile leva os argumentos desta abertura, e o app aberto pela tarefa mostra a janela.
+ *  Devolve false se a tarefa de administrador não existir ou não rodar; nesse caso, quem chamou pede a permissão. */
+export function runElevatedTask(args: string[]): boolean {
+  if (!elevatedTaskExists()) return false;
+  try {
+    fs.writeFileSync(launchFile(), JSON.stringify({ at: Date.now(), args }));
+    execFileSync('schtasks.exe', ['/Run', '/TN', taskName()], { windowsHide: true, timeout: 8000, stdio: 'ignore' });
+    return true;
+  } catch {
+    try { fs.unlinkSync(launchFile()); } catch { /* */ }
+    return false;
+  }
+}
+
+/** Esta conta do Windows é de administrador? (mesmo com o app aberto sem a permissão, o grupo aparece na lista) */
+export function isAdminAccount(): boolean {
+  try {
+    const out = execFileSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'whoami.exe'), ['/groups', '/fo', 'csv', '/nh'], { windowsHide: true, timeout: 5000, encoding: 'utf8' });
+    return out.includes('S-1-5-32-544');
+  } catch { return false; }
+}

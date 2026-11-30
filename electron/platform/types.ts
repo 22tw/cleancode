@@ -362,6 +362,8 @@ export interface SystemApi {
   fileManager: string;
   /** pode reiniciar como administrador (UAC) */
   canElevate: boolean;
+  /** a conta do Windows é de administrador (Windows) */
+  isAdminAccount?(): boolean;
   relaunchAsAdmin(args: string[]): void;
   /** opções da janela principal ligadas à barra de título do SO */
   windowChrome(c: { color: string; symbolColor: string }): Partial<Electron.BrowserWindowConstructorOptions>;

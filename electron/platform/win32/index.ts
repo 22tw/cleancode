@@ -13,7 +13,7 @@ import { perf } from './perf';
 import { repairs } from './repairs';
 import { game } from './game';
 import { protection } from './protection';
-import { setLoginTask, getLoginTask } from './loginTask';
+import { setLoginTask, getLoginTask, runElevatedTask, isAdminAccount } from './loginTask';
 import { t } from '../../i18n';
 
 // ---------- registro ----------
@@ -301,9 +301,12 @@ const win32: SystemApi = {
   osName: 'Windows',
   fileManager: 'Explorer',
   canElevate: true,
+  isAdminAccount,
 
   relaunchAsAdmin(extra) {
     const args = [...process.argv.slice(1), ...extra].filter((a) => a !== '--cc-elevated');
+    // com a tarefa de administrador do login, abre por ela, sem a janela de permissão do Windows (ver loginTask.ts)
+    if (runElevatedTask(args.filter((a) => a !== '--hidden'))) { app.exit(0); return; }
     const argList = [...args, '--cc-elevated'].map((a) => `'${a.replace(/'/g, "''")}'`).join(',');
     const cmd = `Start-Process -FilePath '${process.execPath.replace(/'/g, "''")}' -Verb RunAs` + (argList ? ` -ArgumentList ${argList}` : '');
     execFile('powershell.exe', ['-NoProfile', '-Command', cmd], { windowsHide: true }, (err) => {

@@ -68,6 +68,8 @@ const DEFAULTS = {
   startupOnce: false,
   // 1.4.48: a cor principal passou a ser o azul-petróleo do logo; quem estava no verde (o padrão antigo) passa uma vez para ela
   accentOnce: false,
+  // 1.4.49: "Sempre abrir como administrador" foi ligado uma vez para quem tem conta de administrador; marca que já rodou
+  alwaysAdminOnce: false,
   // Modo Jogo: pastas extras onde procurar jogos
   gameDirs: [] as string[],
   // idioma: 'auto' segue o idioma do computador; 'pt', 'en' ou 'es' fixa um idioma
@@ -101,9 +103,26 @@ function saveSettings() { fs.mkdirSync(userDir, { recursive: true }); fs.writeFi
 
 // ---------- elevação (só onde existe: UAC no Windows) ----------
 const relaunchAsAdmin = (extra: string[] = []) => system.relaunchAsAdmin(extra);
-if (system.canElevate && settings.alwaysAdmin && !isAdmin() && !process.argv.includes('--cc-elevated') && app.isPackaged) {
-  relaunchAsAdmin();
+// 1.4.49: liga "Sempre abrir como administrador" uma vez para quem usa uma conta de administrador no Windows. Nesta abertura,
+// o app não se reabre (para não pedir permissão logo depois da atualização); a opção vale a partir da próxima abertura.
+let adminTurnedOn = false;
+if (process.platform === 'win32' && app.isPackaged && !settings.alwaysAdminOnce) {
+  settings.alwaysAdminOnce = true;
+  if (!settings.alwaysAdmin && system.canElevate && (isAdmin() || system.isAdminAccount?.())) { settings.alwaysAdmin = true; adminTurnedOn = true; }
+  try { saveSettings(); } catch { /* */ }
 }
+// aberto pela tarefa de administrador a pedido de uma abertura comum (ver runElevatedTask no Windows): usa os argumentos
+// daquela abertura e mostra a janela, em vez de começar escondido como no login
+let launchArgv = process.argv;
+let fromElevatedTask = false;
+try {
+  const f = path.join(userDir, 'abrir-elevado.json');
+  if (fs.existsSync(f)) {
+    const j = JSON.parse(fs.readFileSync(f, 'utf8'));
+    fs.unlinkSync(f);
+    if (Date.now() - j.at < 30000 && Array.isArray(j.args)) { launchArgv = [process.argv[0], ...j.args]; fromElevatedTask = true; }
+  }
+} catch { /* */ }
 
 // ---------- instância única ----------
 function pathFromArgv(argv: string[]): string | null {
@@ -116,6 +135,11 @@ function pathFromArgv(argv: string[]): string | null {
   return null;
 }
 if (!app.requestSingleInstanceLock()) app.quit();
+else if (system.canElevate && settings.alwaysAdmin && !adminTurnedOn && !isAdmin() && !process.argv.includes('--cc-elevated') && app.isPackaged) {
+  // solta a trava da janela única para o app aberto como administrador conseguir pegá-la
+  app.releaseSingleInstanceLock();
+  relaunchAsAdmin();
+}
 let mainWin: BrowserWindow | null = null;
 const windows = new Set<BrowserWindow>();
 app.on('second-instance', (_e, argv) => {
@@ -125,7 +149,7 @@ app.on('second-instance', (_e, argv) => {
 });
 
 // ---------- segundo plano: bandeja / barra de menus, iniciar com o sistema, monitor ----------
-let startHidden = process.argv.includes('--hidden'); // confirmado por system.loginItem quando o app fica pronto
+let startHidden = launchArgv.includes('--hidden'); // confirmado por system.loginItem quando o app fica pronto
 let isQuitting = false;
 let tray: Tray | null = null;
 let trayHintShown = false;
@@ -912,8 +936,8 @@ function createWindow(initialPath?: string | null) {
 let shownOnce = false;
 app.whenReady().then(() => {
   fs.mkdirSync(historyDir, { recursive: true });
-  startHidden = startHidden || (app.isPackaged && system.loginItem.launchedAtLogin());
-  mainWin = createWindow(pathFromArgv(process.argv));
+  startHidden = !fromElevatedTask && (startHidden || (app.isPackaged && system.loginItem.launchedAtLogin()));
+  mainWin = createWindow(pathFromArgv(launchArgv));
   createTray();
   // Windows: a abertura com o sistema passou da chave Run para a tarefa agendada (1.4.48). Refaz a tarefa a cada abertura,
   // alguns segundos depois, para levar quem já tinha a opção ligada e para acompanhar a pasta do app se ela mudar.
