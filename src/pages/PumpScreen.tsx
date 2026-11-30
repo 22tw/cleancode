@@ -23,8 +23,18 @@ import { Button, Modal, Toggle, cx, openContextMenu, MenuItem } from '../compone
 import { t as tr, LOCALE } from '../lib/i18n';
 import {
   El, ElType, Project, Scene, TYPE_LABEL, TRANS_LABEL, EASE_LABEL, FONTS, PRESETS, makeEl, makeScene, normalize, templates,
-  fitProject, uid, Align, Ease, LoopMode, TransType, Transition, Key, poseAt, setKey, applyPreset, sortKeys, sceneDuration, sceneTransition, defaultBg,
+  fitProject, uid, Align, Ease, LoopMode, TransType, Transition, Key, poseAt, setKey, shiftKeys, applyPreset, sortKeys, sceneDuration, sceneTransition, defaultBg,
 } from '../lcd/model';
+import type { Pose } from '../lcd/model';
+
+// Quadros-chave escolhidos na linha do tempo (atualizado pelo editor a cada desenho). Ao mover um elemento animado:
+// com quadros-chave escolhidos, só eles mudam; sem nenhum escolhido, a animação inteira vai junto e nenhum quadro-chave é
+// criado. Para criar um quadro-chave novo, use a tecla K ou o botão Quadro-chave aqui.
+let keySel: string[] = [];
+function poseEdit(el: El, t: number, pose: Partial<Pose>): El {
+  const mine = (el.anim?.keys || []).filter((k) => keySel.includes(k.id)).map((k) => k.id);
+  return shiftKeys(el, t, pose, mine.length ? mine : undefined);
+}
 import { drawScene, drawProject, timelineAt, compositeDemo } from '../lcd/render';
 import { sensors, fmtValue, SensorInfo } from '../lcd/sensors';
 import { loadMedia } from '../lcd/media';
@@ -708,7 +718,12 @@ export default function PumpScreen() {
   const [loaded, setLoaded] = useState(false);
   const [sceneId, setSceneId] = useState<string>(initial.scenes[0].id);
   const [sel, setSel] = useState<string | null>(null);
-  const [selKey, setSelKey] = useState<string | null>(null);
+  // quadros-chave escolhidos (vários com Ctrl, Shift ou a área tracejada na linha do tempo); selKey é o último
+  const [selKeys, setSelKeys] = useState<string[]>([]);
+  const selKey = selKeys.length ? selKeys[selKeys.length - 1] : null;
+  const setSelKey = useCallback((id: string | null) => setSelKeys(id ? [id] : []), []);
+  keySel = selKeys;
+  const keyClip = useRef<{ elId: string; key: Key }[]>([]);
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [playAll, setPlayAll] = useState(false);
@@ -856,7 +871,7 @@ export default function PumpScreen() {
   /** Muda a pose: com animação, grava o quadro-chave no segundo da agulha; sem animação, muda o próprio elemento. */
   const setPose = useCallback((id: string, pose: Partial<{ x: number; y: number; rot: number; opacity: number; scale: number }>, commit = true) => {
     patch(id, (e) => {
-      if (animated(e)) return setKey(e, time, pose);
+      if (animated(e)) return poseEdit(e, time, pose);
       const { scale, ...rest } = pose; void scale;
       return { ...e, ...rest } as El;
     }, commit);
@@ -900,6 +915,22 @@ export default function PumpScreen() {
     }
   }, [project.width, project.height, add, toast]);
 
+  /** Cola quadros-chave deslocados dt segundos, cada um no próprio elemento (se ele existir nesta tela). Devolve os ids novos. */
+  const pasteKeys = (list: { elId: string; key: Key }[], dt: number) => {
+    const made: string[] = [];
+    const byEl = new Map<string, Key[]>();
+    for (const x of list) {
+      if (!scene.elements.some((el) => el.id === x.elId)) continue;
+      const id = uid(); made.push(id);
+      byEl.set(x.elId, [...(byEl.get(x.elId) || []), { ...x.key, id, t: Math.max(0, Math.round((x.key.t + dt) * 100) / 100) }]);
+    }
+    setEls((els) => els.map((el) => {
+      const add = byEl.get(el.id); if (!add) return el;
+      const a = el.anim || { keys: [], loop: 'none' as LoopMode };
+      return { ...el, anim: { ...a, preset: undefined, keys: sortKeys([...a.keys.filter((k) => !add.some((n) => Math.abs(n.t - k.t) < 0.01)), ...add]) } } as El;
+    }));
+    return made;
+  };
   // atalhos de teclado
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -909,10 +940,27 @@ export default function PumpScreen() {
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? hist.redo() : hist.undo(); return; }
       if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); hist.redo(); return; }
       if (e.key === ' ') { e.preventDefault(); setPlaying((p) => !p); return; }
-      if (selKey && selected && (e.key === 'Delete' || e.key === 'Backspace')) {
+      // quadros-chave escolhidos: Delete apaga, Ctrl+C copia, Ctrl+D duplica logo depois da seleção
+      if (selKeys.length && (e.key === 'Delete' || e.key === 'Backspace')) {
         e.preventDefault();
-        patch(selected.id, (el) => { const keys = el.anim!.keys.filter((k) => k.id !== selKey); return { ...el, anim: keys.length ? { ...el.anim!, keys } : undefined } as El; });
+        setEls((els) => els.map((el) => { if (!el.anim) return el; const keys = el.anim.keys.filter((k) => !selKeys.includes(k.id)); return keys.length === el.anim.keys.length ? el : ({ ...el, anim: keys.length ? { ...el.anim, keys } : undefined } as El); }));
         setSelKey(null); return;
+      }
+      if (selKeys.length && mod && e.key.toLowerCase() === 'c') {
+        keyClip.current = scene.elements.flatMap((el) => (el.anim?.keys || []).filter((k) => selKeys.includes(k.id)).map((k) => ({ elId: el.id, key: k })));
+        clipRef.current = []; return;
+      }
+      if (selKeys.length && mod && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        const list = scene.elements.flatMap((el) => (el.anim?.keys || []).filter((k) => selKeys.includes(k.id)).map((k) => ({ elId: el.id, key: k })));
+        const t0 = Math.min(...list.map((x) => x.key.t)), t1 = Math.max(...list.map((x) => x.key.t));
+        const ids2 = pasteKeys(list, t1 + Math.max(0.25, Math.min(1, (t1 - t0) * 0.25)) - t0);
+        setSelKeys(ids2); return;
+      }
+      if (mod && e.key.toLowerCase() === 'v' && keyClip.current.length) {
+        e.preventDefault();
+        const t0 = Math.min(...keyClip.current.map((x) => x.key.t));
+        setSelKeys(pasteKeys(keyClip.current, time - t0)); return;
       }
       // Ctrl + A: seleciona todos os elementos visíveis e destravados (funciona mesmo sem nada selecionado)
       if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); const all = scene.elements.filter((x) => !x.hidden && !x.locked).map((x) => x.id); if (all.length) { setSelIds(all); setSel(all[all.length - 1]); } return; }
@@ -925,7 +973,7 @@ export default function PumpScreen() {
       }
       if (!selected) return;
       if (mod && e.key.toLowerCase() === 'g') { e.preventDefault(); groupSel(!e.shiftKey, ids); return; }
-      if (mod && e.key.toLowerCase() === 'c') { clipRef.current = scene.elements.filter((x) => ids.includes(x.id)); return; }
+      if (mod && e.key.toLowerCase() === 'c') { clipRef.current = scene.elements.filter((x) => ids.includes(x.id)); keyClip.current = []; return; }
       if (e.altKey && e.shiftKey && e.key.toLowerCase() === 'l') { e.preventDefault(); const lock = !selected.locked; setEls((els) => els.map((x) => (ids.includes(x.id) ? ({ ...x, locked: lock } as El) : x))); return; }
       if (e.key === ']' || e.key === '[' || e.code === 'BracketRight' || e.code === 'BracketLeft') {
         // ] e [ (com ou sem Ctrl) sobem ou descem uma camada; com Ctrl + Alt, vão direto para o topo ou para o fundo
@@ -950,13 +998,13 @@ export default function PumpScreen() {
         e.preventDefault();
         const d = e.shiftKey ? 10 : 1; const b = boxAt(selected, time);
         const dx = e.key === 'ArrowLeft' ? -d : e.key === 'ArrowRight' ? d : 0, dy = e.key === 'ArrowUp' ? -d : e.key === 'ArrowDown' ? d : 0;
-        if (ids.length > 1) setEls((els) => els.map((x) => (ids.includes(x.id) && !x.locked ? (animated(x) ? setKey(x, time, { x: poseAt(x, time).x + dx, y: poseAt(x, time).y + dy }) : ({ ...x, x: x.x + dx, y: x.y + dy } as El)) : x)));
+        if (ids.length > 1) setEls((els) => els.map((x) => (ids.includes(x.id) && !x.locked ? (animated(x) ? poseEdit(x, time, { x: poseAt(x, time).x + dx, y: poseAt(x, time).y + dy }) : ({ ...x, x: x.x + dx, y: x.y + dy } as El)) : x)));
         else setPose(selected.id, { x: b.x + dx, y: b.y + dy });
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selected, selKey, hist, remove, duplicate, add, reorder, patch, setPose, time, ids, pickEl, setEls, scene.elements, cloneEls, orderIds, groupSel]);
+  }, [selected, selKey, selKeys, hist, remove, duplicate, add, reorder, patch, setPose, time, ids, pickEl, setEls, scene.elements, cloneEls, orderIds, groupSel]);
 
   const toggleSend = async (on: boolean) => {
     if (on && !status?.admin && status?.needsSetup !== false) {
@@ -1003,7 +1051,7 @@ export default function PumpScreen() {
 
   // ---------- alinhar, distribuir e ordenar (menu do botão direito) ----------
   /** Move o elemento para (x, y): com animação, grava no quadro-chave do segundo atual. */
-  const moved = (el: El, x: number, y: number): El => (animated(el) ? setKey(el, time, { x, y }) : ({ ...el, x: Math.round(x), y: Math.round(y) } as El));
+  const moved = (el: El, x: number, y: number): El => (animated(el) ? poseEdit(el, time, { x, y }) : ({ ...el, x: Math.round(x), y: Math.round(y) } as El));
   type AlignKind = 'left' | 'hcenter' | 'right' | 'top' | 'vcenter' | 'bottom';
   const align = useCallback((kind: AlignKind) => {
     const list = scene.elements.filter((e) => ids.includes(e.id) && !e.locked);
@@ -1203,7 +1251,7 @@ export default function PumpScreen() {
           </div>
           <Timeline project={project} scene={scene} time={time} setTime={(t) => { setTime(t); if (playing && !playAll) setPlaying(false); }}
             playing={playing} setPlaying={setPlaying} playAll={playAll} setPlayAll={(v) => { setPlayAll(v); setGlobalMs(0); }} playInfo={playInfo} globalMs={globalMs}
-            sel={sel} selKey={selKey} onSelEl={(id) => pickEl(id)} onSelKey={(elId, keyId, t) => { setSel(elId); setSelKey(keyId); setTime(t); }}
+            sel={sel} selKey={selKey} selKeys={selKeys} setSelKeys={setSelKeys} onSelEl={(id) => pickEl(id)} onSelKey={(elId, keyId, t) => { setSel(elId); setSelKey(keyId); setTime(t); }}
             set={set} setEls={setEls} onSelectScene={selectScene} onAddScene={addScene} onDuplicateScene={duplicateScene} onDeleteScene={deleteScene} onMoveScene={moveScene} />
         </div>
 
@@ -1387,7 +1435,7 @@ function Stage({ project, scene, time, globalMs, sel, ids, onSel, onSelMany, onC
       if (e.id !== el0.id) return e;
       const { w, h, size, labelSize, ...p } = pose;
       let n: El = { ...e, ...(w !== undefined ? { w, h } : {}), ...(size !== undefined ? { size, labelSize } : {}) } as El;
-      if (animated(e)) n = setKey(n, time, p);
+      if (animated(e)) n = poseEdit(n, time, p);
       else n = { ...n, ...p } as El;
       return n;
     }), false);
@@ -1475,7 +1523,7 @@ function Stage({ project, scene, time, globalMs, sel, ids, onSel, onSelMany, onC
         // textos, legendas e espessuras acompanham quando o grupo cresce pelos cantos
         for (const key of ['size', 'labelSize', 'thickness']) if (typeof src[key] === 'number') n[key] = Math.max(1, Math.round(src[key] * k));
         const px = nx + (g.b.x - g0.x) * kx, py = ny + (g.b.y - g0.y) * ky;
-        n = animated(el) ? setKey(n as El, time, { x: px, y: py }) : { ...n, x: Math.round(px), y: Math.round(py) };
+        n = animated(el) ? poseEdit(n as El, time, { x: px, y: py }) : { ...n, x: Math.round(px), y: Math.round(py) };
         return n as El;
       }), false);
       return;
@@ -1497,7 +1545,7 @@ function Stage({ project, scene, time, globalMs, sel, ids, onSel, onSelMany, onC
       setEls((els) => els.map((el) => {
         const g = drag.group.find((k) => k.el.id === el.id); if (!g) return el;
         const pose = { x: Math.round(g.b.x + ox), y: Math.round(g.b.y + oy) };
-        return animated(el) ? setKey(el, time, pose) : ({ ...el, ...pose } as El);
+        return animated(el) ? poseEdit(el, time, pose) : ({ ...el, ...pose } as El);
       }), false);
     } else if (drag.kind === 'resize') {
       // a mudança é feita nos eixos do próprio elemento (funciona girado), e o canto oposto fica parado
@@ -1556,6 +1604,8 @@ function Stage({ project, scene, time, globalMs, sel, ids, onSel, onSelMany, onC
   const sb = selected ? boxAt(selected, time) : null;
   const S = (v: number) => v * z;
   const recording = animated(selected) && globalMs === null;
+  // quadros-chave do elemento escolhido que estão selecionados na linha do tempo (só eles mudam ao mover)
+  const editingKeys = recording ? (selected!.anim?.keys || []).filter((k) => keySel.includes(k.id)).length : 0;
 
   return (
     <div ref={wrap} className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden"
@@ -1677,9 +1727,9 @@ function Stage({ project, scene, time, globalMs, sel, ids, onSel, onSelMany, onC
         </div>
       </div>
       {recording && (
-        <span className="pointer-events-none absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-[#f43f5e]/15 px-2 py-0.5 text-[11px] font-medium text-[#f43f5e] backdrop-blur">
-          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#f43f5e]" />
-          {tr("Gravando key-frame no segundo {0}", fmtSec(time))}
+        <span className={cx('pointer-events-none absolute left-3 top-3 flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium backdrop-blur', editingKeys ? 'bg-[#f43f5e]/15 text-[#f43f5e]' : 'bg-black/40 text-muted')}>
+          {editingKeys ? <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#f43f5e]" /> : <Diamond size={10} />}
+          {editingKeys === 1 ? tr("Mover muda o quadro-chave escolhido") : editingKeys > 1 ? tr("Mover muda os {0} quadros-chave escolhidos", editingKeys) : tr("Mover leva a animação inteira junto")}
         </span>
       )}
     </div>
@@ -1690,16 +1740,21 @@ function Stage({ project, scene, time, globalMs, sel, ids, onSel, onSelMany, onC
 function Timeline(props: {
   project: Project; scene: Scene; time: number; setTime: (t: number) => void; playing: boolean; setPlaying: (v: boolean | ((p: boolean) => boolean)) => void;
   playAll: boolean; setPlayAll: (v: boolean) => void; playInfo: ReturnType<typeof timelineAt> | null; globalMs: number;
-  sel: string | null; selKey: string | null; onSelEl: (id: string) => void; onSelKey: (elId: string, keyId: string, t: number) => void;
+  sel: string | null; selKey: string | null; selKeys: string[]; setSelKeys: (ids: string[]) => void; onSelEl: (id: string) => void; onSelKey: (elId: string, keyId: string, t: number) => void;
   set: SetP; setEls: (fn: (els: El[]) => El[], commit?: boolean) => void;
   onSelectScene: (id: string) => void; onAddScene: () => void; onDuplicateScene: (id: string) => void; onDeleteScene: (id: string) => void; onMoveScene: (id: string, to: number) => void;
 }) {
-  const { project, scene, time, setTime, playing, setPlaying, playAll, setPlayAll, playInfo, sel, selKey } = props;
+  const { project, scene, time, setTime, playing, setPlaying, playAll, setPlayAll, playInfo, sel, selKeys, setSelKeys } = props;
   const dur = sceneDuration(project, scene);
   const lane = useRef<HTMLDivElement>(null);
   const [laneW, setLaneW] = useState(600);
   const [scrub, setScrub] = useState(false);
-  const [keyDrag, setKeyDrag] = useState<{ elId: string; keyId: string; base: Project } | null>(null);
+  // arrasto de quadros-chave: todos os escolhidos andam juntos; com Alt, as cópias andam e os originais ficam
+  const [keyDrag, setKeyDrag] = useState<{ t0: number; orig: Record<string, number>; base: Project } | null>(null);
+  // área tracejada para escolher quadros-chave (posições em pixels dentro das trilhas)
+  const [marq, setMarq] = useState<{ x0: number; y0: number; x1: number; y1: number; add: boolean; prev: string[] } | null>(null);
+  const tracks = useRef<HTMLDivElement>(null);
+  const anchor = useRef<{ elId: string; t: number } | null>(null);
   const [dragScene, setDragScene] = useState<string | null>(null);
   const projRef = useRef(project); projRef.current = project;
   // altura da linha do tempo: arraste a borda de cima para mudar (fica salva neste computador)
@@ -1722,15 +1777,76 @@ function Timeline(props: {
   const total = project.scenes.reduce((a, s) => a + sceneDuration(project, s), 0);
 
   const onLaneDown = (e: React.PointerEvent) => { try { (e.target as HTMLElement).setPointerCapture(e.pointerId); } catch { /* ponteiro simulado ou já solto */ } setScrub(true); setTime(snapT(tAt(e.clientX))); };
+  const ROW = 28; // altura de cada trilha (h-7)
+  const rows = [...scene.elements].reverse();
+  const keysIn = (m: { x0: number; y0: number; x1: number; y1: number }) => {
+    const xa = Math.min(m.x0, m.x1), xb = Math.max(m.x0, m.x1), ya = Math.min(m.y0, m.y1), yb = Math.max(m.y0, m.y1);
+    const out: string[] = [];
+    rows.forEach((el, i) => { const cy = i * ROW + ROW / 2; if (cy < ya - 6 || cy > yb + 6) return; for (const k of el.anim?.keys || []) { const x = Math.min(k.t, dur) * pps; if (x >= xa - 6 && x <= xb + 6) out.push(k.id); } });
+    return out;
+  };
+  const trackPos = (e: React.PointerEvent | PointerEvent) => { const r = tracks.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top + tracks.current!.scrollTop }; };
+  const onTracksDown = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    try { (e.target as HTMLElement).setPointerCapture(e.pointerId); } catch { /* */ }
+    const p = trackPos(e);
+    setMarq({ x0: p.x, y0: p.y, x1: p.x, y1: p.y, add: e.ctrlKey || e.metaKey || e.shiftKey, prev: selKeys });
+  };
+  const onKeyDown = (e: React.PointerEvent, el: El, k: Key) => {
+    e.stopPropagation(); if (e.button !== 0) return;
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod) { setSelKeys(selKeys.includes(k.id) ? selKeys.filter((x) => x !== k.id) : [...selKeys, k.id]); anchor.current = { elId: el.id, t: k.t }; return; }
+    if (e.shiftKey && anchor.current) {
+      // do quadro-chave anterior até este: todos os quadros-chave entre os dois tempos (nas trilhas entre os dois também)
+      const ia = rows.findIndex((r) => r.id === anchor.current!.elId), ib = rows.findIndex((r) => r.id === el.id);
+      const t0 = Math.min(anchor.current.t, k.t), t1 = Math.max(anchor.current.t, k.t);
+      const range = rows.slice(Math.min(ia, ib), Math.max(ia, ib) + 1).flatMap((r) => (r.anim?.keys || []).filter((x) => x.t >= t0 - 0.001 && x.t <= t1 + 0.001).map((x) => x.id));
+      setSelKeys([...new Set([...selKeys, ...range])]); return;
+    }
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    let chosen = selKeys.includes(k.id) ? selKeys : [k.id];
+    props.onSelKey(el.id, k.id, k.t);
+    anchor.current = { elId: el.id, t: k.t };
+    const base = projRef.current;
+    // tempo de partida de cada quadro-chave
+    const tOf: Record<string, number> = {};
+    for (const x of scene.elements) for (const q of x.anim?.keys || []) tOf[q.id] = q.t;
+    if (e.altKey) {
+      // Alt + arrastar: duplica os quadros-chave escolhidos e arrasta as cópias (os originais ficam no lugar)
+      const map: Record<string, string> = {};
+      const extra = new Map<string, Key[]>();
+      for (const x of scene.elements) {
+        const add = (x.anim?.keys || []).filter((q) => chosen.includes(q.id)).map((q) => { const id = uid(); map[q.id] = id; tOf[id] = q.t; return { ...q, id }; });
+        if (add.length) extra.set(x.id, add);
+      }
+      props.setEls((els) => els.map((x) => (extra.has(x.id) && x.anim ? ({ ...x, anim: { ...x.anim, keys: sortKeys([...x.anim.keys, ...extra.get(x.id)!]) } } as El) : x)), false);
+      chosen = chosen.map((id) => map[id] || id);
+    }
+    setSelKeys(chosen);
+    const orig: Record<string, number> = {};
+    for (const id of chosen) if (tOf[id] !== undefined) orig[id] = tOf[id];
+    setKeyDrag({ t0: tAt(e.clientX), orig, base });
+  };
   const onLaneMove = (e: React.PointerEvent) => {
     if (scrub) setTime(snapT(tAt(e.clientX)));
+    if (marq) { const p = trackPos(e); const m = { ...marq, x1: p.x, y1: p.y }; setMarq(m); const got = keysIn(m); setSelKeys(m.add ? [...new Set([...m.prev, ...got])] : got); }
     if (keyDrag) {
-      const t = snapT(tAt(e.clientX));
-      props.setEls((els) => els.map((el) => (el.id === keyDrag.elId && el.anim ? { ...el, anim: { ...el.anim, preset: undefined, keys: sortKeys(el.anim.keys.map((k) => (k.id === keyDrag.keyId ? { ...k, t } : k))) } } as El : el)), false);
-      setTime(t);
+      const dt = snapT(tAt(e.clientX) - keyDrag.t0);
+      props.setEls((els) => els.map((el) => {
+        if (!el.anim || !el.anim.keys.some((k) => keyDrag.orig[k.id] !== undefined)) return el;
+        return { ...el, anim: { ...el.anim, preset: undefined, keys: sortKeys(el.anim.keys.map((k) => (keyDrag.orig[k.id] !== undefined ? { ...k, t: Math.max(0, Math.min(dur, Math.round((keyDrag.orig[k.id] + dt) * 100) / 100)) } : k))) } } as El;
+      }), false);
     }
   };
-  const onLaneUp = () => { if (keyDrag) props.set((p) => p, true, keyDrag.base); setScrub(false); setKeyDrag(null); };
+  const onLaneUp = (e: React.PointerEvent) => {
+    if (keyDrag) props.set((p) => p, true, keyDrag.base);
+    if (marq) {
+      // clique sem arrastar na trilha: leva a agulha para esse segundo e tira a seleção dos quadros-chave
+      if (Math.abs(marq.x1 - marq.x0) < 4 && Math.abs(marq.y1 - marq.y0) < 4) { setTime(snapT(tAt(e.clientX))); if (!marq.add) setSelKeys([]); }
+      setMarq(null);
+    }
+    setScrub(false); setKeyDrag(null);
+  };
 
   return (
     <div className="relative flex min-h-[200px] shrink-0 flex-col overflow-hidden border-t border-line bg-surface/60 backdrop-blur" style={{ height, maxHeight: '55%' }}>
@@ -1822,17 +1938,21 @@ function Timeline(props: {
                 <div className="absolute bottom-0 left-0 h-1 rounded-r bg-gradient-to-r from-accent/70 to-transparent" style={{ width: (sceneTransition(project, scene).ms / 1000) * pps }} title={tr("Transição de entrada")} />
               )}
             </div>
-            <div className="overflow-y-auto" style={{ maxHeight: 'calc(100% - 24px)' }} onPointerDown={onLaneDown}>
+            <div ref={tracks} className="relative overflow-y-auto" style={{ maxHeight: 'calc(100% - 24px)' }} onPointerDown={onTracksDown}>
+              {marq && (Math.abs(marq.x1 - marq.x0) > 3 || Math.abs(marq.y1 - marq.y0) > 3) && (
+                <div className="pointer-events-none absolute z-20 rounded-sm border border-dashed border-[#f43f5e] bg-[#f43f5e]/10"
+                  style={{ left: Math.min(marq.x0, marq.x1), top: Math.min(marq.y0, marq.y1), width: Math.abs(marq.x1 - marq.x0), height: Math.abs(marq.y1 - marq.y0) }} />
+              )}
               {[...scene.elements].reverse().map((e) => (
                 <div key={e.id} className={cx('relative h-7 border-b border-line/50', sel === e.id && 'bg-accent-soft/40')}>
-                  <div className={cx('absolute inset-y-1.5 left-0 right-0 rounded-md', animated(e) ? 'bg-accent/15 ring-1 ring-accent/25' : 'bg-surface-2')} onPointerDown={(ev) => { props.onSelEl(e.id); void ev; }}>
+                  <div className={cx('absolute inset-y-1.5 left-0 right-0 rounded-md', animated(e) ? 'bg-accent/15 ring-1 ring-accent/25' : 'bg-surface-2')} onPointerDown={() => props.onSelEl(e.id)}>
                     {e.anim?.loop && e.anim.loop !== 'none' && <span className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-accent/70"><Repeat size={11} /></span>}
                   </div>
                   {e.anim?.keys.map((k) => (
-                    <div key={k.id} title={tr("Quadro-chave em {0} s. Arraste para mudar o tempo.", fmtSec(k.t, 2))}
-                      onPointerDown={(ev) => { ev.stopPropagation(); (ev.target as HTMLElement).setPointerCapture(ev.pointerId); props.onSelKey(e.id, k.id, k.t); setKeyDrag({ elId: e.id, keyId: k.id, base: projRef.current }); }}
+                    <div key={k.id} title={tr("Quadro-chave em {0} s. Arraste para mudar o tempo. Ctrl escolhe vários, Shift escolhe um intervalo e Alt + arrastar duplica.", fmtSec(k.t, 2))}
+                      onPointerDown={(ev) => onKeyDown(ev, e, k)}
                       className={cx('absolute top-1/2 h-[11px] w-[11px] -translate-x-1/2 -translate-y-1/2 rotate-45 cursor-ew-resize rounded-[2px] border transition-transform hover:scale-125',
-                        selKey === k.id ? 'border-white bg-[#f43f5e] shadow-[0_0_8px_#f43f5e]' : 'border-black/40 bg-accent')}
+                        selKeys.includes(k.id) ? 'border-white bg-[#f43f5e] shadow-[0_0_8px_#f43f5e]' : 'border-black/40 bg-accent')}
                       style={{ left: Math.min(k.t, dur) * pps }} />
                   ))}
                 </div>
@@ -2237,7 +2357,7 @@ function Inspector({ el, project, time, selKey, onSelKey, onPatch, onPose, onDel
         ) : (
           <Button size="sm" className="w-full" icon={<Diamond size={13} />} onClick={() => P((x: El) => setKey(x, time, {}))}>{tr("Animar com quadros-chave")}</Button>
         )}
-        <p className="text-[11px] leading-relaxed text-faint">{tr("Com a animação ligada, mova a agulha na linha do tempo e mude o elemento na tela. O editor grava um quadro-chave nesse segundo.")}</p>
+        <p className="text-[11px] leading-relaxed text-faint">{tr("Para mudar um quadro-chave, clique nele na linha do tempo e mexa o elemento. Sem quadro-chave escolhido, mover o elemento leva a animação inteira junto. Para criar um quadro-chave novo, aperte K.")}</p>
       </Section>
 
     </>

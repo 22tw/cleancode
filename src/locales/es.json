@@ -3137,5 +3137,10 @@
   "Clique de novo para apagar. Não dá para desfazer.": "Haz clic otra vez para borrar. No se puede deshacer.",
   "Clique de novo na lixeira para apagar {0}. Não dá para desfazer.": "Haz clic otra vez en la papelera para borrar {0}. No se puede deshacer.",
   "O projeto {0} foi apagado.": "El proyecto {0} se borró.",
-  "Abrir a pasta dos projetos": "Abrir la carpeta de proyectos"
+  "Abrir a pasta dos projetos": "Abrir la carpeta de proyectos",
+  "Para mudar um quadro-chave, clique nele na linha do tempo e mexa o elemento. Sem quadro-chave escolhido, mover o elemento leva a animação inteira junto. Para criar um quadro-chave novo, aperte K.": "Para cambiar un fotograma clave, haz clic en él en la línea de tiempo y mueve el elemento. Sin fotograma clave elegido, mover el elemento lleva toda la animación con él. Para crear un fotograma clave nuevo, pulsa K.",
+  "Quadro-chave em {0} s. Arraste para mudar o tempo. Ctrl escolhe vários, Shift escolhe um intervalo e Alt + arrastar duplica.": "Fotograma clave en {0} s. Arrastra para cambiar el tiempo. Ctrl elige varios, Shift elige un intervalo y Alt + arrastrar duplica.",
+  "Mover muda o quadro-chave escolhido": "Mover cambia el fotograma clave elegido",
+  "Mover muda os {0} quadros-chave escolhidos": "Mover cambia los {0} fotogramas clave elegidos",
+  "Mover leva a animação inteira junto": "Mover lleva toda la animación con él"
 }

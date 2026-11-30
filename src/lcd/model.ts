@@ -184,6 +184,23 @@ export function setKey(el: El, t: number, pose: Partial<Pose>, ease: Ease = 'eas
   return { ...el, anim: { ...a, keys, preset: undefined } } as El;
 }
 
+/**
+ * Muda a posição de um elemento animado sem criar quadro-chave: a diferença entre a pose nova e a pose atual (no segundo t)
+ * é somada aos quadros-chave. Com only, só esses quadros-chave mudam; sem only, a animação inteira vai junto.
+ */
+export function shiftKeys(el: El, t: number, pose: Partial<Pose>, only?: string[]): El {
+  if (!el.anim) return { ...el, ...pose } as El;
+  const cur = poseAt(el, t);
+  const dx = pose.x !== undefined ? pose.x - cur.x : 0, dy = pose.y !== undefined ? pose.y - cur.y : 0;
+  const dr = pose.rot !== undefined ? pose.rot - cur.rot : 0, dop = pose.opacity !== undefined ? pose.opacity - cur.opacity : 0;
+  const ks = pose.scale !== undefined && cur.scale ? pose.scale / cur.scale : 1;
+  const keys = el.anim.keys.map((k) => (!only || only.includes(k.id)
+    ? { ...k, x: k.x + dx, y: k.y + dy, rot: k.rot + dr, opacity: Math.max(0, Math.min(1, k.opacity + dop)), scale: Math.max(0.01, k.scale * ks) } : k));
+  const n = { ...el, anim: { ...el.anim, keys } } as El;
+  if (!only) { n.x = Math.round(el.x + dx); n.y = Math.round(el.y + dy); }
+  return n;
+}
+
 /** Animações prontas. Elas criam os quadros-chave a partir da posição atual do elemento. */
 export const PRESETS: { id: string; label: string; group: 'in' | 'loop' }[] = [
   { id: 'slideL', label: tr("Entrar pela esquerda"), group: 'in' },

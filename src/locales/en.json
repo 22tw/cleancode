@@ -3318,5 +3318,10 @@
  "Clique de novo para apagar. Não dá para desfazer.": "Click again to delete. This cannot be undone.",
  "Clique de novo na lixeira para apagar {0}. Não dá para desfazer.": "Click the trash can again to delete {0}. This cannot be undone.",
  "O projeto {0} foi apagado.": "The project {0} was deleted.",
- "Abrir a pasta dos projetos": "Open the projects folder"
+ "Abrir a pasta dos projetos": "Open the projects folder",
+ "Para mudar um quadro-chave, clique nele na linha do tempo e mexa o elemento. Sem quadro-chave escolhido, mover o elemento leva a animação inteira junto. Para criar um quadro-chave novo, aperte K.": "To change a keyframe, click it on the timeline and move the element. With no keyframe selected, moving the element takes the whole animation with it. To create a new keyframe, press K.",
+ "Quadro-chave em {0} s. Arraste para mudar o tempo. Ctrl escolhe vários, Shift escolhe um intervalo e Alt + arrastar duplica.": "Keyframe at {0} s. Drag to change the time. Ctrl picks several, Shift picks a range and Alt + drag duplicates.",
+ "Mover muda o quadro-chave escolhido": "Moving changes the selected keyframe",
+ "Mover muda os {0} quadros-chave escolhidos": "Moving changes the {0} selected keyframes",
+ "Mover leva a animação inteira junto": "Moving takes the whole animation along"
 }
