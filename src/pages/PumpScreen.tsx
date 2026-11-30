@@ -457,6 +457,112 @@ function BgThumb({ id, width, project }: { id: string; width: number; project: P
   return <canvas ref={ref} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)} style={{ width, height: h }} className="block" />;
 }
 
+/** Imagens e GIFs usados no projeto, em base64, para salvar o projeto num arquivo só. */
+async function packMedia(project: Project) {
+  const media: Record<string, string> = {};
+  const ids = project.scenes.flatMap((s) => [s.bg.media, ...s.elements.map((e) => (e.type === 'image' ? e.media : ''))]).filter(Boolean);
+  for (const id of new Set(ids)) {
+    const data = await cc.lcdMedia(id);
+    if (data) { let bin = ''; const u = new Uint8Array(data); for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode(...u.subarray(i, i + 0x8000)); media[id] = btoa(bin); }
+  }
+  return media;
+}
+/** Lê um arquivo de projeto: guarda as imagens dele na pasta do editor e devolve o projeto apontando para elas. */
+async function unpackProject(j: any): Promise<Project | null> {
+  const map: Record<string, string> = {};
+  for (const [id, b64] of Object.entries<string>(j?.media || {})) {
+    const bin = atob(b64); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    const r = await cc.lcdAddMedia(id, u.buffer);
+    if ('id' in r) map[id] = r.id;
+  }
+  const p = normalize(j?.project || j?.layout || j);
+  if (!p) return null;
+  return { ...p, scenes: p.scenes.map((s) => ({ ...s, bg: { ...s.bg, media: map[s.bg.media] || s.bg.media }, elements: s.elements.map((e) => (e.type === 'image' ? { ...e, media: map[e.media] || e.media } : e)) })) };
+}
+/** Miniatura da primeira tela do projeto (imagem JPEG pequena). */
+function projectThumb(project: Project) {
+  const c = document.createElement('canvas'); c.width = 240; c.height = Math.round(240 * project.height / project.width);
+  const g = c.getContext('2d')!; g.scale(c.width / project.width, c.height / project.height);
+  try { drawScene(g, project, project.scenes[0], 1.5, performance.now()); } catch { /* */ }
+  return c.toDataURL('image/jpeg', 0.82);
+}
+
+/** Aba Projetos: salva o projeto inteiro (todas as telas, animações e transições) em Documentos e abre os salvos. */
+function Projects({ project, width, onOpen }: { project: Project; width: number; onOpen: (p: Project) => void }) {
+  const { toast } = useApp();
+  type Meta = { id: string; name: string; savedAt: number; scenes: number; thumb: string };
+  const [list, setList] = useState<Meta[]>([]);
+  const [current, setCurrent] = useState<{ id: string; name: string } | null>(() => { try { return JSON.parse(localStorage.getItem('cc.lcd.projAtual') || 'null'); } catch { return null; } });
+  const [name, setName] = useState(current?.name || project.name);
+  const [busy, setBusy] = useState(false);
+  const [confirmDel, setConfirmDel] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const refresh = () => cc.lcdProjList().then(setList).catch(() => setList([]));
+  useEffect(() => { refresh(); }, []);
+  const remember = (m: { id: string; name: string } | null) => { setCurrent(m); try { localStorage.setItem('cc.lcd.projAtual', JSON.stringify(m)); } catch { /* */ } };
+  const save = async (asNew: boolean) => {
+    setBusy(true);
+    try {
+      const nm = name.trim() || project.name || tr("Projeto sem nome");
+      const r = await cc.lcdProjSave(asNew ? null : current?.id || null, { name: nm, thumb: projectThumb(project), project: { ...project, name: nm }, media: await packMedia(project) });
+      if ('error' in r) toast(tr("Não deu para salvar o projeto: {0}", r.error), 'error');
+      else { remember(r); setName(r.name); toast(tr("O projeto {0} foi salvo em Documentos.", r.name)); await refresh(); }
+    } finally { setBusy(false); }
+  };
+  const open = async (m: Meta, copy = false) => {
+    const j = await cc.lcdProjLoad(m.id); const p = j ? await unpackProject(j) : null;
+    if (!p) { toast(tr("Esse arquivo não é um projeto da tela da bomba."), 'error'); return; }
+    if (copy) {
+      const nm = tr("{0} (cópia)", m.name);
+      const r = await cc.lcdProjSave(null, { name: nm, thumb: m.thumb, project: { ...p, name: nm }, media: j.media || {} });
+      if (!('error' in r)) { toast(tr("O projeto {0} foi duplicado.", m.name)); await refresh(); }
+      return;
+    }
+    onOpen(p); remember({ id: m.id, name: m.name }); setName(m.name);
+    toast(tr("O projeto {0} foi aberto. Para voltar ao anterior, use Ctrl+Z.", m.name));
+  };
+  const cols = width >= 330 ? 2 : 1;
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="space-y-2 px-3 pb-3 pt-3">
+        <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder={tr("Nome do projeto")} />
+        <div className="flex gap-1.5">
+          <Button size="sm" className="flex-1" disabled={busy} onClick={() => save(false)}>{current ? tr("Salvar") : tr("Salvar projeto")}</Button>
+          {current && <Button size="sm" variant="ghost" disabled={busy} onClick={() => save(true)}>{tr("Salvar como novo")}</Button>}
+        </div>
+        <p className="text-[11px] leading-relaxed text-faint">{current ? tr("Salvar troca o arquivo de {0} pela versão atual, com todas as telas.", current.name) : tr("Salva todas as telas, as animações e as transições num arquivo em Documentos.")}</p>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+        {!list.length && <p className="px-1 py-6 text-center text-[12px] leading-relaxed text-muted">{tr("Nenhum projeto salvo ainda. Dê um nome e clique em Salvar projeto.")}</p>}
+        <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+          {list.map((m) => (
+            <div key={m.id} className={cx('overflow-hidden rounded-xl border bg-surface-2/40', current?.id === m.id ? 'border-accent' : 'border-line')}>
+              <button type="button" onClick={() => open(m)} title={tr("Abrir este projeto")} className="block w-full bg-black/40">
+                {m.thumb ? <img src={m.thumb} alt="" className="block aspect-[4/3] w-full object-cover" /> : <div className="aspect-[4/3] w-full" />}
+              </button>
+              <div className="space-y-1 p-2">
+                {renaming === m.id
+                  ? <input autoFocus className={cx(inputCls, 'h-7')} defaultValue={m.name} onBlur={async (e) => { setRenaming(null); if (e.target.value.trim() && e.target.value !== m.name) { await cc.lcdProjRename(m.id, e.target.value); if (current?.id === m.id) { remember({ id: m.id, name: e.target.value.trim() }); setName(e.target.value.trim()); } refresh(); } }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setRenaming(null); }} />
+                  : <div className="break-words text-[12.5px] font-semibold leading-tight">{m.name}</div>}
+                <div className="text-[11px] text-faint">{tr("{0} telas", m.scenes)} · {new Date(m.savedAt).toLocaleString(LOCALE, { dateStyle: 'short', timeStyle: 'short' })}</div>
+                <div className="flex gap-1 pt-0.5">
+                  <Button size="sm" variant="ghost" className="flex-1" onClick={() => open(m)}>{tr("Abrir")}</Button>
+                  <Button size="sm" variant="ghost" icon={<Pencil size={13} />} title={tr("Renomear")} onClick={() => setRenaming(m.id)} />
+                  <Button size="sm" variant="ghost" icon={<Copy size={13} />} title={tr("Duplicar")} onClick={() => open(m, true)} />
+                  <Button size="sm" variant="ghost" icon={<Trash2 size={13} />} title={confirmDel === m.id ? tr("Clique de novo para apagar. Não dá para desfazer.") : tr("Apagar")}
+                    className={confirmDel === m.id ? 'text-danger' : ''}
+                    onClick={async () => { if (confirmDel !== m.id) { setConfirmDel(m.id); toast(tr("Clique de novo na lixeira para apagar {0}. Não dá para desfazer.", m.name)); setTimeout(() => setConfirmDel((c) => (c === m.id ? null : c)), 4000); return; } setConfirmDel(null); await cc.lcdProjDelete(m.id); if (current?.id === m.id) remember(null); toast(tr("O projeto {0} foi apagado.", m.name)); refresh(); }} />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+        <button type="button" onClick={() => cc.lcdProjFolder()} className="mt-3 w-full rounded-lg py-1.5 text-[11.5px] text-muted transition hover:bg-hover hover:text-fg">{tr("Abrir a pasta dos projetos")}</button>
+      </div>
+    </div>
+  );
+}
+
 /** Biblioteca: elementos, modelos prontos e fundos animados, em seções que abrem e fecham (várias podem ficar abertas). */
 function Library({ project, width, onAdd, onPickImage, onApplyBg, currentBg }: { project: Project; width: number; onAdd: (els: El[]) => void; onPickImage: () => void; onApplyBg: (id: string) => void; currentBg?: string }) {
   const [open, setOpen] = useState<WidgetCat[]>(() => { try { return JSON.parse(localStorage.getItem('cc.lcd.open') || '["gauge"]'); } catch { return ['gauge']; } });
@@ -466,7 +572,6 @@ function Library({ project, width, onAdd, onPickImage, onApplyBg, currentBg }: {
   const toggle = (c: WidgetCat) => setOpen((o) => { const n = o.includes(c) ? o.filter((x) => x !== c) : [...o, c]; localStorage.setItem('cc.lcd.open', JSON.stringify(n)); return n; });
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="px-4 pb-2 pt-3 text-[11px] font-semibold uppercase tracking-wide text-faint">{tr("Biblioteca")}</div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
         {CATS.map((cat) => {
           const list = all.filter((w) => w.cat === cat);
@@ -617,6 +722,8 @@ export default function PumpScreen() {
   const [, setTick] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const importInput = useRef<HTMLInputElement>(null);
+  const [leftTab, setLeftTabState] = useState<'lib' | 'proj'>(() => (localStorage.getItem('cc.lcd.aba') === 'proj' ? 'proj' : 'lib'));
+  const setLeftTab = (k: 'lib' | 'proj') => { setLeftTabState(k); try { localStorage.setItem('cc.lcd.aba', k); } catch { /* */ } };
   const replaceTarget = useRef<string | null>(null);
 
   const scene = project.scenes.find((s) => s.id === sceneId) || project.scenes[0];
@@ -960,12 +1067,7 @@ export default function PumpScreen() {
   const contextRef = useRef(contextMenu); contextRef.current = contextMenu;
 
   const exportProject = async () => {
-    const media: Record<string, string> = {};
-    const ids = project.scenes.flatMap((s) => [s.bg.media, ...s.elements.map((e) => (e.type === 'image' ? e.media : ''))]).filter(Boolean);
-    for (const id of new Set(ids)) {
-      const data = await cc.lcdMedia(id);
-      if (data) { let bin = ''; const u = new Uint8Array(data); for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode(...u.subarray(i, i + 0x8000)); media[id] = btoa(bin); }
-    }
+    const media = await packMedia(project);
     const blob = new Blob([JSON.stringify({ cleancodeLcd: 2, project, media })], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = (project.name || 'projeto').replace(/[\\/:*?"<>|]/g, '') + '.cclcd.json'; a.click();
@@ -973,16 +1075,8 @@ export default function PumpScreen() {
   };
   const importProject = async (f: File) => {
     try {
-      const j = JSON.parse(await f.text());
-      const map: Record<string, string> = {};
-      for (const [id, b64] of Object.entries<string>(j.media || {})) {
-        const bin = atob(b64); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-        const r = await cc.lcdAddMedia(id, u.buffer);
-        if ('id' in r) map[id] = r.id;
-      }
-      let p = normalize(j.project || j.layout || j);
+      const p = await unpackProject(JSON.parse(await f.text()));
       if (!p) throw new Error('projeto');
-      p = { ...p, scenes: p.scenes.map((s) => ({ ...s, bg: { ...s.bg, media: map[s.bg.media] || s.bg.media }, elements: s.elements.map((e) => (e.type === 'image' ? { ...e, media: map[e.media] || e.media } : e)) })) };
       set(dev ? fitProject(p, dev.width, dev.height) : p);
       selectScene(p.scenes[0].id);
       toast(tr("O projeto {0} foi importado. Para voltar ao anterior, use Ctrl+Z.", p.name));
@@ -1069,8 +1163,16 @@ export default function PumpScreen() {
         {/* esquerda: biblioteca e camadas (arraste a borda da direita para alargar e a linha do meio para dividir) */}
         <aside className="relative flex shrink-0 flex-col border-r border-line" style={{ width: leftEff }}>
           <ResizeBar side="right" onDown={(e) => startLeft(e, 1)} title={tr("Arraste para mudar a largura do painel")} />
-          <Library project={project} width={leftEff} onAdd={addMany} onPickImage={() => pickImage(null)} currentBg={scene.bg.anim}
-            onApplyBg={(id) => setScene(scene.id, (s2) => ({ ...s2, bg: { ...s2.bg, anim: s2.bg.anim === id ? undefined : id } }))} />
+          <div className="flex gap-1 px-3 pt-3">
+            {(['lib', 'proj'] as const).map((k) => (
+              <button key={k} type="button" onClick={() => setLeftTab(k)}
+                className={cx('h-7 flex-1 rounded-md text-[11.5px] font-semibold uppercase tracking-wide transition', leftTab === k ? 'bg-surface-2 text-fg' : 'text-faint hover:text-fg')}>
+                {k === 'lib' ? tr("Biblioteca") : tr("Projetos")}
+              </button>
+            ))}
+          </div>
+          {leftTab === 'proj' ? <Projects project={project} width={leftEff} onOpen={(p) => { set(dev ? fitProject(p, dev.width, dev.height) : p); selectScene(p.scenes[0].id); }} /> : <Library project={project} width={leftEff} onAdd={addMany} onPickImage={() => pickImage(null)} currentBg={scene.bg.anim}
+            onApplyBg={(id) => setScene(scene.id, (s2) => ({ ...s2, bg: { ...s2.bg, anim: s2.bg.anim === id ? undefined : id } }))} />}
           <div className="relative flex shrink-0 flex-col border-t border-line" style={{ height: layersH }}>
             <ResizeBar side="top" axis="y" onDown={(e) => startLayers(e, -1, 'y')} title={tr("Arraste para mudar a altura das camadas")} />
             <div className="flex items-center gap-1.5 px-4 pb-2 pt-3 text-[11px] font-semibold uppercase tracking-wide text-faint"><Layers size={12} /> {tr("Camadas")}<span className="ml-auto font-normal normal-case tracking-normal">{scene.elements.length}</span></div>

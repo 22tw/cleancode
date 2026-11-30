@@ -9,7 +9,7 @@
 // - A biblioteca da ASUS exige permissão de administrador. Se o app já roda como administrador, ele abre o helper direto.
 //   Senão, o app cria uma vez a tarefa agendada "CleanCodeLcd" (com a sua permissão) e depois só pede para o Windows
 //   rodar essa tarefa, sem perguntar de novo.
-import { app, BrowserWindow, ipcMain } from 'electron';
+import { app, BrowserWindow, ipcMain, shell } from 'electron';
 import { execFile, execFileSync, spawn, ChildProcess } from 'child_process';
 import crypto from 'crypto';
 import fs from 'fs';
@@ -350,6 +350,43 @@ async function status(): Promise<LcdStatus> {
   };
 }
 
+// ---------- projetos salvos (aba Projetos do editor) ----------
+// Ficam em Documentos\CleanCode\Projetos da tela da bomba, um arquivo .cclcd.json por projeto, no mesmo formato do botão
+// de exportar (com as imagens e os GIFs dentro). Assim, a pessoa pode copiar, levar para outro PC ou importar.
+const projDir = () => path.join(app.getPath('documents'), 'CleanCode', 'Projetos da tela da bomba');
+/** Nome de arquivo seguro: sem pastas e sem caracteres especiais. */
+const projFile = (id: string) => (/^[\w\- ().]{1,120}$/u.test(id) && !id.includes('..') ? path.join(projDir(), id + '.cclcd.json') : null);
+function projList() {
+  let names: string[] = [];
+  try { names = fs.readdirSync(projDir()).filter((f) => f.toLowerCase().endsWith('.cclcd.json')); } catch { return []; }
+  const out: { id: string; name: string; savedAt: number; scenes: number; thumb: string }[] = [];
+  for (const f of names) {
+    const id = f.slice(0, -'.cclcd.json'.length), file = path.join(projDir(), f);
+    try {
+      const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const p = j.project || j.layout || j;
+      out.push({ id, name: String(j.name || p?.name || id), savedAt: +j.savedAt || fs.statSync(file).mtimeMs, scenes: Array.isArray(p?.scenes) ? p.scenes.length : 1, thumb: typeof j.thumb === 'string' && j.thumb.startsWith('data:image/') ? j.thumb : '' });
+    } catch { /* arquivo estragado ou de outro programa: fica de fora */ }
+  }
+  return out.sort((a, b) => b.savedAt - a.savedAt);
+}
+function projSave(id: string | null, data: { name: string; thumb: string; project: unknown; media: Record<string, string> }) {
+  fs.mkdirSync(projDir(), { recursive: true });
+  const name = String(data.name || '').trim().slice(0, 80) || t("Projeto sem nome");
+  let file = id ? projFile(id) : null;
+  if (!file) {
+    // arquivo novo: o nome do projeto, sem caracteres que o Windows não aceita, e um número se já existir
+    const base = name.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'projeto';
+    let n = 1; id = base;
+    while (fs.existsSync(path.join(projDir(), id + '.cclcd.json'))) id = `${base} (${++n})`;
+    file = projFile(id)!;
+  }
+  const tmp = file + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify({ cleancodeLcd: 2, name, savedAt: Date.now(), thumb: data.thumb || '', project: data.project, media: data.media || {} }));
+  fs.renameSync(tmp, file);
+  return { id: id!, name };
+}
+
 // ---------- layout e mídias ----------
 function readLayout(): any {
   try { return JSON.parse(fs.readFileSync(layoutFile(), 'utf8')); } catch { return null; }
@@ -475,6 +512,15 @@ export function setupLcd(opts: { url: (hash: string) => { url?: string; file?: s
   ipcMain.handle('lcd:fonts', () => systemFonts());
   ipcMain.on('lcd:sensorRate', (_e, ms: number) => setSensorRate(+ms));
   ipcMain.handle('lcd:getLayout', () => readLayout());
+  ipcMain.handle('lcd:projList', () => projList());
+  ipcMain.handle('lcd:projSave', (_e, id: string | null, data: any) => { try { return projSave(typeof id === 'string' ? id : null, data || {}); } catch (err: any) { return { error: String(err?.message || err) }; } });
+  ipcMain.handle('lcd:projLoad', (_e, id: string) => { const f = projFile(String(id)); if (!f) return null; try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } });
+  ipcMain.handle('lcd:projDelete', (_e, id: string) => { const f = projFile(String(id)); if (!f) return false; try { fs.unlinkSync(f); return true; } catch { return false; } });
+  ipcMain.handle('lcd:projRename', (_e, id: string, name: string) => {
+    const f = projFile(String(id)); if (!f) return false;
+    try { const j = JSON.parse(fs.readFileSync(f, 'utf8')); j.name = String(name || '').trim().slice(0, 80) || j.name; if (j.project && typeof j.project === 'object') j.project.name = j.name; fs.writeFileSync(f, JSON.stringify(j)); return true; } catch { return false; }
+  });
+  ipcMain.handle('lcd:projFolder', () => { fs.mkdirSync(projDir(), { recursive: true }); return shell.openPath(projDir()); });
   ipcMain.handle('lcd:saveLayout', (_e, layout: any) => { writeLayout(layout); return true; });
   ipcMain.handle('lcd:addMedia', (_e, name: string, data: ArrayBuffer) => addMedia(String(name), data));
   ipcMain.handle('lcd:media', (_e, id: string) => readMedia(id));

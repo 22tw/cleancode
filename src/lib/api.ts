@@ -228,6 +228,13 @@ interface CC {
   lcdUpdateHelper(): Promise<{ ok: boolean; message: string }>;
   lcdGetLayout(): Promise<unknown>;
   lcdSaveLayout(layout: unknown): Promise<boolean>;
+  /** projetos salvos em Documentos\\CleanCode\\Projetos da tela da bomba */
+  lcdProjList(): Promise<{ id: string; name: string; savedAt: number; scenes: number; thumb: string }[]>;
+  lcdProjSave(id: string | null, data: { name: string; thumb: string; project: unknown; media: Record<string, string> }): Promise<{ id: string; name: string } | { error: string }>;
+  lcdProjLoad(id: string): Promise<any>;
+  lcdProjDelete(id: string): Promise<boolean>;
+  lcdProjRename(id: string, name: string): Promise<boolean>;
+  lcdProjFolder(): Promise<string>;
   lcdAddMedia(name: string, data: ArrayBuffer): Promise<{ id: string } | { error: string }>;
   lcdMedia(id: string): Promise<ArrayBuffer | null>;
   lcdFrame(w: number, h: number, rgba: Uint8Array): void;
