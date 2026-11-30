@@ -12,7 +12,7 @@ export function Button({ variant = 'default', size = 'md', icon, loading, classN
   const v = {
     default: 'bg-surface-2 hover:bg-hover border border-line text-fg',
     outline: 'bg-transparent hover:bg-hover border border-line text-fg',
-    primary: 'bg-accent text-accent-fg hover:brightness-110 border border-transparent shadow-sm',
+    primary: 'bg-accent accent-fill text-accent-fg hover:brightness-110 border border-transparent shadow-sm',
     ghost: 'bg-transparent hover:bg-hover text-muted hover:text-fg border border-transparent',
     danger: 'bg-danger text-white hover:brightness-110 border border-transparent',
   }[variant];
@@ -106,7 +106,7 @@ export function Toggle({ checked, onChange, label, hint, disabled }: { checked: 
         onClick={() => onChange(!checked)}
         role="switch"
         aria-checked={checked}
-        className={cx('relative mt-0.5 block h-5 w-9 shrink-0 overflow-hidden rounded-full p-0 transition-colors duration-200', checked ? 'bg-accent' : 'bg-line-strong')}
+        className={cx('relative mt-0.5 block h-5 w-9 shrink-0 overflow-hidden rounded-full p-0 transition-colors duration-200', checked ? 'bg-accent accent-fill' : 'bg-line-strong')}
       >
         <span className={cx('absolute left-0.5 top-0.5 block h-4 w-4 rounded-full bg-[var(--knob)] shadow-sm transition-transform duration-200 ease-out', checked ? 'translate-x-4' : 'translate-x-0')} />
       </button>
@@ -119,7 +119,7 @@ export function Checkbox({ checked, onChange, indeterminate, className }: { chec
     <button
       type="button"
       onClick={(e) => { e.stopPropagation(); onChange(!checked, e); }}
-      className={cx('flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors', checked || indeterminate ? 'border-accent bg-accent text-accent-fg' : 'border-line-strong bg-surface hover:border-faint', className)}
+      className={cx('flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors', checked || indeterminate ? 'border-accent bg-accent accent-fill text-accent-fg' : 'border-line-strong bg-surface hover:border-faint', className)}
     >
       {checked ? <svg width="10" height="10" viewBox="0 0 12 12"><path d="M2 6.5l2.5 2.5L10 3.5" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" /></svg>
         : indeterminate ? <span className="h-0.5 w-2 rounded bg-current" /> : null}

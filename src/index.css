@@ -24,11 +24,15 @@
   --color-info: var(--info);
 }
 
-/* Cor de destaque: a principal é o verde do logo, com o laranja do logo nos detalhes (brilhos e realces).
-   Verde, roxo, azul, laranja suave e branco ficam como opções. Cada cor tem uma variante para o tema claro e outra para o escuro.
-   --accent-2 é a segunda cor dos detalhes; nas outras opções, ela é a própria cor de destaque. */
-:root, :root[data-accent="monarch"] { --accent-l: #3b7a68; --accent-d: #7cc4ae; --accent-fg-l: #ffffff; --accent-fg-d: #06231b; }
-:root:not([data-accent]), :root[data-accent="monarch"] { --accent-2-l: #c47a3f; --accent-2-d: #e9b07c; }
+/* Cor de destaque: a principal é o azul-petróleo do logo; verde, roxo, azul, laranja suave e branco ficam como opções.
+   Cada uma tem uma variante para o tema claro e outra para o tema escuro. */
+:root, :root[data-accent="monarch"] { --accent-l: #102a43; --accent-d: #79a4b7; --accent-fg-l: #ffffff; --accent-fg-d: #011722; }
+/* Na cor padrão, os botões principais e as chaves usam um degradê do bege ao azul-acinzentado do logo, e os brilhos
+   redondos do fundo usam essas mesmas duas cores. Nas outras cores, tudo isso usa a própria cor de destaque. */
+:root { --rad-1: var(--accent); --rad-2: var(--accent); --grad-fg: var(--accent-fg); }
+:root:not([data-accent]), :root[data-accent="monarch"] { --rad-1: #d4b793; --rad-2: #a9c2c8; --accent-grad: linear-gradient(135deg, #d4b793, #a9c2c8); --grad-fg: #102a43; }
+.accent-fill { background-image: var(--accent-grad, none); }
+.accent-fill.text-accent-fg { color: var(--grad-fg); }
 :root[data-accent="green"]          { --accent-l: #0e9f6e; --accent-d: #34d399; --accent-fg-l: #ffffff; --accent-fg-d: #062b1d; }
 :root[data-accent="purple"]         { --accent-l: #7c3aed; --accent-d: #a78bfa; --accent-fg-l: #ffffff; --accent-fg-d: #1e1038; }
 :root[data-accent="blue"]           { --accent-l: #2563eb; --accent-d: #60a5fa; --accent-fg-l: #ffffff; --accent-fg-d: #0b1d3a; }
@@ -43,7 +47,6 @@
 /* Fundos e superfícies sempre neutros; a cor escolhida aparece só nos destaques. */
 :root {
   --accent: var(--accent-l);
-  --accent-2: var(--accent-2-l, var(--accent-l));
   --accent-fg: var(--accent-fg-l);
   --bg: #fafafa;
   --surface: #ffffff;
@@ -64,7 +67,6 @@
 }
 .dark {
   --accent: var(--accent-d);
-  --accent-2: var(--accent-2-d, var(--accent-d));
   --accent-fg: var(--accent-fg-d);
   --bg: #121212;
   --surface: #171717;
@@ -200,9 +202,9 @@ body.panel-body, body.panel-body #root { background: transparent !important; hei
   background-clip: padding-box;
   box-shadow: inset 0 0 34px 14px #0d0c14;
   background:
-    radial-gradient(70% 45% at 30% 12%, color-mix(in srgb, var(--accent) 30%, transparent) 0%, transparent 70%),
+    radial-gradient(70% 45% at 30% 12%, color-mix(in srgb, var(--rad-1) 30%, transparent) 0%, transparent 70%),
     /* brilho bem mais leve embaixo, à direita, também longe das bordas */
-    radial-gradient(50% 30% at 72% 82%, color-mix(in srgb, var(--accent-2) 14%, transparent) 0%, transparent 70%),
+    radial-gradient(50% 30% at 72% 82%, color-mix(in srgb, var(--rad-2) 14%, transparent) 0%, transparent 70%),
     linear-gradient(160deg, #15141d 0%, #0f0d17 55%, #0b0a12 100%);
   /* só o lado: a rolagem vertical fica com cada coluna (overflow-y-auto), e os detalhes longos rolam por dentro */
   overflow-x: hidden;
@@ -225,8 +227,8 @@ body.panel-body, body.panel-body #root { background: transparent !important; hei
   --p-warn: #b7791f;
   --p-danger: #dc2626;
   background:
-    radial-gradient(70% 45% at 30% 12%, color-mix(in srgb, var(--accent) 22%, transparent) 0%, transparent 70%),
-    radial-gradient(50% 30% at 72% 82%, color-mix(in srgb, var(--accent-2) 10%, transparent) 0%, transparent 70%),
+    radial-gradient(70% 45% at 30% 12%, color-mix(in srgb, var(--rad-1) 26%, transparent) 0%, transparent 70%),
+    radial-gradient(50% 30% at 72% 82%, color-mix(in srgb, var(--rad-2) 12%, transparent) 0%, transparent 70%),
     linear-gradient(160deg, #fbfbfd 0%, #f6f6f9 60%, #efeff4 100%);
   box-shadow: inset 0 0 34px 14px #f1f1f5;
 }
@@ -298,8 +300,8 @@ body.panel-body, body.panel-body #root { background: transparent !important; hei
 @media (prefers-reduced-motion: reduce) { .f3d-ring, .f3d-float, .f3d-sway, .f3d-particle { animation: none; } }
 
 /* ---------- brilho radial na cor de destaque, do topo para baixo (atrás das abas) ---------- */
-:root { --glow: color-mix(in srgb, var(--accent) 16%, transparent); --glow-2: color-mix(in srgb, var(--accent-2) 9%, transparent); }
-.dark { --glow: color-mix(in srgb, var(--accent) 15%, transparent); --glow-2: color-mix(in srgb, var(--accent-2) 8%, transparent); }
+:root { --glow: color-mix(in srgb, var(--rad-1) 18%, transparent); --glow-2: color-mix(in srgb, var(--rad-2) 9%, transparent); }
+.dark { --glow: color-mix(in srgb, var(--rad-1) 15%, transparent); --glow-2: color-mix(in srgb, var(--rad-2) 8%, transparent); }
 .app-glow {
   position: absolute; inset: -140px 0 auto 0; height: 560px; pointer-events: none; z-index: 0;
   background:
@@ -333,7 +335,7 @@ body.panel-body, body.panel-body #root { background: transparent !important; hei
 .side-item:hover { transform: translateX(2px); }
 .side-item:active { transform: translateX(1px) scale(.985); }
 .side-item.on {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 20%, transparent), color-mix(in srgb, var(--accent-2) 8%, transparent));
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 20%, transparent), color-mix(in srgb, var(--accent) 7%, transparent));
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent) inset, 0 6px 18px -10px color-mix(in srgb, var(--accent) 60%, transparent);
 }
 .side-item.on::before {
@@ -368,8 +370,8 @@ aside.side-panel { transition: width .32s cubic-bezier(.2,.8,.2,1), box-shadow .
 /* ---------- reflexo da luz do topo na borda superior dos painéis ----------
    O gradiente fica preso à janela (background fixo): só a borda que está "embaixo" do brilho radial do topo
    acende, mais forte no centro e perto do topo, sumindo para baixo e para os lados. */
-:root { --glint: color-mix(in srgb, var(--accent) 75%, transparent); --glint-2: color-mix(in srgb, var(--accent-2) 22%, transparent); }
-.dark { --glint: color-mix(in srgb, var(--accent) 55%, #ffffff); --glint-2: color-mix(in srgb, var(--accent-2) 30%, transparent); }
+:root { --glint: color-mix(in srgb, var(--accent) 75%, transparent); --glint-2: color-mix(in srgb, var(--accent) 22%, transparent); }
+.dark { --glint: color-mix(in srgb, var(--accent) 55%, #ffffff); --glint-2: color-mix(in srgb, var(--accent) 30%, transparent); }
 .glint { position: relative; }
 .glint::after {
   content: ''; position: absolute; left: 12px; right: 12px; top: -1px; height: 1px; pointer-events: none; z-index: 1;

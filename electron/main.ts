@@ -838,7 +838,7 @@ ipcMain.handle('notify:test', () => {
 ipcMain.handle('app:loginItemStatus', () => ({ packaged: app.isPackaged, openAtLogin: app.isPackaged ? system.loginItem.get() : false }));
 
 const ACCENTS: Record<string, { l: string; d: string }> = {
-  monarch: { l: '#3b7a68', d: '#7cc4ae' },
+  monarch: { l: '#102a43', d: '#79a4b7' },
   green: { l: '#0e9f6e', d: '#34d399' }, purple: { l: '#7c3aed', d: '#a78bfa' },
   blue: { l: '#2563eb', d: '#60a5fa' }, orange: { l: '#e5803f', d: '#fdba74' },
   white: { l: '#18181b', d: '#f4f4f5' },

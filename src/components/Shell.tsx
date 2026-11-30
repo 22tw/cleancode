@@ -408,7 +408,7 @@ function UpdatePill() {
   const ready = update.status === 'ready';
   return (
     <button onClick={installUpdate} title={ready ? tr("A versão nova já foi baixada. Clique para instalar agora.") : tr("Clique para ver as novidades e atualizar o app.")}
-      className="flex h-7 items-center gap-1.5 rounded-md bg-accent px-2.5 text-xs font-medium text-accent-fg transition-all hover:brightness-110 anim-fade">
+      className="flex h-7 items-center gap-1.5 rounded-md bg-accent accent-fill px-2.5 text-xs font-medium text-accent-fg transition-all hover:brightness-110 anim-fade">
       <ArrowUpCircle size={14} /> {ready ? tr("Reiniciar para atualizar ({0})", update.info.version) : tr("Atualizar para {0}", update.info.version)}
     </button>
   );
