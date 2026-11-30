@@ -278,7 +278,7 @@ export default function Hardware() {
             </Stage>
             <div className="space-y-3">
               <Metric label={tr("Processador")} value={`${live?.load ?? '—'} %`} sub={[L?.cpuMHz ? fmtVal(L.cpuMHz, 'MHz') : '', live?.temps.cpu !== undefined ? `${Math.round(live.temps.cpu)} °C` : ''].filter(Boolean).join(' · ')} data={hist.cpu} color={C.cpu} />
-              <Metric label={tr("Placa de vídeo")} value={L?.gpu.util !== undefined ? `${L.gpu.util} %` : '—'} sub={L?.gpu.temp !== undefined ? `${Math.round(L.gpu.temp)} °C` : info?.gpus[0]?.name} data={hist.gpu} color={C.gpu} />
+              <Metric label={tr("Placa de vídeo")} value={L?.gpu.util !== undefined ? `${L.gpu.util} %` : '—'} sub={L?.gpu.temp !== undefined || L?.gpu.coreMHz ? [L?.gpu.coreMHz ? fmtVal(L.gpu.coreMHz, 'MHz') : '', L?.gpu.temp !== undefined ? `${Math.round(L.gpu.temp)} °C` : ''].filter(Boolean).join(' · ') : info?.gpus[0]?.name} data={hist.gpu} color={C.gpu} />
               <Metric label={tr("Memória")} value={`${live?.memory.pressure ?? '—'} %`} sub={live ? tr("{0} de {1}", fmtSize(live.memory.used, 'auto', 1), fmtSize(live.memory.total, 'auto', 0)) : ''} data={hist.mem} color={C.ram} />
               <Metric label={tr("Energia")} value={watts !== undefined ? `${n(watts)} W` : '—'} sub={live?.battery ? tr("Bateria {0}%{1}", live.battery.percent, live.battery.charging ? ' · carregando' : '') : tr("Na tomada")} data={hist.pwr} color={C.pwr} />
             </div>
@@ -308,6 +308,7 @@ export default function Hardware() {
               <Stage build={m.gpu} buildKey={`gpu-${m.key}`} live={lv} />
               <div className="space-y-3">
                 <Metric label={tr("Uso da GPU")} value={L?.gpu.util !== undefined ? `${L.gpu.util} %` : '—'} sub={L?.gpu.temp !== undefined ? `${Math.round(L.gpu.temp)} °C` : undefined} data={hist.gpu} color={C.gpu} />
+                {(L?.gpu.coreMHz || L?.gpu.memMHz) ? <Metric label={tr("Frequência da GPU")} value={L?.gpu.coreMHz ? fmtVal(L.gpu.coreMHz, 'MHz') : '—'} sub={L?.gpu.memMHz ? tr("Memória de vídeo: {0}", `${Math.round(L.gpu.memMHz).toLocaleString(LOCALE)} MHz`) : undefined} /> : null}
                 <Metric label={tr("Memória de vídeo em uso")} value={L?.gpu.memUsed ? fmtSize(L.gpu.memUsed, 'auto', 1) : '—'} sub={L?.gpu.memTotal ? tr("de {0}", fmtSize(L.gpu.memTotal, 'auto', 0)) : undefined} />
                 {L?.gpu.procs?.length ? <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3.5"><div className="mb-1.5 text-[12px] text-muted">{tr("Apps que mais usam a placa de vídeo")}</div>{L.gpu.procs.map((p) => <div key={p.pid} className="flex justify-between py-0.5 text-[13px]"><span className="truncate">{p.name}</span><span className="tabular-nums text-muted">{n(p.util)} %</span></div>)}</div> : null}
               </div>
@@ -324,6 +325,7 @@ export default function Hardware() {
               <Stage build={m.ram} buildKey={`ram-${m.key}`} live={lv} />
               <div className="space-y-3">
                 <Metric label={tr("Em uso")} value={live ? `${fmtSize(live.memory.used, 'auto', 1)}` : '—'} sub={live ? tr("de {0} · pressão {1}%", fmtSize(live.memory.total, 'auto', 0), live.memory.pressure) : ''} data={hist.mem} color={C.ram} />
+                {(L?.ramMHz || info?.memory.speed) && !isMac ? <Metric label={tr("Frequência da memória")} value={`${Math.round(L?.ramMHz ?? info!.memory.speed! / 2).toLocaleString(LOCALE)} MHz`} sub={tr("{0} MT/s agora. Num PC de mesa, a RAM fica no perfil XMP ou EXPO e só varia junto com o clock base da placa-mãe.", Math.round((L?.ramMHz ?? info!.memory.speed! / 2) * 2))} /> : null}
                 <FreeMemoryCard />
                 {live?.memoryDetail && <Spec rows={[['Apps (ativa)', fmtSize(live.memoryDetail.active, 'auto', 1)], [tr("Fixa"), fmtSize(live.memoryDetail.wired, 'auto', 1)], [tr("Comprimida"), live.memoryDetail.compressed ? fmtSize(live.memoryDetail.compressed, 'auto', 1) : undefined], [tr("Disponível"), fmtSize(live.memoryDetail.available, 'auto', 1)], ['Swap', live.memoryDetail.swapTotal ? tr("{0} de {1}", fmtSize(live.memoryDetail.swapUsed, 'auto', 1), fmtSize(live.memoryDetail.swapTotal, 'auto', 1)) : undefined]]} />}
               </div>

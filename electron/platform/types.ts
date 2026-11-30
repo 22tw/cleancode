@@ -293,7 +293,9 @@ export interface HardwareInfo {
   displays: { name: string; resolution?: string; builtin?: boolean }[];
 }
 export interface HwLive {
-  gpu: { util?: number; memUsed?: number; memTotal?: number; temp?: number; procs?: { name: string; pid: number; util: number }[] };
+  gpu: { util?: number; memUsed?: number; memTotal?: number; temp?: number; coreMHz?: number; memMHz?: number; procs?: { name: string; pid: number; util: number }[] };
+  /** frequência real da RAM agora, em MHz: a velocidade configurada dos módulos vezes o clock base (BCLK) lido na hora */
+  ramMHz?: number;
   power: { systemW?: number; batteryW?: number; adapterW?: number; voltage?: number; current?: number; plan?: string };
   cpuMHz?: number;
   fans: { name: string; rpm: number }[];

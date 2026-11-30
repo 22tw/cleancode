@@ -3327,5 +3327,13 @@
  "Frequência da memória": "Memory frequency",
  "Velocidade da memória (MT/s)": "Memory speed (MT/s)",
  "Frequência da placa de vídeo": "Graphics card frequency",
- "Frequência da memória de vídeo": "Video memory frequency"
+ "Frequência da memória de vídeo": "Video memory frequency",
+ "Frequência da GPU": "GPU frequency",
+ "Memória de vídeo: {0}": "Video memory: {0}",
+ "{0} MT/s, a velocidade configurada dos módulos (perfil XMP ou EXPO)": "{0} MT/s, the configured module speed (XMP or EXPO profile)",
+ "{0} MT/s agora. Num PC de mesa, a RAM fica no perfil XMP ou EXPO e só varia junto com o clock base da placa-mãe.": "{0} MT/s now. On a desktop PC, RAM stays on its XMP or EXPO profile and only varies with the motherboard base clock.",
+ "Frequência da placa de vídeo e da memória no Monitor de hardware": "Graphics card and memory frequency in the Hardware monitor",
+ "A aba Placa de vídeo mostra a frequência da GPU e a frequência da memória de vídeo, ao vivo. A frequência da GPU sobe e desce conforme a placa trabalha.": "The Graphics card tab shows the live GPU frequency and video memory frequency. The GPU frequency goes up and down as the card works.",
+ "A aba Memória mostra a frequência da RAM. Ela é a metade da velocidade em MT/s, porque a memória DDR faz duas transferências por ciclo, e acompanha o clock base da placa-mãe.": "The Memory tab shows the RAM frequency. It is half the speed in MT/s, because DDR memory makes two transfers per cycle, and it follows the motherboard base clock.",
+ "Na Visão geral, o cartão da placa de vídeo também mostra a frequência da GPU ao lado da temperatura.": "In the Overview, the graphics card card also shows the GPU frequency next to the temperature."
 }

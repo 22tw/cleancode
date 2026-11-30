@@ -95,7 +95,9 @@ class Source {
     if (g?.memUsed && g.memTotal) set('sys:vramPct', (g.memUsed / g.memTotal) * 100);
     set('sys:ramPct', h.memory.pressure);
     set('sys:ramUsed', h.memory.used / 1024 ** 3);
-    if (this.ramMTs) { set('sys:ramMTs', this.ramMTs); set('sys:ramMHz', this.ramMTs / 2); }
+    const ramNow = (h.live as any)?.ramMHz as number | undefined;
+    if (ramNow) { set('sys:ramMHz', ramNow); set('sys:ramMTs', ramNow * 2); }
+    else if (this.ramMTs) { set('sys:ramMTs', this.ramMTs); set('sys:ramMHz', this.ramMTs / 2); }
     set('sys:gpuMHz', find('gpu', 'clock', [/core|gpu clock|^gpu$/i]));
     set('sys:gpuMemMHz', find('gpu', 'clock', [/memory/i]));
     set('sys:liquid', sensors.find((s) => s.group === 'temp' && /liquid|coolant|water|líquido/i.test(s.name))?.value);

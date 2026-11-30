@@ -251,13 +251,18 @@ async function hwLive(): Promise<HwLive> {
     const pick = (kind: string, group: string, re: RegExp) => flat.find((x) => x.kind === kind && x.group === group && re.test(x.name));
     const cpuClocks = flat.filter((x) => x.kind === 'cpu' && x.group === 'clock' && /^(Core|P-Core|E-Core|CPU Core) ?#?\d+/i.test(x.name)).map((x) => x.value).filter((v) => v > 0);
     const cpuPkgW = pick('cpu', 'power', /Package|CPU Package/i)?.value;
+    // RAM: a frequência real acompanha o clock base (BCLK) da placa-mãe, que oscila um pouco em volta de 100 MHz
+    const bclk = pick('cpu', 'clock', /Bus Speed/i)?.value;
+    const ramMT = hw?.memory?.speed;
+    const ramMHz = ramMT ? (ramMT / 2) * (bclk && bclk > 80 && bclk < 120 ? bclk / 100 : 1) : undefined;
     const gpuW = pick('gpu', 'power', /GPU (Package|Power|Board)|Total/i)?.value;
     const value: HwLive = {
       advanced: { available: !!Lhm.helperPath(), active: lhmActive, source: 'LibreHardwareMonitor', cpuBlocked: Lhm.cpuBlocked(lsnap, flat), logPath: Lhm.logPath(lhmActive), scan: await Lhm.scanStatus().catch(() => 'none' as const) },
       sensors: flat.length ? flat.map((x) => ({ kind: x.kind as any, group: x.group, hw: x.hw, name: x.name, value: x.value, min: x.min, max: x.max, unit: x.unit })) : sensors,
       needsAdmin: !lhmActive && !admin && disks.length > 0 && disks.every((d) => d.temp === undefined) && !flat.some((x) => x.kind === 'disk' && x.group === 'temp') ? tr("A temperatura de {0} só é informada pelo Windows com o app aberto como administrador.", disks.length === 1 ? 'o disco' : `cada um dos ${disks.length} discos`) : undefined,
-      gpu: { util: pick('gpu', 'load', /GPU Core|^D3D 3D/i)?.value !== undefined ? Math.round(pick('gpu', 'load', /GPU Core|^D3D 3D/i)!.value) : typeof j.util === 'number' ? Math.round(j.util) : undefined, memUsed: (pick('gpu', 'data', /Memory Used|GPU Memory Used/i)?.value ?? 0) * 1048576 || j.mem || undefined, memTotal: (pick('gpu', 'data', /Memory Total/i)?.value ?? 0) * 1048576 || hw?.gpus[0]?.vram, temp: pick('gpu', 'temp', /GPU Core|GPU Temperature|^GPU$/i)?.value ?? gpuTemp, procs: (Array.isArray(j.procs) ? j.procs : j.procs ? [j.procs] : []).map((p: any) => ({ name: p.name || `PID ${p.pid}`, pid: p.pid, util: p.util })) },
+      gpu: { util: pick('gpu', 'load', /GPU Core|^D3D 3D/i)?.value !== undefined ? Math.round(pick('gpu', 'load', /GPU Core|^D3D 3D/i)!.value) : typeof j.util === 'number' ? Math.round(j.util) : undefined, memUsed: (pick('gpu', 'data', /Memory Used|GPU Memory Used/i)?.value ?? 0) * 1048576 || j.mem || undefined, memTotal: (pick('gpu', 'data', /Memory Total/i)?.value ?? 0) * 1048576 || hw?.gpus[0]?.vram, temp: pick('gpu', 'temp', /GPU Core|GPU Temperature|^GPU$/i)?.value ?? gpuTemp, coreMHz: pick('gpu', 'clock', /GPU Core|^GPU Clock|^Core/i)?.value || undefined, memMHz: pick('gpu', 'clock', /Memory/i)?.value || undefined, procs: (Array.isArray(j.procs) ? j.procs : j.procs ? [j.procs] : []).map((p: any) => ({ name: p.name || `PID ${p.pid}`, pid: p.pid, util: p.util })) },
       power: { systemW: cpuPkgW !== undefined ? cpuPkgW + (gpuW || 0) : undefined, batteryW: rate ? rate / 1000 : undefined, voltage: b.Voltage ? b.Voltage / 1000 : undefined, plan: /\(([^)]+)\)\s*$/.exec(String(j.plan || '').trim())?.[1] },
+      ramMHz,
       cpuMHz: cpuClocks.length ? Math.round(cpuClocks.reduce((a, b) => a + b, 0) / cpuClocks.length) : j.perf && hw?.cpu.baseMHz ? Math.round((j.perf / 100) * hw.cpu.baseMHz) : undefined,
       fans: flat.some((x) => x.group === 'fan') ? flat.filter((x) => x.group === 'fan' && x.value > 0).map((x) => ({ name: `${x.name} · ${x.hw}`, rpm: Math.round(x.value) })) : gpus.filter((g) => g.fanRPM).map((g) => ({ name: tr("Fan da {0}", g.name), rpm: g.fanRPM! })),
     };

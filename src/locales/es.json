@@ -3146,5 +3146,13 @@
   "Frequência da memória": "Frecuencia de la memoria",
   "Velocidade da memória (MT/s)": "Velocidad de la memoria (MT/s)",
   "Frequência da placa de vídeo": "Frecuencia de la tarjeta gráfica",
-  "Frequência da memória de vídeo": "Frecuencia de la memoria de vídeo"
+  "Frequência da memória de vídeo": "Frecuencia de la memoria de vídeo",
+  "Frequência da GPU": "Frecuencia de la GPU",
+  "Memória de vídeo: {0}": "Memoria de vídeo: {0}",
+  "{0} MT/s, a velocidade configurada dos módulos (perfil XMP ou EXPO)": "{0} MT/s, la velocidad configurada de los módulos (perfil XMP o EXPO)",
+  "{0} MT/s agora. Num PC de mesa, a RAM fica no perfil XMP ou EXPO e só varia junto com o clock base da placa-mãe.": "{0} MT/s ahora. En un PC de escritorio, la RAM se queda en su perfil XMP o EXPO y solo varía con el reloj base de la placa base.",
+  "Frequência da placa de vídeo e da memória no Monitor de hardware": "Frecuencia de la tarjeta gráfica y de la memoria en el Monitor de hardware",
+  "A aba Placa de vídeo mostra a frequência da GPU e a frequência da memória de vídeo, ao vivo. A frequência da GPU sobe e desce conforme a placa trabalha.": "La pestaña Tarjeta gráfica muestra en vivo la frecuencia de la GPU y la de la memoria de vídeo. La frecuencia de la GPU sube y baja según trabaja la tarjeta.",
+  "A aba Memória mostra a frequência da RAM. Ela é a metade da velocidade em MT/s, porque a memória DDR faz duas transferências por ciclo, e acompanha o clock base da placa-mãe.": "La pestaña Memoria muestra la frecuencia de la RAM. Es la mitad de la velocidad en MT/s, porque la memoria DDR hace dos transferencias por ciclo, y sigue el reloj base de la placa base.",
+  "Na Visão geral, o cartão da placa de vídeo também mostra a frequência da GPU ao lado da temperatura.": "En la Vista general, la tarjeta de la tarjeta gráfica también muestra la frecuencia de la GPU junto a la temperatura."
 }

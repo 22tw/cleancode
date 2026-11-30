@@ -5,6 +5,16 @@ export interface Release { version: string; date: string; headline: string; grou
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.4.45', date: '2026-11-29', headline: 'Frequência da placa de vídeo e da memória no Monitor de hardware',
+    groups: [
+      { title: 'Monitor de hardware', icon: 'chip', items: [
+        'A aba Placa de vídeo mostra a frequência da GPU e a frequência da memória de vídeo, ao vivo. A frequência da GPU sobe e desce conforme a placa trabalha.',
+        'A aba Memória mostra a frequência da RAM. Ela é a metade da velocidade em MT/s, porque a memória DDR faz duas transferências por ciclo, e acompanha o clock base da placa-mãe.',
+        'Na Visão geral, o cartão da placa de vídeo também mostra a frequência da GPU ao lado da temperatura.',
+      ] },
+    ],
+  },
+  {
     version: '1.4.44', date: '2026-11-29', headline: 'Sensores mais rápidos e varredura que dura entre as atualizações',
     groups: [
       { title: 'Monitor de hardware', icon: 'chip', items: [
