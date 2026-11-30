@@ -396,7 +396,8 @@ export interface SystemApi {
   setBackgroundMode(background: boolean): void;
   /** abrir com o sistema (só na versão instalada) */
   loginItem: {
-    set(open: boolean): void;
+    /** elevated: abrir já como administrador (Windows, quando "Sempre abrir como administrador" está ligado) */
+    set(open: boolean, elevated?: boolean): void;
     get(): boolean;
     /** esta execução foi aberta pelo login (deve começar escondida na bandeja/barra de menus) */
     launchedAtLogin(): boolean;

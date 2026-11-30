@@ -5,6 +5,15 @@ export interface Release { version: string; date: string; headline: string; grou
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.4.49', date: '2026-11-30', headline: 'Com "Sempre abrir como administrador", o CleanCode abre logo no login',
+    groups: [
+      { title: 'Inicialização com o Windows', icon: 'wrench', items: [
+        'Se a opção "Sempre abrir como administrador" estiver ligada, o CleanCode agora já abre como administrador quando você entra no Windows. Antes, ele abria, pedia a sua permissão de administrador e só aparecia depois disso, quase por último. Por isso, a tela da bomba também demorava para ligar.',
+        'O CleanCode ajusta isso sozinho na primeira vez que abrir como administrador depois da atualização. A partir do login seguinte, ele abre sem pedir permissão.',
+      ] },
+    ],
+  },
+  {
     version: '1.4.48', date: '2026-11-30', headline: 'Ícone novo, cor nova e o CleanCode abre antes dos outros apps',
     groups: [
       { title: 'Visual novo', icon: 'sparkles', items: [

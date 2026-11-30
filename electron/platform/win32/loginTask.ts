@@ -3,8 +3,11 @@
 // Por quê: o Windows abre a lista comum depois da Área de Trabalho, junto com todos os outros apps e às vezes com alguns
 // segundos de espera. A tarefa agendada roda logo no login, então o CleanCode abre antes dos outros apps.
 //
-// A tarefa é só do usuário atual e roda sem permissão de administrador (LeastPrivilege). Por isso, o Windows deixa o
-// próprio app criar a tarefa sem pedir permissão. A prioridade é a normal (4): a prioridade padrão das tarefas (7) deixaria
+// A tarefa é só do usuário atual. Normalmente, ela roda sem permissão de administrador (LeastPrivilege), e por isso o
+// Windows deixa o próprio app criar a tarefa sem pedir permissão. Com "Sempre abrir como administrador" ligado, ela roda
+// como administrador (HighestAvailable): assim, o app já abre elevado no login, sem a janela de permissão do Windows, que
+// antes atrasava a abertura até a pessoa aceitar. Só um processo de administrador consegue criar a tarefa assim; por isso,
+// o app faz isso quando já está aberto como administrador. Se não der, a tarefa comum continua valendo. A prioridade é a normal (4): a prioridade padrão das tarefas (7) deixaria
 // o CleanCode mais lento o tempo todo. O app sempre abre minimizado na bandeja, porque a tarefa passa --hidden.
 //
 // Se a tarefa não puder ser criada, o app volta para a chave Run, que é a forma usada até a 1.4.47.
@@ -24,13 +27,13 @@ function taskName(): string {
 
 const xmlEsc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-function taskXml(): string {
+function taskXml(elevated: boolean): string {
   const user = xmlEsc(`${process.env.USERDOMAIN || os.hostname()}\\${process.env.USERNAME || os.userInfo().username}`);
   return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo><Description>Abre o CleanCode minimizado na bandeja quando você entra no Windows.</Description></RegistrationInfo>
   <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>${user}</UserId></LogonTrigger></Triggers>
-  <Principals><Principal id="Author"><UserId>${user}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+  <Principals><Principal id="Author"><UserId>${user}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>${elevated ? 'HighestAvailable' : 'LeastPrivilege'}</RunLevel></Principal></Principals>
   <Settings>
     <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
     <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
@@ -63,7 +66,7 @@ function schtasks(args: string[]): Promise<boolean> {
 let pending: Promise<void> = Promise.resolve();
 
 /** Liga ou desliga a abertura com o Windows. As chamadas rodam uma depois da outra. */
-export function setLoginTask(open: boolean): void {
+export function setLoginTask(open: boolean, elevated = false): void {
   pending = pending.then(async () => {
     if (!open) {
       await schtasks(['/Delete', '/TN', taskName(), '/F']);
@@ -74,8 +77,10 @@ export function setLoginTask(open: boolean): void {
     let ok = false;
     try {
       // o Agendador de Tarefas espera o arquivo em UTF-16 com a marca de começo (BOM)
-      fs.writeFileSync(file, '﻿' + taskXml(), 'utf16le');
+      fs.writeFileSync(file, '﻿' + taskXml(elevated), 'utf16le');
       ok = await schtasks(['/Create', '/TN', taskName(), '/XML', file, '/F']);
+      // sem permissão para a tarefa de administrador: cria a tarefa comum
+      if (!ok && elevated) { fs.writeFileSync(file, '﻿' + taskXml(false), 'utf16le'); ok = await schtasks(['/Create', '/TN', taskName(), '/XML', file, '/F']); }
     } catch { ok = false; }
     finally { try { fs.unlinkSync(file); } catch { /* */ } }
     // com a tarefa criada, a chave Run sai, para o app não abrir duas vezes; sem a tarefa, a chave Run continua valendo

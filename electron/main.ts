@@ -502,7 +502,8 @@ ipcMain.handle('panel:openMain', (_e, page?: string) => {
 });
 function applyLoginItem() {
   if (!app.isPackaged) return; // em desenvolvimento registraria o electron.exe
-  system.loginItem.set(!!settings.startWithWindows);
+  // com "Sempre abrir como administrador", a tarefa do login já abre o app elevado (ver loginTask.ts)
+  system.loginItem.set(!!settings.startWithWindows, !!settings.alwaysAdmin && isAdmin());
 }
 function broadcastSettings() { for (const w of windows) if (!w.isDestroyed()) w.webContents.send('settings-changed', settings); }
 
@@ -1114,7 +1115,7 @@ ipcMain.handle('settings:get', () => settings);
 ipcMain.handle('settings:set', (_e, patch: Partial<Settings>) => {
   settings = { ...settings, ...patch };
   saveSettings();
-  if ('startWithWindows' in patch) applyLoginItem();
+  if ('startWithWindows' in patch || 'alwaysAdmin' in patch) applyLoginItem();
   if ('notifyEnabled' in patch || 'notifyDisk' in patch || 'notifyApps' in patch) applyMonitor();
   if ('notifyThresholdMB' in patch) monitor.resetBaseline();
   if ('updateSource' in patch && !settings.updateSource) { settings.updateSource = DEFAULT_UPDATE_SOURCE; saveSettings(); }

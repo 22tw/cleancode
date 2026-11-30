@@ -372,7 +372,7 @@ const win32: SystemApi = {
 
   loginItem: {
     // tarefa agendada no login, com a chave Run de reserva (ver loginTask.ts)
-    set: (open) => setLoginTask(open),
+    set: (open, elevated) => setLoginTask(open, !!elevated),
     get: () => getLoginTask(),
     launchedAtLogin: () => process.argv.includes('--hidden'),
   },
