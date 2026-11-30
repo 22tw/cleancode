@@ -379,15 +379,15 @@ body.panel-body, body.panel-body #root { background: transparent !important; hei
   background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 20%, transparent), color-mix(in srgb, var(--accent) 7%, transparent));
   /* brilho leve do lado de fora, com a mesma força da primeira versão: o bege puxa para a esquerda e o azul-acinzentado para a direita */
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent) inset,
-    -4px 6px 18px -10px color-mix(in srgb, var(--rad-1) 60%, transparent),
-    4px 6px 18px -10px color-mix(in srgb, var(--rad-2) 60%, transparent);
+    -4px 6px 16px -10px color-mix(in srgb, var(--rad-1) 32%, transparent),
+    4px 6px 16px -10px color-mix(in srgb, var(--rad-2) 32%, transparent);
 }
 .side-item.on::before {
   content: ''; position: absolute; left: 0; top: 22%; bottom: 22%; width: 3px; border-radius: 0 3px 3px 0;
-  background: var(--accent); box-shadow: 0 0 10px var(--rad-1);
+  background: var(--accent); box-shadow: 0 0 6px color-mix(in srgb, var(--rad-1) 55%, transparent);
   animation: side-bar-in .28s cubic-bezier(.2,.8,.2,1);
 }
-.side-item.on .side-icon { color: var(--accent); filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 55%, transparent)); }
+.side-item.on .side-icon { color: var(--accent); filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 35%, transparent)); }
 @keyframes side-bar-in { from { transform: scaleY(.2); opacity: 0; } to { transform: scaleY(1); opacity: 1; } }
 /* rolagem do menu discreta: só aparece ao passar o mouse */
 /* a barra de rolagem do sistema fica escondida dentro do menu; a .side-scrollbar fica do lado de fora, à direita */
