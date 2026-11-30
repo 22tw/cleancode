@@ -354,24 +354,26 @@ body.panel-body, body.panel-body #root { background: transparent !important; hei
 }
 .side-item { position: relative; transition: background-color .18s ease, color .18s ease, transform .18s cubic-bezier(.2,.8,.2,1); }
 .side-item:hover { transform: translateX(2px); }
-/* ao passar o mouse: um fundo bem leve, em ondas curtas que alternam entre o verde do logo e o transparente */
+/* ao passar o mouse: um fundo bem leve, com ondas deitadas no verde do logo. São duas camadas de ondas, de
+   tamanhos diferentes, que correm para lados opostos e sobem e descem um pouco. A cor vem do fundo, e as ondas recortam. */
 .side-item { isolation: isolate; }
 .side-item:not(.on)::after {
   content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0;
-  background:
-    radial-gradient(28% 120% at 25% 50%, var(--wave-3), transparent 70%),
-    radial-gradient(24% 130% at 70% 50%, var(--wave-3), transparent 70%),
-    linear-gradient(100deg, transparent 0%, var(--wave-3) 12%, transparent 24%, var(--wave-3) 36%, transparent 48%, var(--wave-3) 60%, transparent 72%, var(--wave-3) 84%, transparent 96%);
-  background-size: 140% 100%, 160% 100%, 220% 100%;
+  background: var(--wave-3);
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 36'%3E%3Cfilter id='b'%3E%3CfeGaussianBlur stdDeviation='2.2'/%3E%3C/filter%3E%3Cpath filter='url(%23b)' d='M0 13 Q20 7 40 13 T80 13 V21 Q60 27 40 21 T0 21 Z'/%3E%3C/svg%3E"), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 130 36'%3E%3Cfilter id='b'%3E%3CfeGaussianBlur stdDeviation='2.6'/%3E%3C/filter%3E%3Cpath filter='url(%23b)' d='M0 19 Q32.5 14 65 19 T130 19 V26 Q97.5 31 65 26 T0 26 Z'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 36'%3E%3Cfilter id='b'%3E%3CfeGaussianBlur stdDeviation='2.2'/%3E%3C/filter%3E%3Cpath filter='url(%23b)' d='M0 13 Q20 7 40 13 T80 13 V21 Q60 27 40 21 T0 21 Z'/%3E%3C/svg%3E"), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 130 36'%3E%3Cfilter id='b'%3E%3CfeGaussianBlur stdDeviation='2.6'/%3E%3C/filter%3E%3Cpath filter='url(%23b)' d='M0 19 Q32.5 14 65 19 T130 19 V26 Q97.5 31 65 26 T0 26 Z'/%3E%3C/svg%3E");
+  -webkit-mask-size: 80px 100%, 130px 100%; mask-size: 80px 100%, 130px 100%;
+  -webkit-mask-repeat: repeat-x; mask-repeat: repeat-x;
   transition: opacity .25s ease;
 }
-.side-item:not(.on):hover::after { opacity: .1; animation: side-wave 3.6s ease-in-out infinite alternate; }
-.dark .side-item:not(.on):hover::after { opacity: .08; }
+.side-item:not(.on):hover::after { opacity: .14; animation: side-wave 3.6s linear infinite; }
+.dark .side-item:not(.on):hover::after { opacity: .11; }
 @keyframes side-wave {
-  0% { background-position: 0% 50%, 100% 50%, 0% 50%; }
-  30% { background-position: 45% 35%, 55% 65%, 35% 50%; }
-  65% { background-position: 20% 65%, 85% 35%, 70% 50%; }
-  100% { background-position: 100% 50%, 0% 50%, 100% 50%; }
+  0% { -webkit-mask-position: 0 0, 0 0; mask-position: 0 0, 0 0; }
+  25% { -webkit-mask-position: -20px -2px, 32px 2px; mask-position: -20px -2px, 32px 2px; }
+  50% { -webkit-mask-position: -40px 1px, 65px -1px; mask-position: -40px 1px, 65px -1px; }
+  75% { -webkit-mask-position: -60px 2px, 97px -2px; mask-position: -60px 2px, 97px -2px; }
+  100% { -webkit-mask-position: -80px 0, 130px 0; mask-position: -80px 0, 130px 0; }
 }
 @media (prefers-reduced-motion: reduce) { .side-item:not(.on):hover::after { animation: none; } }
 .side-item:active { transform: translateX(1px) scale(.985); }
