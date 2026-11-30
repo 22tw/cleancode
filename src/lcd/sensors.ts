@@ -17,6 +17,10 @@ const SHORTCUTS: SensorInfo[] = [
   { key: 'sys:vramPct', label: tr("Uso da memória de vídeo"), group: tr("Atalhos"), unit: '%', min: 0, max: 100 },
   { key: 'sys:ramPct', label: tr("Uso da memória"), group: tr("Atalhos"), unit: '%', min: 0, max: 100 },
   { key: 'sys:ramUsed', label: tr("Memória em uso"), group: tr("Atalhos"), unit: 'GB', min: 0, max: 64 },
+  { key: 'sys:ramMHz', label: tr("Frequência da memória"), group: tr("Atalhos"), unit: 'MHz', min: 0, max: 4500 },
+  { key: 'sys:ramMTs', label: tr("Velocidade da memória (MT/s)"), group: tr("Atalhos"), unit: 'MT/s', min: 0, max: 9000 },
+  { key: 'sys:gpuMHz', label: tr("Frequência da placa de vídeo"), group: tr("Atalhos"), unit: 'MHz', min: 0, max: 3500 },
+  { key: 'sys:gpuMemMHz', label: tr("Frequência da memória de vídeo"), group: tr("Atalhos"), unit: 'MHz', min: 0, max: 3000 },
   { key: 'sys:liquid', label: tr("Temperatura do líquido"), group: tr("Atalhos"), unit: '°C', min: 20, max: 60 },
   { key: 'sys:pumpRpm', label: tr("Rotação da bomba"), group: tr("Atalhos"), unit: 'RPM', min: 0, max: 4000 },
   { key: 'sys:fanRpm', label: tr("Rotação da ventoinha do gabinete"), group: tr("Atalhos"), unit: 'RPM', min: 0, max: 3000 },
@@ -53,7 +57,11 @@ class Source {
   }
   onChange(cb: () => void) { this.listeners.add(cb); return () => { this.listeners.delete(cb); }; }
 
+  // velocidade da RAM: o Windows informa a velocidade configurada dos pentes (o perfil XMP ou EXPO ativo), em MT/s.
+  // O programa dos sensores não lê a frequência atual da RAM em todos os processadores (nos Intel recentes, não lê).
+  private ramMTs: number | null | undefined;
   private async tick() {
+    if (this.ramMTs === undefined) { this.ramMTs = null; cc.hardwareInfo().then((i: any) => { this.ramMTs = Number(i?.memory?.speed) || null; }).catch(() => {}); }
     try { this.ingest(await cc.hardwareLive()); } catch { /* sem leitura nesta volta */ }
     this.listeners.forEach((l) => l());
     if (this.users) this.timer = setTimeout(() => this.tick(), this.rate);
@@ -87,6 +95,9 @@ class Source {
     if (g?.memUsed && g.memTotal) set('sys:vramPct', (g.memUsed / g.memTotal) * 100);
     set('sys:ramPct', h.memory.pressure);
     set('sys:ramUsed', h.memory.used / 1024 ** 3);
+    if (this.ramMTs) { set('sys:ramMTs', this.ramMTs); set('sys:ramMHz', this.ramMTs / 2); }
+    set('sys:gpuMHz', find('gpu', 'clock', [/core|gpu clock|^gpu$/i]));
+    set('sys:gpuMemMHz', find('gpu', 'clock', [/memory/i]));
     set('sys:liquid', sensors.find((s) => s.group === 'temp' && /liquid|coolant|water|líquido/i.test(s.name))?.value);
     set('sys:pumpRpm', sensors.find((s) => s.group === 'fan' && /pump|bomba|aio/i.test(s.name))?.value);
     // ventoinha do gabinete: a primeira da placa-mãe que está girando (sem contar a bomba)

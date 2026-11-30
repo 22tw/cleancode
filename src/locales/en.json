@@ -3323,5 +3323,9 @@
  "Quadro-chave em {0} s. Arraste para mudar o tempo. Ctrl escolhe vários, Shift escolhe um intervalo e Alt + arrastar duplica.": "Keyframe at {0} s. Drag to change the time. Ctrl picks several, Shift picks a range and Alt + drag duplicates.",
  "Mover muda o quadro-chave escolhido": "Moving changes the selected keyframe",
  "Mover muda os {0} quadros-chave escolhidos": "Moving changes the {0} selected keyframes",
- "Mover leva a animação inteira junto": "Moving takes the whole animation along"
+ "Mover leva a animação inteira junto": "Moving takes the whole animation along",
+ "Frequência da memória": "Memory frequency",
+ "Velocidade da memória (MT/s)": "Memory speed (MT/s)",
+ "Frequência da placa de vídeo": "Graphics card frequency",
+ "Frequência da memória de vídeo": "Video memory frequency"
 }

@@ -3142,5 +3142,9 @@
   "Quadro-chave em {0} s. Arraste para mudar o tempo. Ctrl escolhe vários, Shift escolhe um intervalo e Alt + arrastar duplica.": "Fotograma clave en {0} s. Arrastra para cambiar el tiempo. Ctrl elige varios, Shift elige un intervalo y Alt + arrastrar duplica.",
   "Mover muda o quadro-chave escolhido": "Mover cambia el fotograma clave elegido",
   "Mover muda os {0} quadros-chave escolhidos": "Mover cambia los {0} fotogramas clave elegidos",
-  "Mover leva a animação inteira junto": "Mover lleva toda la animación con él"
+  "Mover leva a animação inteira junto": "Mover lleva toda la animación con él",
+  "Frequência da memória": "Frecuencia de la memoria",
+  "Velocidade da memória (MT/s)": "Velocidad de la memoria (MT/s)",
+  "Frequência da placa de vídeo": "Frecuencia de la tarjeta gráfica",
+  "Frequência da memória de vídeo": "Frecuencia de la memoria de vídeo"
 }
