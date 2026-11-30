@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="25 25 50 50"><defs>
+<mask id="mC" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><path d="M55.87 31.93 A19 19 0 1 1 35.88 62.71" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round"/></mask>
+<mask id="mS" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><path d="M31.56 45.40 A19 19 0 0 1 40.50 33.55" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round"/></mask>
+<radialGradient id="cLuz" gradientUnits="userSpaceOnUse" cx="50" cy="50" r="24.5"><stop offset="0.55" stop-color="#FFFFFF"/><stop offset="0.68" stop-color="#E4E7EA"/><stop offset="0.84" stop-color="#ADB2B9"/><stop offset="1" stop-color="#80868E"/></radialGradient>
+<linearGradient id="cSombra" gradientUnits="userSpaceOnUse" x1="44" y1="28" x2="62" y2="58"><stop offset="0" stop-color="#6E747C" stop-opacity="0.75"/><stop offset="1" stop-color="#6E747C" stop-opacity="0"/></linearGradient>
+<radialGradient id="cPonta" gradientUnits="userSpaceOnUse" cx="33.2" cy="63.6" r="9"><stop offset="0" stop-color="#D7E6EB"/><stop offset="0.5" stop-color="#C3D3DA" stop-opacity="0.6"/><stop offset="1" stop-color="#C3D3DA" stop-opacity="0"/></radialGradient>
+<radialGradient id="cTopo" gradientUnits="userSpaceOnUse" cx="54.6" cy="27.6" r="5"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.8"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient>
+<linearGradient id="pDiag" x1="0.12" y1="0.08" x2="0.88" y2="0.92"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.5" stop-color="#C9CDD2"/><stop offset="1" stop-color="#8E949B"/></linearGradient>
+<linearGradient id="sBase" gradientUnits="userSpaceOnUse" x1="38" y1="29" x2="29" y2="49"><stop offset="0" stop-color="#B89B7C"/><stop offset="0.45" stop-color="#B4A088"/><stop offset="0.75" stop-color="#ACBDBF"/><stop offset="1" stop-color="#A8C3CA"/></linearGradient>
+<radialGradient id="sNevoa" gradientUnits="userSpaceOnUse" cx="37.6" cy="44.5" r="7.5"><stop offset="0" stop-color="#F3F6F4"/><stop offset="0.55" stop-color="#E6ECEA" stop-opacity="0.6"/><stop offset="1" stop-color="#E6ECEA" stop-opacity="0"/></radialGradient>
+<radialGradient id="sSombra" gradientUnits="userSpaceOnUse" cx="44.8" cy="32.6" r="4.6"><stop offset="0" stop-color="#857260"/><stop offset="1" stop-color="#857260" stop-opacity="0"/></radialGradient></defs>
+<g mask="url(#mC)"><rect width="100" height="100" fill="#80868E"/><rect width="100" height="100" fill="url(#cLuz)"/><rect width="100" height="100" fill="url(#cSombra)"/><rect width="100" height="100" fill="url(#cPonta)"/><rect width="100" height="100" fill="url(#cTopo)"/></g>
+<g mask="url(#mS)"><rect width="100" height="100" fill="url(#sBase)"/><rect width="100" height="100" fill="url(#sNevoa)"/><rect width="100" height="100" fill="url(#sSombra)"/></g>
+<circle cx="50" cy="50" r="3.6" fill="url(#pDiag)"/></svg>

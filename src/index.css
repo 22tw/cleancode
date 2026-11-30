@@ -24,8 +24,10 @@
   --color-info: var(--info);
 }
 
-/* Cor de destaque: 4 tons (verde, roxo, azul, laranja suave), cada um com variante clara e escura. */
-:root, :root[data-accent="green"]   { --accent-l: #0e9f6e; --accent-d: #34d399; --accent-fg-l: #ffffff; --accent-fg-d: #062b1d; }
+/* Cor de destaque: a principal é o azul-petróleo do logo; verde, roxo, azul, laranja suave e branco ficam como opções.
+   Cada uma tem uma variante para o tema claro e outra para o tema escuro. */
+:root, :root[data-accent="monarch"] { --accent-l: #102a43; --accent-d: #79a4b7; --accent-fg-l: #ffffff; --accent-fg-d: #011722; }
+:root[data-accent="green"]          { --accent-l: #0e9f6e; --accent-d: #34d399; --accent-fg-l: #ffffff; --accent-fg-d: #062b1d; }
 :root[data-accent="purple"]         { --accent-l: #7c3aed; --accent-d: #a78bfa; --accent-fg-l: #ffffff; --accent-fg-d: #1e1038; }
 :root[data-accent="blue"]           { --accent-l: #2563eb; --accent-d: #60a5fa; --accent-fg-l: #ffffff; --accent-fg-d: #0b1d3a; }
 :root[data-accent="orange"]         { --accent-l: #e5803f; --accent-d: #fdba74; --accent-fg-l: #ffffff; --accent-fg-d: #3a1d06; }

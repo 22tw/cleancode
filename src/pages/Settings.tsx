@@ -8,7 +8,8 @@ import { t } from '../lib/i18n';
 import { LANG_NAMES } from '../locales/core';
 import type { Settings } from '../lib/api';
 
-const ACCENT_OPTIONS: { key: 'green' | 'purple' | 'blue' | 'orange' | 'white'; label: string; light: string; dark: string }[] = [
+const ACCENT_OPTIONS: { key: 'monarch' | 'green' | 'purple' | 'blue' | 'orange' | 'white'; label: string; light: string; dark: string }[] = [
+  { key: 'monarch', label: t("Azul-petróleo (padrão)"), light: '#102a43', dark: '#79a4b7' },
   { key: 'green', label: t("Verde"), light: '#0e9f6e', dark: '#34d399' },
   { key: 'purple', label: t("Roxo"), light: '#7c3aed', dark: '#a78bfa' },
   { key: 'blue', label: t("Azul"), light: '#2563eb', dark: '#60a5fa' },
@@ -56,7 +57,7 @@ function UpdatesCard() {
 }
 
 export default function SettingsPage() {
-  const { settings: s, setSettings: set, info, toast } = useApp();
+  const { settings: s, setSettings: set, info, toast, dark } = useApp();
   const [ctx, setCtx] = useState<boolean | null>(null);
   const [login, setLogin] = useState<{ packaged: boolean; openAtLogin: boolean } | null>(null);
   useEffect(() => { cc.contextMenuStatus().then(setCtx); cc.loginItemStatus().then(setLogin); }, []);
@@ -164,7 +165,7 @@ export default function SettingsPage() {
         </Card>
         <Card title={t("Sobre")} className="lg:col-span-2">
           <div className="flex items-center gap-4">
-            <img src="./icon.png" className="h-12 w-12" alt="" />
+            <img src={dark ? './icon-dark.png' : './icon.png'} className="h-12 w-12" alt="" />
             <div className="text-[13px]">
               <div className="font-semibold">{t("CleanCode")} {info?.version}</div>
               <div className="text-xs text-muted">{t("Análise de disco e desinstalador para")} {OS_NAME} {t("· Electron")} {info?.electron} · {info?.isAdmin ? 'administrador' : t("usuário padrão")}</div>

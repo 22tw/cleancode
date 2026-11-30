@@ -5,8 +5,13 @@ export interface Release { version: string; date: string; headline: string; grou
 
 export const CHANGELOG: Release[] = [
   {
-    version: '1.4.48', date: '2026-11-30', headline: 'O CleanCode abre antes dos outros apps quando você entra no Windows',
+    version: '1.4.48', date: '2026-11-30', headline: 'Ícone novo, cor nova e o CleanCode abre antes dos outros apps',
     groups: [
+      { title: 'Visual novo', icon: 'sparkles', items: [
+        'O CleanCode ganhou um ícone novo: um anel azul-escuro com um trecho separado em bege e azul-acinzentado. No Windows, o ícone aparece sem o quadrado, em branco e cinza, para ficar visível na barra de tarefas escura.',
+        'A cor principal do app agora é o azul-petróleo do ícone. Ela aparece nos botões, nas seleções e nos gráficos.',
+        'Se você usava o verde, que era a cor padrão, o app passa para o azul-petróleo uma vez. As outras cores continuam nas Configurações, em "Cor de destaque". Quem já tinha escolhido outra cor continua com ela.',
+      ] },
       { title: 'Inicialização com o Windows', icon: 'wrench', items: [
         'Quando a opção "Iniciar com o Windows" está ligada, o CleanCode agora abre logo depois que você entra no Windows, antes dos outros apps. Ele continua abrindo minimizado, só com o ícone perto do relógio.',
         'Você não precisa fazer nada: o CleanCode ajusta isso sozinho na primeira vez que abrir depois da atualização, sem pedir permissão de administrador.',

@@ -218,7 +218,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const dark = settings ? settings.theme === 'dark' || (settings.theme === 'system' && sysDark) : sysDark;
-  const accent = settings?.accent || 'green';
+  const accent = settings?.accent || 'monarch';
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
     document.documentElement.dataset.accent = accent;

@@ -249,7 +249,7 @@ export function Sidebar() {
 }
 
 export function TopBar() {
-  const { scans, tabs, activeTab, activateTab, closeTab, settings, setSettings, info, toast, navBack, navForward, canBack, canForward, startScan } = useApp();
+  const { scans, tabs, activeTab, activateTab, closeTab, settings, setSettings, info, toast, navBack, navForward, canBack, canForward, startScan, dark } = useApp();
   const theme = settings?.theme || 'system';
   const nextTheme = theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system';
   // botão +: abre o menu para escolher o disco (ou a pasta) da aba nova
@@ -270,7 +270,7 @@ export function TopBar() {
     // Windows: espaço à direita para os botões do overlay; macOS: à esquerda para os botões de semáforo
     <header className="drag relative z-10 flex h-10 shrink-0 items-center" style={isMac ? { paddingLeft: 84, paddingRight: 12 } : { paddingLeft: 12, paddingRight: 150 }}>
       <div className="flex items-center gap-2 pr-3">
-        <img src="./icon.png" className="h-5 w-5" alt="" />
+        <img src={dark ? './icon-dark.png' : './icon.png'} className="h-5 w-5" alt="" />
         <span className="text-[13px] font-semibold tracking-tight text-fg">{tr("CleanCode")}</span>
         <div className="no-drag ml-1 flex items-center">
           <button className="rounded p-1 text-muted hover:bg-[var(--hover)] hover:text-fg disabled:opacity-30 disabled:hover:bg-transparent" disabled={!canBack} onClick={navBack} title={isMac ? tr("Voltar (⌘[)") : tr("Voltar (Alt+←)")}><ChevronLeft size={16} /></button>

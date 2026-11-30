@@ -49,7 +49,7 @@ const userDir = app.getPath('userData');
 const settingsFile = path.join(userDir, 'settings.json');
 const historyDir = path.join(userDir, 'history');
 const DEFAULTS = {
-  theme: 'system', accent: 'green', units: 'auto', decimals: 1, displayMode: 'size', showFilesInTree: false, hideEmpty: false,
+  theme: 'system', accent: 'monarch', units: 'auto', decimals: 1, displayMode: 'size', showFilesInTree: false, hideEmpty: false,
   boldLarge: true, sizeBars: true, compressedBlue: true, datesWithTime: false, showErrorsAfterScan: false,
   autoSaveHistory: true, alwaysAdmin: false, staleMonths: 6, sidebarCollapsed: false, silentUninstall: false,
   columns: ['name', 'size', 'alloc', 'files', 'pct', 'mtime'], recent: [] as string[],
@@ -66,6 +66,8 @@ const DEFAULTS = {
   whatsNewFixed: false,
   // 1.4.48: "Iniciar com o Windows" foi ligado uma vez para todos; marca que isso já rodou e não liga de novo
   startupOnce: false,
+  // 1.4.48: a cor principal passou a ser o azul-petróleo do logo; quem estava no verde (o padrão antigo) passa uma vez para ela
+  accentOnce: false,
   // Modo Jogo: pastas extras onde procurar jogos
   gameDirs: [] as string[],
   // idioma: 'auto' segue o idioma do computador; 'pt', 'en' ou 'es' fixa um idioma
@@ -83,6 +85,11 @@ if (!settings.updateSource) settings.updateSource = DEFAULT_UPDATE_SOURCE;
 // 1.4.48 (Windows): liga "Iniciar com o Windows" uma vez para todos. Quem estava com a opção desligada recebe um aviso
 // de como desligar. Depois disso, a escolha da pessoa vale e o app não liga de novo.
 let startupTurnedOn = false;
+if (!settings.accentOnce) {
+  if (settings.accent === 'green') settings.accent = 'monarch';
+  settings.accentOnce = true;
+  if (hadSettings) { try { saveSettings(); } catch { /* */ } }
+}
 if (process.platform === 'win32' && app.isPackaged && !settings.startupOnce) {
   startupTurnedOn = hadSettings && !settings.startWithWindows;
   settings.startWithWindows = true; settings.startupOnce = true;
@@ -831,6 +838,7 @@ ipcMain.handle('notify:test', () => {
 ipcMain.handle('app:loginItemStatus', () => ({ packaged: app.isPackaged, openAtLogin: app.isPackaged ? system.loginItem.get() : false }));
 
 const ACCENTS: Record<string, { l: string; d: string }> = {
+  monarch: { l: '#102a43', d: '#79a4b7' },
   green: { l: '#0e9f6e', d: '#34d399' }, purple: { l: '#7c3aed', d: '#a78bfa' },
   blue: { l: '#2563eb', d: '#60a5fa' }, orange: { l: '#e5803f', d: '#fdba74' },
   white: { l: '#18181b', d: '#f4f4f5' },
@@ -841,7 +849,7 @@ function mixHex(a: string, b: string, t: number) {
   return '#' + ((1 << 24) | (ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).slice(1);
 }
 const isDarkTheme = () => settings.theme === 'dark' || (settings.theme === 'system' && nativeTheme.shouldUseDarkColors);
-const accentHex = (dark = isDarkTheme()) => (ACCENTS[settings.accent] || ACCENTS.green)[dark ? 'd' : 'l'];
+const accentHex = (dark = isDarkTheme()) => (ACCENTS[settings.accent] || ACCENTS.monarch)[dark ? 'd' : 'l'];
 /** fundo neutro (a cor de destaque não tinge o fundo) — igual ao CSS */
 function themeColors(dark = isDarkTheme()) {
   void mixHex;

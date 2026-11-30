@@ -1378,7 +1378,7 @@ export default function Panel() {
   const dark = settings ? settings.theme === 'dark' || (settings.theme === 'system' && sysDark) : sysDark;
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
-    document.documentElement.dataset.accent = settings?.accent || 'green';
+    document.documentElement.dataset.accent = settings?.accent || 'monarch';
   }, [dark, settings?.accent]);
 
   // a janela tem tamanho fixo (as duas colunas); as partes transparentes deixam o clique passar

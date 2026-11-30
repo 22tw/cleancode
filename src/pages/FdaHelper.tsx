@@ -37,7 +37,7 @@ export default function FdaHelper() {
     cc.settingsGet().then((st: any) => {
       const dark = st?.theme === 'dark' || (st?.theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
       document.documentElement.classList.toggle('dark', dark);
-      document.documentElement.dataset.accent = st?.accent || 'green';
+      document.documentElement.dataset.accent = st?.accent || 'monarch';
     }).catch(() => {});
     // já deixa o caminho copiado ao abrir
     copy();
