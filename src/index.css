@@ -312,36 +312,153 @@ body.panel-body, body.panel-body #root { background: transparent !important; hei
 .glow-blob { position: absolute; border-radius: 50%; will-change: transform, border-radius; }
 /* as duas cores da mancha: a de baixo (::before) e a de cima (::after), que aparece e some devagar */
 .glow-blob::before, .glow-blob::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
-.glow-blob::after { animation: glow-cor 11s ease-in-out infinite alternate; }
-.app-glow .g1 { top: 60px; left: calc(var(--glow-x, 50%) - 24vw); width: 48vw; height: 340px; transition: left .6s cubic-bezier(.2,.8,.2,1); animation: glow-a 14s ease-in-out infinite alternate; }
+.glow-blob::after { animation: glow-cor 11s linear infinite; }
+.app-glow .g1 { top: 60px; left: calc(var(--glow-x, 50%) - 24vw); width: 48vw; height: 340px; transition: left .6s cubic-bezier(.2,.8,.2,1); animation: glow-a 14s linear infinite; }
 .app-glow .g1::before { background: radial-gradient(closest-side, var(--glow), transparent); }
 .app-glow .g1::after { background: radial-gradient(closest-side, var(--glow-3), transparent); }
-.app-glow .g2 { top: 0; left: calc(var(--glow-x, 50%) - 42vw); width: 84vw; height: 440px; transition: left .6s cubic-bezier(.2,.8,.2,1); animation: glow-b 18s ease-in-out infinite alternate; }
+.app-glow .g2 { top: 0; left: calc(var(--glow-x, 50%) - 42vw); width: 84vw; height: 440px; transition: left .6s cubic-bezier(.2,.8,.2,1); animation: glow-b 18s linear infinite; }
 .app-glow .g2::before { background: radial-gradient(closest-side, var(--glow-2), transparent); }
 .app-glow .g2::after { background: radial-gradient(closest-side, var(--glow-4), transparent); animation-delay: -6s; }
-.app-glow-br .g3 { inset: 0; animation: glow-c 16s ease-in-out infinite alternate; }
+.app-glow-br .g3 { inset: 0; animation: glow-c 16s linear infinite; }
 .app-glow-br .g3::before { background: radial-gradient(closest-side, var(--glow-3), transparent); }
 .app-glow-br .g3::after { background: radial-gradient(closest-side, var(--glow), transparent); animation-delay: -4s; }
-.app-glow-br .g4 { left: 6%; top: 14%; width: 58%; height: 64%; animation: glow-d 13s ease-in-out infinite alternate; }
+.app-glow-br .g4 { left: 6%; top: 14%; width: 58%; height: 64%; animation: glow-d 13s linear infinite; }
 .app-glow-br .g4::before { background: radial-gradient(closest-side, var(--glow-4), transparent); }
 .app-glow-br .g4::after { background: radial-gradient(closest-side, var(--glow-2), transparent); animation-delay: -8s; }
-@keyframes glow-cor { 0%, 15% { opacity: 0; } 85%, 100% { opacity: 1; } }
-@keyframes glow-a { 0% { transform: translate(-6vw, 0) scale(1); border-radius: 50% 50% 50% 50%; } 33% { transform: translate(5vw, 26px) scale(1.1, .92) rotate(4deg); border-radius: 60% 40% 56% 44%; } 66% { transform: translate(-2vw, -18px) scale(.92, 1.08) rotate(-3deg); border-radius: 42% 58% 45% 55%; } 100% { transform: translate(7vw, 12px) scale(1.06) rotate(2deg); border-radius: 54% 46% 38% 62%; } }
-@keyframes glow-b { 0% { transform: translate(5vw, 0) scale(1); border-radius: 50%; } 50% { transform: translate(-7vw, 28px) scale(1.08, .92) rotate(-4deg); border-radius: 44% 56% 60% 40%; } 100% { transform: translate(4vw, -14px) scale(.94, 1.06) rotate(3deg); border-radius: 57% 43% 47% 53%; } }
-@keyframes glow-c { 0% { transform: translate(0, 0) scale(1); border-radius: 50%; } 40% { transform: translate(-90px, -60px) scale(1.12, .9) rotate(6deg); border-radius: 62% 38% 54% 46%; } 100% { transform: translate(50px, 40px) scale(.9, 1.1) rotate(-5deg); border-radius: 43% 57% 40% 60%; } }
-@keyframes glow-d { 0% { transform: translate(0, 0) scale(1); border-radius: 50%; } 50% { transform: translate(110px, -50px) scale(1.15, .88) rotate(-7deg); border-radius: 40% 60% 62% 38%; } 100% { transform: translate(-60px, 60px) scale(.88, 1.12) rotate(6deg); border-radius: 58% 42% 44% 56%; } }
-@media (prefers-reduced-motion: reduce) { .glow-blob, .glow-blob::after { animation: none; } }
-/* destaque branco no tema claro: sem o brilho radial do fundo (o destaque é preto e o brilho sujaria o fundo) */
-:root:not(.dark)[data-accent="white"] .app-glow, :root:not(.dark)[data-accent="white"] .app-glow-br { display: none; }
-
-/* ---------- menu lateral: painel flutuante, solto das bordas ---------- */
-.side-panel {
-  background: color-mix(in srgb, var(--surface) 78%, transparent);
-  border: 1px solid color-mix(in srgb, var(--line-strong) 70%, transparent);
-  border-radius: 18px;
-  backdrop-filter: blur(22px) saturate(1.5);
-  -webkit-backdrop-filter: blur(22px) saturate(1.5);
-  box-shadow: 0 1px 0 0 color-mix(in srgb, #fff 6%, transparent) inset, 0 18px 40px -18px rgb(0 0 0 / .35), 0 4px 14px -6px rgb(0 0 0 / .18);
+@keyframes glow-cor {
+  0% { opacity: 0; }
+  4.17% { opacity: 0.02; }
+  8.33% { opacity: 0.07; }
+  12.5% { opacity: 0.15; }
+  16.67% { opacity: 0.25; }
+  20.83% { opacity: 0.37; }
+  25% { opacity: 0.5; }
+  29.17% { opacity: 0.63; }
+  33.33% { opacity: 0.75; }
+  37.5% { opacity: 0.85; }
+  41.67% { opacity: 0.93; }
+  45.83% { opacity: 0.98; }
+  50% { opacity: 1; }
+  54.17% { opacity: 0.98; }
+  58.33% { opacity: 0.93; }
+  62.5% { opacity: 0.85; }
+  66.67% { opacity: 0.75; }
+  70.83% { opacity: 0.63; }
+  75% { opacity: 0.5; }
+  79.17% { opacity: 0.37; }
+  83.33% { opacity: 0.25; }
+  87.5% { opacity: 0.15; }
+  91.67% { opacity: 0.07; }
+  95.83% { opacity: 0.02; }
+  100% { opacity: 0; }
+}
+@keyframes glow-a {
+  0% { transform: translate(0vw, 8.63px) scale(1.05, 1.05) rotate(2.67deg); border-radius: 53.12% 46.88% 46.9% 53.1%; }
+  4.17% { transform: translate(1.55vw, 15.37px) scale(1.07, 1.04) rotate(2.93deg); border-radius: 54.92% 45.08% 45.09% 54.91%; }
+  8.33% { transform: translate(3vw, 17.99px) scale(1.08, 1.02) rotate(3deg); border-radius: 56.38% 43.62% 43.63% 56.37%; }
+  12.5% { transform: translate(4.24vw, 15.8px) scale(1.08, 1) rotate(2.85deg); border-radius: 57.41% 42.59% 42.59% 57.41%; }
+  16.67% { transform: translate(5.2vw, 9.37px) scale(1.08, 0.99) rotate(2.52deg); border-radius: 57.94% 42.06% 42.06% 57.94%; }
+  20.83% { transform: translate(5.8vw, 0.42px) scale(1.07, 0.97) rotate(2.01deg); border-radius: 57.92% 42.08% 42.07% 57.93%; }
+  25% { transform: translate(6vw, -8.63px) scale(1.06, 0.95) rotate(1.36deg); border-radius: 57.37% 42.63% 42.63% 57.37%; }
+  29.17% { transform: translate(5.8vw, -15.37px) scale(1.05, 0.94) rotate(0.62deg); border-radius: 56.31% 43.69% 43.68% 56.32%; }
+  33.33% { transform: translate(5.2vw, -17.99px) scale(1.03, 0.93) rotate(-0.16deg); border-radius: 54.82% 45.18% 45.17% 54.83%; }
+  37.5% { transform: translate(4.24vw, -15.8px) scale(1.01, 0.93) rotate(-0.93deg); border-radius: 53.01% 46.99% 46.98% 53.02%; }
+  41.67% { transform: translate(3vw, -9.37px) scale(0.99, 0.93) rotate(-1.64deg); border-radius: 50.99% 49.01% 49% 51%; }
+  45.83% { transform: translate(1.55vw, -0.42px) scale(0.97, 0.94) rotate(-2.23deg); border-radius: 48.9% 51.1% 51.09% 48.91%; }
+  50% { transform: translate(0vw, 8.63px) scale(0.95, 0.95) rotate(-2.67deg); border-radius: 46.88% 53.12% 53.1% 46.9%; }
+  54.17% { transform: translate(-1.55vw, 15.37px) scale(0.93, 0.96) rotate(-2.93deg); border-radius: 45.08% 54.92% 54.91% 45.09%; }
+  58.33% { transform: translate(-3vw, 17.99px) scale(0.92, 0.98) rotate(-3deg); border-radius: 43.62% 56.38% 56.37% 43.63%; }
+  62.5% { transform: translate(-4.24vw, 15.8px) scale(0.92, 1) rotate(-2.85deg); border-radius: 42.59% 57.41% 57.41% 42.59%; }
+  66.67% { transform: translate(-5.2vw, 9.37px) scale(0.92, 1.01) rotate(-2.52deg); border-radius: 42.06% 57.94% 57.94% 42.06%; }
+  70.83% { transform: translate(-5.8vw, 0.42px) scale(0.93, 1.03) rotate(-2.01deg); border-radius: 42.08% 57.92% 57.93% 42.07%; }
+  75% { transform: translate(-6vw, -8.63px) scale(0.94, 1.05) rotate(-1.36deg); border-radius: 42.63% 57.37% 57.37% 42.63%; }
+  79.17% { transform: translate(-5.8vw, -15.37px) scale(0.95, 1.06) rotate(-0.62deg); border-radius: 43.69% 56.31% 56.32% 43.68%; }
+  83.33% { transform: translate(-5.2vw, -17.99px) scale(0.97, 1.07) rotate(0.16deg); border-radius: 45.18% 54.82% 54.83% 45.17%; }
+  87.5% { transform: translate(-4.24vw, -15.8px) scale(0.99, 1.07) rotate(0.93deg); border-radius: 46.99% 53.01% 53.02% 46.98%; }
+  91.67% { transform: translate(-3vw, -9.37px) scale(1.01, 1.07) rotate(1.64deg); border-radius: 49.01% 50.99% 51% 49%; }
+  95.83% { transform: translate(-1.55vw, -0.42px) scale(1.03, 1.06) rotate(2.23deg); border-radius: 51.1% 48.9% 48.91% 51.09%; }
+  100% { transform: translate(0vw, 8.63px) scale(1.05, 1.05) rotate(2.67deg); border-radius: 53.12% 46.88% 46.9% 53.1%; }
+}
+@keyframes glow-b {
+  0% { transform: translate(5.46vw, 18.64px) scale(1.04, 1.05) rotate(2.67deg); border-radius: 52.73% 47.27% 47.28% 52.72%; }
+  4.17% { transform: translate(4.62vw, 19.77px) scale(1.05, 1.04) rotate(2.93deg); border-radius: 54.3% 45.7% 45.71% 54.29%; }
+  8.33% { transform: translate(3.48vw, 15.6px) scale(1.06, 1.02) rotate(3deg); border-radius: 55.58% 44.42% 44.42% 55.58%; }
+  12.5% { transform: translate(2.09vw, 7.25px) scale(1.06, 1) rotate(2.85deg); border-radius: 56.49% 43.51% 43.52% 56.48%; }
+  16.67% { transform: translate(0.57vw, -3.04px) scale(1.06, 0.99) rotate(2.52deg); border-radius: 56.95% 43.05% 43.05% 56.95%; }
+  20.83% { transform: translate(-1vw, -12.52px) scale(1.05, 0.97) rotate(2.01deg); border-radius: 56.93% 43.07% 43.07% 56.93%; }
+  25% { transform: translate(-2.5vw, -18.64px) scale(1.05, 0.95) rotate(1.36deg); border-radius: 56.45% 43.55% 43.55% 56.45%; }
+  29.17% { transform: translate(-3.82vw, -19.77px) scale(1.03, 0.94) rotate(0.62deg); border-radius: 55.52% 44.48% 44.47% 55.53%; }
+  33.33% { transform: translate(-4.89vw, -15.6px) scale(1.02, 0.93) rotate(-0.16deg); border-radius: 54.22% 45.78% 45.77% 54.23%; }
+  37.5% { transform: translate(-5.62vw, -7.25px) scale(1.01, 0.93) rotate(-0.93deg); border-radius: 52.63% 47.37% 47.36% 52.64%; }
+  41.67% { transform: translate(-5.97vw, 3.04px) scale(0.99, 0.93) rotate(-1.64deg); border-radius: 50.86% 49.14% 49.13% 50.87%; }
+  45.83% { transform: translate(-5.92vw, 12.52px) scale(0.97, 0.94) rotate(-2.23deg); border-radius: 49.04% 50.96% 50.95% 49.05%; }
+  50% { transform: translate(-5.46vw, 18.64px) scale(0.96, 0.95) rotate(-2.67deg); border-radius: 47.27% 52.73% 52.72% 47.28%; }
+  54.17% { transform: translate(-4.62vw, 19.77px) scale(0.95, 0.96) rotate(-2.93deg); border-radius: 45.7% 54.3% 54.29% 45.71%; }
+  58.33% { transform: translate(-3.48vw, 15.6px) scale(0.94, 0.98) rotate(-3deg); border-radius: 44.42% 55.58% 55.58% 44.42%; }
+  62.5% { transform: translate(-2.09vw, 7.25px) scale(0.94, 1) rotate(-2.85deg); border-radius: 43.51% 56.49% 56.48% 43.52%; }
+  66.67% { transform: translate(-0.57vw, -3.04px) scale(0.94, 1.01) rotate(-2.52deg); border-radius: 43.05% 56.95% 56.95% 43.05%; }
+  70.83% { transform: translate(1vw, -12.52px) scale(0.95, 1.03) rotate(-2.01deg); border-radius: 43.07% 56.93% 56.93% 43.07%; }
+  75% { transform: translate(2.5vw, -18.64px) scale(0.95, 1.05) rotate(-1.36deg); border-radius: 43.55% 56.45% 56.45% 43.55%; }
+  79.17% { transform: translate(3.82vw, -19.77px) scale(0.97, 1.06) rotate(-0.62deg); border-radius: 44.48% 55.52% 55.53% 44.47%; }
+  83.33% { transform: translate(4.89vw, -15.6px) scale(0.98, 1.07) rotate(0.16deg); border-radius: 45.78% 54.22% 54.23% 45.77%; }
+  87.5% { transform: translate(5.62vw, -7.25px) scale(0.99, 1.07) rotate(0.93deg); border-radius: 47.37% 52.63% 52.64% 47.36%; }
+  91.67% { transform: translate(5.97vw, 3.04px) scale(1.01, 1.07) rotate(1.64deg); border-radius: 49.14% 50.86% 50.87% 49.13%; }
+  95.83% { transform: translate(5.92vw, 12.52px) scale(1.03, 1.06) rotate(2.23deg); border-radius: 50.96% 49.04% 49.05% 50.95%; }
+  100% { transform: translate(5.46vw, 18.64px) scale(1.04, 1.05) rotate(2.67deg); border-radius: 52.73% 47.27% 47.28% 52.72%; }
+}
+@keyframes glow-c {
+  0% { transform: translate(58.9px, 13.3px) scale(1.06, 1.07) rotate(4.46deg); border-radius: 53.5% 46.5% 46.51% 53.49%; }
+  4.17% { transform: translate(66.68px, 33.01px) scale(1.08, 1.05) rotate(4.89deg); border-radius: 55.53% 44.47% 44.48% 55.52%; }
+  8.33% { transform: translate(69.92px, 43.88px) scale(1.09, 1.03) rotate(4.99deg); border-radius: 57.18% 42.82% 42.83% 57.17%; }
+  12.5% { transform: translate(68.39px, 42.99px) scale(1.1, 1.01) rotate(4.75deg); border-radius: 58.34% 41.66% 41.67% 58.33%; }
+  16.67% { transform: translate(62.21px, 30.58px) scale(1.1, 0.98) rotate(4.19deg); border-radius: 58.93% 41.07% 41.07% 58.93%; }
+  20.83% { transform: translate(51.78px, 9.98px) scale(1.09, 0.96) rotate(3.34deg); border-radius: 58.91% 41.09% 41.08% 58.92%; }
+  25% { transform: translate(37.82px, -13.3px) scale(1.08, 0.94) rotate(2.27deg); border-radius: 58.29% 41.71% 41.7% 58.3%; }
+  29.17% { transform: translate(21.29px, -33.01px) scale(1.06, 0.92) rotate(1.04deg); border-radius: 57.1% 42.9% 42.89% 57.11%; }
+  33.33% { transform: translate(3.3px, -43.88px) scale(1.03, 0.91) rotate(-0.26deg); border-radius: 55.43% 44.57% 44.56% 55.44%; }
+  37.5% { transform: translate(-14.91px, -42.99px) scale(1.01, 0.91) rotate(-1.55deg); border-radius: 53.38% 46.62% 46.6% 53.4%; }
+  41.67% { transform: translate(-32.1px, -30.58px) scale(0.98, 0.91) rotate(-2.73deg); border-radius: 51.11% 48.89% 48.88% 51.12%; }
+  45.83% { transform: translate(-47.11px, -9.98px) scale(0.96, 0.92) rotate(-3.72deg); border-radius: 48.76% 51.24% 51.23% 48.77%; }
+  50% { transform: translate(-58.9px, 13.3px) scale(0.94, 0.93) rotate(-4.46deg); border-radius: 46.5% 53.5% 53.49% 46.51%; }
+  54.17% { transform: translate(-66.68px, 33.01px) scale(0.92, 0.95) rotate(-4.89deg); border-radius: 44.47% 55.53% 55.52% 44.48%; }
+  58.33% { transform: translate(-69.92px, 43.88px) scale(0.91, 0.97) rotate(-4.99deg); border-radius: 42.82% 57.18% 57.17% 42.83%; }
+  62.5% { transform: translate(-68.39px, 42.99px) scale(0.9, 0.99) rotate(-4.75deg); border-radius: 41.66% 58.34% 58.33% 41.67%; }
+  66.67% { transform: translate(-62.21px, 30.58px) scale(0.9, 1.02) rotate(-4.19deg); border-radius: 41.07% 58.93% 58.93% 41.07%; }
+  70.83% { transform: translate(-51.78px, 9.98px) scale(0.91, 1.04) rotate(-3.34deg); border-radius: 41.09% 58.91% 58.92% 41.08%; }
+  75% { transform: translate(-37.82px, -13.3px) scale(0.92, 1.06) rotate(-2.27deg); border-radius: 41.71% 58.29% 58.3% 41.7%; }
+  79.17% { transform: translate(-21.29px, -33.01px) scale(0.94, 1.08) rotate(-1.04deg); border-radius: 42.9% 57.1% 57.11% 42.89%; }
+  83.33% { transform: translate(-3.3px, -43.88px) scale(0.97, 1.09) rotate(0.26deg); border-radius: 44.57% 55.43% 55.44% 44.56%; }
+  87.5% { transform: translate(14.91px, -42.99px) scale(0.99, 1.09) rotate(1.55deg); border-radius: 46.62% 53.38% 53.4% 46.6%; }
+  91.67% { transform: translate(32.1px, -30.58px) scale(1.02, 1.09) rotate(2.73deg); border-radius: 48.89% 51.11% 51.12% 48.88%; }
+  95.83% { transform: translate(47.11px, -9.98px) scale(1.04, 1.08) rotate(3.72deg); border-radius: 51.24% 48.76% 48.77% 51.23%; }
+  100% { transform: translate(58.9px, 13.3px) scale(1.06, 1.07) rotate(4.46deg); border-radius: 53.5% 46.5% 46.51% 53.49%; }
+}
+@keyframes glow-d {
+  0% { transform: translate(12px, 45.46px) scale(1.08, 1.07) rotate(5.35deg); border-radius: 53.89% 46.11% 46.12% 53.88%; }
+  4.17% { transform: translate(-10.19px, 28.97px) scale(1.1, 1.05) rotate(5.87deg); border-radius: 56.15% 43.85% 43.87% 56.13%; }
+  8.33% { transform: translate(-31.69px, 4.71px) scale(1.11, 1.03) rotate(5.99deg); border-radius: 57.98% 42.02% 42.03% 57.97%; }
+  12.5% { transform: translate(-51.02px, -20.81px) scale(1.12, 1.01) rotate(5.71deg); border-radius: 59.27% 40.73% 40.74% 59.26%; }
+  16.67% { transform: translate(-66.88px, -40.75px) scale(1.12, 0.98) rotate(5.03deg); border-radius: 59.92% 40.08% 40.08% 59.92%; }
+  20.83% { transform: translate(-78.18px, -49.78px) scale(1.11, 0.95) rotate(4.01deg); border-radius: 59.9% 40.1% 40.09% 59.91%; }
+  25% { transform: translate(-84.15px, -45.46px) scale(1.09, 0.93) rotate(2.72deg); border-radius: 59.21% 40.79% 40.78% 59.22%; }
+  29.17% { transform: translate(-84.39px, -28.97px) scale(1.07, 0.92) rotate(1.24deg); border-radius: 57.89% 42.11% 42.1% 57.9%; }
+  33.33% { transform: translate(-78.87px, -4.71px) scale(1.04, 0.91) rotate(-0.32deg); border-radius: 56.03% 43.97% 43.96% 56.04%; }
+  37.5% { transform: translate(-67.98px, 20.81px) scale(1.01, 0.9) rotate(-1.86deg); border-radius: 53.76% 46.24% 46.23% 53.77%; }
+  41.67% { transform: translate(-52.46px, 40.75px) scale(0.98, 0.9) rotate(-3.27deg); border-radius: 51.23% 48.77% 48.75% 51.25%; }
+  45.83% { transform: translate(-33.37px, 49.78px) scale(0.95, 0.91) rotate(-4.46deg); border-radius: 48.62% 51.38% 51.36% 48.64%; }
+  50% { transform: translate(-12px, 45.46px) scale(0.92, 0.93) rotate(-5.35deg); border-radius: 46.11% 53.89% 53.88% 46.12%; }
+  54.17% { transform: translate(10.19px, 28.97px) scale(0.9, 0.95) rotate(-5.87deg); border-radius: 43.85% 56.15% 56.13% 43.87%; }
+  58.33% { transform: translate(31.69px, 4.71px) scale(0.89, 0.97) rotate(-5.99deg); border-radius: 42.02% 57.98% 57.97% 42.03%; }
+  62.5% { transform: translate(51.02px, -20.81px) scale(0.88, 0.99) rotate(-5.71deg); border-radius: 40.73% 59.27% 59.26% 40.74%; }
+  66.67% { transform: translate(66.88px, -40.75px) scale(0.88, 1.02) rotate(-5.03deg); border-radius: 40.08% 59.92% 59.92% 40.08%; }
+  70.83% { transform: translate(78.18px, -49.78px) scale(0.89, 1.05) rotate(-4.01deg); border-radius: 40.1% 59.9% 59.91% 40.09%; }
+  75% { transform: translate(84.15px, -45.46px) scale(0.91, 1.07) rotate(-2.72deg); border-radius: 40.79% 59.21% 59.22% 40.78%; }
+  79.17% { transform: translate(84.39px, -28.97px) scale(0.93, 1.08) rotate(-1.24deg); border-radius: 42.11% 57.89% 57.9% 42.1%; }
+  83.33% { transform: translate(78.87px, -4.71px) scale(0.96, 1.09) rotate(0.32deg); border-radius: 43.97% 56.03% 56.04% 43.96%; }
+  87.5% { transform: translate(67.98px, 20.81px) scale(0.99, 1.1) rotate(1.86deg); border-radius: 46.24% 53.76% 53.77% 46.23%; }
+  91.67% { transform: translate(52.46px, 40.75px) scale(1.02, 1.1) rotate(3.27deg); border-radius: 48.77% 51.23% 51.25% 48.75%; }
+  95.83% { transform: translate(33.37px, 49.78px) scale(1.05, 1.09) rotate(4.46deg); border-radius: 51.38% 48.62% 48.64% 51.36%; }
+  100% { transform: translate(12px, 45.46px) scale(1.08, 1.07) rotate(5.35deg); border-radius: 53.89% 46.11% 46.12% 53.88%; }
 }
 .dark .side-panel {
   background: linear-gradient(180deg, color-mix(in srgb, #1d1d1f 82%, transparent), color-mix(in srgb, #151515 86%, transparent));
@@ -354,27 +471,17 @@ body.panel-body, body.panel-body #root { background: transparent !important; hei
 }
 .side-item { position: relative; transition: background-color .18s ease, color .18s ease, transform .18s cubic-bezier(.2,.8,.2,1); }
 .side-item:hover { transform: translateX(2px); }
-/* ao passar o mouse: um fundo bem leve, com ondas deitadas no verde do logo. São duas camadas de ondas, de
-   tamanhos diferentes, que correm para lados opostos e sobem e descem um pouco. A cor vem do fundo, e as ondas recortam. */
+/* ao passar o mouse: um brilho verde, do logo, que passa na diagonal pelo item, sem parar, enquanto o mouse está em cima */
 .side-item { isolation: isolate; }
 .side-item:not(.on)::after {
   content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0;
-  background: var(--wave-3);
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 36'%3E%3Cfilter id='b'%3E%3CfeGaussianBlur stdDeviation='2.2'/%3E%3C/filter%3E%3Cpath filter='url(%23b)' d='M0 13 Q20 7 40 13 T80 13 V21 Q60 27 40 21 T0 21 Z'/%3E%3C/svg%3E"), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 130 36'%3E%3Cfilter id='b'%3E%3CfeGaussianBlur stdDeviation='2.6'/%3E%3C/filter%3E%3Cpath filter='url(%23b)' d='M0 19 Q32.5 14 65 19 T130 19 V26 Q97.5 31 65 26 T0 26 Z'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 36'%3E%3Cfilter id='b'%3E%3CfeGaussianBlur stdDeviation='2.2'/%3E%3C/filter%3E%3Cpath filter='url(%23b)' d='M0 13 Q20 7 40 13 T80 13 V21 Q60 27 40 21 T0 21 Z'/%3E%3C/svg%3E"), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 130 36'%3E%3Cfilter id='b'%3E%3CfeGaussianBlur stdDeviation='2.6'/%3E%3C/filter%3E%3Cpath filter='url(%23b)' d='M0 19 Q32.5 14 65 19 T130 19 V26 Q97.5 31 65 26 T0 26 Z'/%3E%3C/svg%3E");
-  -webkit-mask-size: 80px 100%, 130px 100%; mask-size: 80px 100%, 130px 100%;
-  -webkit-mask-repeat: repeat-x; mask-repeat: repeat-x;
+  background: linear-gradient(115deg, transparent 35%, var(--wave-3) 50%, transparent 65%) no-repeat;
+  background-size: 260% 100%;
   transition: opacity .25s ease;
 }
-.side-item:not(.on):hover::after { opacity: .14; animation: side-wave 3.6s linear infinite; }
-.dark .side-item:not(.on):hover::after { opacity: .11; }
-@keyframes side-wave {
-  0% { -webkit-mask-position: 0 0, 0 0; mask-position: 0 0, 0 0; }
-  25% { -webkit-mask-position: -20px -2px, 32px 2px; mask-position: -20px -2px, 32px 2px; }
-  50% { -webkit-mask-position: -40px 1px, 65px -1px; mask-position: -40px 1px, 65px -1px; }
-  75% { -webkit-mask-position: -60px 2px, 97px -2px; mask-position: -60px 2px, 97px -2px; }
-  100% { -webkit-mask-position: -80px 0, 130px 0; mask-position: -80px 0, 130px 0; }
-}
+.side-item:not(.on):hover::after { opacity: .22; animation: side-shine 2.4s linear infinite; }
+.dark .side-item:not(.on):hover::after { opacity: .16; }
+@keyframes side-shine { 0% { background-position: 110% 0; } 100% { background-position: -10% 0; } }
 @media (prefers-reduced-motion: reduce) { .side-item:not(.on):hover::after { animation: none; } }
 .side-item:active { transform: translateX(1px) scale(.985); }
 .side-item.on {
