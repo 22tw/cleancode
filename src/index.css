@@ -29,8 +29,8 @@
 :root, :root[data-accent="monarch"] { --accent-l: #102a43; --accent-d: #79a4b7; --accent-fg-l: #ffffff; --accent-fg-d: #011722; }
 /* Na cor padrão, os botões principais e as chaves usam um degradê do bege ao azul-acinzentado do logo, e os brilhos
    redondos do fundo usam essas mesmas duas cores. Nas outras cores, tudo isso usa a própria cor de destaque. */
-:root { --rad-1: var(--accent); --rad-2: oklch(from var(--accent) l c calc(h + 35)); --grad-fg: var(--accent-fg); }
-:root:not([data-accent]), :root[data-accent="monarch"] { --rad-1: #d4b793; --rad-2: #a9c2c8; --accent-grad: linear-gradient(135deg, #d4b793, #a9c2c8); --grad-fg: #102a43; }
+:root { --wave-1: var(--accent); --wave-2: oklch(from var(--accent) l c calc(h + 40)); --wave-3: oklch(from var(--accent) l c calc(h - 40)); --tint-l: var(--accent-l); --tint-d: color-mix(in srgb, var(--accent-d) 35%, #000000); --rad-1: var(--accent); --rad-2: oklch(from var(--accent) l c calc(h + 35)); --grad-fg: var(--accent-fg); }
+:root:not([data-accent]), :root[data-accent="monarch"] { --wave-1: #a9c2c8; --wave-2: #d4b793; --wave-3: #9cc2ad; --tint-l: #102a43; --tint-d: #1d4a63; --rad-1: #d4b793; --rad-2: #a9c2c8; --accent-grad: linear-gradient(135deg, #d4b793, #a9c2c8); --grad-fg: #102a43; }
 .accent-fill { background-image: var(--accent-grad, none); }
 .accent-fill.text-accent-fg { color: var(--grad-fg); }
 :root[data-accent="green"]          { --accent-l: #0e9f6e; --accent-d: #34d399; --accent-fg-l: #ffffff; --accent-fg-d: #062b1d; }
@@ -44,16 +44,16 @@
 /* texto e ícones sobre a cor de destaque: brancos nas outras cores; pretos com o destaque branco no tema escuro */
 :root.dark[data-accent="white"] { --knob: #111111; --on-accent: #111111; }
 
-/* Fundos e superfícies sempre neutros; a cor escolhida aparece só nos destaques. */
+/* Fundos e superfícies com um toque da cor: o azul-petróleo na cor padrão e a cor escolhida nas outras. */
 :root {
   --accent: var(--accent-l);
   --accent-fg: var(--accent-fg-l);
-  --bg: #fafafa;
-  --surface: #ffffff;
-  --surface-2: #f4f4f5;
-  --hover: #f0f0f1;
-  --line: #e6e6e8;
-  --line-strong: #d4d4d8;
+  --bg: color-mix(in srgb, var(--tint-l) 5%, #fafafa);
+  --surface: color-mix(in srgb, var(--tint-l) 2%, #ffffff);
+  --surface-2: color-mix(in srgb, var(--tint-l) 5%, #f4f4f5);
+  --hover: color-mix(in srgb, var(--tint-l) 6%, #f0f0f1);
+  --line: color-mix(in srgb, var(--tint-l) 7%, #e6e6e8);
+  --line-strong: color-mix(in srgb, var(--tint-l) 8%, #d4d4d8);
   --accent-soft: color-mix(in srgb, var(--accent) 13%, #ffffff);
   --fg: #1c1c1e;
   --muted: #6b6b73;
@@ -68,12 +68,12 @@
 .dark {
   --accent: var(--accent-d);
   --accent-fg: var(--accent-fg-d);
-  --bg: #121212;
-  --surface: #171717;
-  --surface-2: #1f1f1f;
-  --hover: #242424;
-  --line: #2a2a2a;
-  --line-strong: #3a3a3a;
+  --bg: color-mix(in srgb, var(--tint-d) 18%, #101011);
+  --surface: color-mix(in srgb, var(--tint-d) 16%, #151516);
+  --surface-2: color-mix(in srgb, var(--tint-d) 14%, #1d1d1e);
+  --hover: color-mix(in srgb, var(--tint-d) 14%, #232324);
+  --line: color-mix(in srgb, var(--tint-d) 14%, #29292a);
+  --line-strong: color-mix(in srgb, var(--tint-d) 12%, #38383a);
   --accent-soft: color-mix(in srgb, var(--accent) 16%, #121212);
   --fg: #ededed;
   --muted: #a1a1a1;
@@ -300,8 +300,8 @@ body.panel-body, body.panel-body #root { background: transparent !important; hei
 @media (prefers-reduced-motion: reduce) { .f3d-ring, .f3d-float, .f3d-sway, .f3d-particle { animation: none; } }
 
 /* ---------- brilho radial na cor de destaque, do topo para baixo (atrás das abas) ---------- */
-:root { --glow: color-mix(in srgb, var(--rad-1) 34%, transparent); --glow-2: color-mix(in srgb, var(--rad-2) 22%, transparent); --glow-3: color-mix(in srgb, var(--rad-2) 22%, transparent); --glow-4: color-mix(in srgb, var(--rad-1) 18%, transparent); }
-.dark { --glow: color-mix(in srgb, var(--rad-1) 28%, transparent); --glow-2: color-mix(in srgb, var(--rad-2) 18%, transparent); --glow-3: color-mix(in srgb, var(--rad-2) 18%, transparent); --glow-4: color-mix(in srgb, var(--rad-1) 14%, transparent); }
+:root { --glow: color-mix(in srgb, var(--rad-1) 22%, transparent); --glow-2: color-mix(in srgb, var(--rad-2) 14%, transparent); --glow-3: color-mix(in srgb, var(--rad-2) 14%, transparent); --glow-4: color-mix(in srgb, var(--rad-1) 11%, transparent); }
+.dark { --glow: color-mix(in srgb, var(--rad-1) 18%, transparent); --glow-2: color-mix(in srgb, var(--rad-2) 12%, transparent); --glow-3: color-mix(in srgb, var(--rad-2) 12%, transparent); --glow-4: color-mix(in srgb, var(--rad-1) 9%, transparent); }
 /* Cada brilho é uma mancha desfocada que vaga devagar, muda um pouco de tamanho e se deforma de leve.
    As manchas das duas cores se movem em ritmos diferentes, então elas se misturam de um jeito diferente o tempo todo. */
 .app-glow {
@@ -312,19 +312,19 @@ body.panel-body, body.panel-body #root { background: transparent !important; hei
 .glow-blob { position: absolute; border-radius: 50%; will-change: transform, border-radius; }
 /* as duas cores da mancha: a de baixo (::before) e a de cima (::after), que aparece e some devagar */
 .glow-blob::before, .glow-blob::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
-.glow-blob::after { animation: glow-cor 22s ease-in-out infinite alternate; }
-.app-glow .g1 { top: 60px; left: calc(var(--glow-x, 50%) - 24vw); width: 48vw; height: 340px; transition: left .6s cubic-bezier(.2,.8,.2,1); animation: glow-a 26s ease-in-out infinite alternate; }
+.glow-blob::after { animation: glow-cor 11s ease-in-out infinite alternate; }
+.app-glow .g1 { top: 60px; left: calc(var(--glow-x, 50%) - 24vw); width: 48vw; height: 340px; transition: left .6s cubic-bezier(.2,.8,.2,1); animation: glow-a 14s ease-in-out infinite alternate; }
 .app-glow .g1::before { background: radial-gradient(closest-side, var(--glow), transparent); }
 .app-glow .g1::after { background: radial-gradient(closest-side, var(--glow-3), transparent); }
-.app-glow .g2 { top: 0; left: calc(var(--glow-x, 50%) - 42vw); width: 84vw; height: 440px; transition: left .6s cubic-bezier(.2,.8,.2,1); animation: glow-b 34s ease-in-out infinite alternate; }
+.app-glow .g2 { top: 0; left: calc(var(--glow-x, 50%) - 42vw); width: 84vw; height: 440px; transition: left .6s cubic-bezier(.2,.8,.2,1); animation: glow-b 18s ease-in-out infinite alternate; }
 .app-glow .g2::before { background: radial-gradient(closest-side, var(--glow-2), transparent); }
-.app-glow .g2::after { background: radial-gradient(closest-side, var(--glow-4), transparent); animation-delay: -11s; }
-.app-glow-br .g3 { inset: 0; animation: glow-c 30s ease-in-out infinite alternate; }
+.app-glow .g2::after { background: radial-gradient(closest-side, var(--glow-4), transparent); animation-delay: -6s; }
+.app-glow-br .g3 { inset: 0; animation: glow-c 16s ease-in-out infinite alternate; }
 .app-glow-br .g3::before { background: radial-gradient(closest-side, var(--glow-3), transparent); }
-.app-glow-br .g3::after { background: radial-gradient(closest-side, var(--glow), transparent); animation-delay: -7s; }
-.app-glow-br .g4 { left: 6%; top: 14%; width: 58%; height: 64%; animation: glow-d 24s ease-in-out infinite alternate; }
+.app-glow-br .g3::after { background: radial-gradient(closest-side, var(--glow), transparent); animation-delay: -4s; }
+.app-glow-br .g4 { left: 6%; top: 14%; width: 58%; height: 64%; animation: glow-d 13s ease-in-out infinite alternate; }
 .app-glow-br .g4::before { background: radial-gradient(closest-side, var(--glow-4), transparent); }
-.app-glow-br .g4::after { background: radial-gradient(closest-side, var(--glow-2), transparent); animation-delay: -15s; }
+.app-glow-br .g4::after { background: radial-gradient(closest-side, var(--glow-2), transparent); animation-delay: -8s; }
 @keyframes glow-cor { 0%, 15% { opacity: 0; } 85%, 100% { opacity: 1; } }
 @keyframes glow-a { 0% { transform: translate(-6vw, 0) scale(1); border-radius: 50% 50% 50% 50%; } 33% { transform: translate(5vw, 26px) scale(1.1, .92) rotate(4deg); border-radius: 60% 40% 56% 44%; } 66% { transform: translate(-2vw, -18px) scale(.92, 1.08) rotate(-3deg); border-radius: 42% 58% 45% 55%; } 100% { transform: translate(7vw, 12px) scale(1.06) rotate(2deg); border-radius: 54% 46% 38% 62%; } }
 @keyframes glow-b { 0% { transform: translate(5vw, 0) scale(1); border-radius: 50%; } 50% { transform: translate(-7vw, 28px) scale(1.08, .92) rotate(-4deg); border-radius: 44% 56% 60% 40%; } 100% { transform: translate(4vw, -14px) scale(.94, 1.06) rotate(3deg); border-radius: 57% 43% 47% 53%; } }
@@ -344,7 +344,7 @@ body.panel-body, body.panel-body #root { background: transparent !important; hei
   box-shadow: 0 1px 0 0 color-mix(in srgb, #fff 6%, transparent) inset, 0 18px 40px -18px rgb(0 0 0 / .35), 0 4px 14px -6px rgb(0 0 0 / .18);
 }
 .dark .side-panel {
-  background: linear-gradient(180deg, color-mix(in srgb, #1d1d1f 82%, transparent), color-mix(in srgb, #151515 86%, transparent));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--surface-2) 82%, transparent), color-mix(in srgb, var(--surface) 86%, transparent));
   box-shadow: 0 1px 0 0 rgb(255 255 255 / .06) inset, 0 24px 48px -20px rgb(0 0 0 / .7), 0 6px 18px -8px rgb(0 0 0 / .5);
 }
 /* reflexo sutil no topo do vidro */
@@ -354,16 +354,35 @@ body.panel-body, body.panel-body #root { background: transparent !important; hei
 }
 .side-item { position: relative; transition: background-color .18s ease, color .18s ease, transform .18s cubic-bezier(.2,.8,.2,1); }
 .side-item:hover { transform: translateX(2px); }
+/* ao passar o mouse: um fundo bem leve, em ondas suaves que passam pelo azul, pelo laranja e pelo verde do logo */
+.side-item { isolation: isolate; }
+.side-item:not(.on)::after {
+  content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0;
+  background:
+    radial-gradient(60% 140% at 20% 50%, var(--wave-2), transparent 70%),
+    radial-gradient(55% 150% at 80% 50%, var(--wave-3), transparent 70%),
+    linear-gradient(100deg, var(--wave-1), var(--wave-2), var(--wave-3), var(--wave-1));
+  background-size: 180% 100%, 200% 100%, 300% 100%;
+  transition: opacity .3s ease;
+}
+.side-item:not(.on):hover::after { opacity: .2; animation: side-wave 9s ease-in-out infinite alternate; }
+.dark .side-item:not(.on):hover::after { opacity: .16; }
+@keyframes side-wave {
+  0% { background-position: 0% 50%, 100% 50%, 0% 50%; }
+  35% { background-position: 60% 30%, 40% 70%, 45% 50%; }
+  70% { background-position: 30% 70%, 80% 30%, 80% 50%; }
+  100% { background-position: 100% 50%, 0% 50%, 100% 50%; }
+}
+@media (prefers-reduced-motion: reduce) { .side-item:not(.on):hover::after { animation: none; } }
 .side-item:active { transform: translateX(1px) scale(.985); }
 .side-item.on {
   background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 20%, transparent), color-mix(in srgb, var(--accent) 7%, transparent));
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent) inset;
-  isolation: isolate;
-}
-/* brilho em volta do item escolhido: um degradê das duas cores dos brilhos, desfocado, atrás do texto */
-.side-item.on::after {
-  content: ''; position: absolute; inset: 4px 6px -2px; z-index: -1; border-radius: inherit; pointer-events: none;
-  background: linear-gradient(90deg, var(--rad-1), var(--rad-2)); filter: blur(12px); opacity: .32;
+  /* brilho do lado de fora: o bege sai pela esquerda e o azul-acinzentado pela direita, como um degradê.
+     São sombras, então aparecem mesmo com o botão cortando o que passa da borda dele. */
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent) inset,
+    -7px 2px 16px -6px color-mix(in srgb, var(--rad-1) 75%, transparent),
+    7px 2px 16px -6px color-mix(in srgb, var(--rad-2) 75%, transparent),
+    0 6px 14px -8px color-mix(in srgb, color-mix(in srgb, var(--rad-1) 50%, var(--rad-2)) 70%, transparent);
 }
 .side-item.on::before {
   content: ''; position: absolute; left: 0; top: 22%; bottom: 22%; width: 3px; border-radius: 0 3px 3px 0;
