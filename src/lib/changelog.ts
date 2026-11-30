@@ -5,6 +5,15 @@ export interface Release { version: string; date: string; headline: string; grou
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.4.48', date: '2026-11-30', headline: 'O CleanCode abre antes dos outros apps quando você entra no Windows',
+    groups: [
+      { title: 'Inicialização com o Windows', icon: 'wrench', items: [
+        'Quando a opção "Iniciar com o Windows" está ligada, o CleanCode agora abre logo depois que você entra no Windows, antes dos outros apps. Ele continua abrindo minimizado, só com o ícone perto do relógio.',
+        'Você não precisa fazer nada: o CleanCode ajusta isso sozinho na primeira vez que abrir depois da atualização, sem pedir permissão de administrador.',
+      ] },
+    ],
+  },
+  {
     version: '1.4.47', date: '2026-11-30', headline: 'Correções internas',
     groups: [
       { title: 'Correções', icon: 'wrench', items: [

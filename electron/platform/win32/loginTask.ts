@@ -1,0 +1,88 @@
+// Abrir o CleanCode junto com o Windows por uma tarefa agendada, e não pela lista comum de inicialização (chave Run).
+//
+// Por quê: o Windows abre a lista comum depois da Área de Trabalho, junto com todos os outros apps e às vezes com alguns
+// segundos de espera. A tarefa agendada roda logo no login, então o CleanCode abre antes dos outros apps.
+//
+// A tarefa é só do usuário atual e roda sem permissão de administrador (LeastPrivilege). Por isso, o Windows deixa o
+// próprio app criar a tarefa sem pedir permissão. A prioridade é a normal (4): a prioridade padrão das tarefas (7) deixaria
+// o CleanCode mais lento o tempo todo. O app sempre abre minimizado na bandeja, porque a tarefa passa --hidden.
+//
+// Se a tarefa não puder ser criada, o app volta para a chave Run, que é a forma usada até a 1.4.47.
+import { app } from 'electron';
+import { execFile, execFileSync } from 'child_process';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+
+const ARGS = ['--hidden'];
+
+/** Nome da tarefa. Cada usuário do Windows tem a sua, porque os nomes das tarefas valem para o computador inteiro. */
+function taskName(): string {
+  const user = (process.env.USERNAME || os.userInfo().username || 'usuario').replace(/[^A-Za-z0-9._-]/g, '_');
+  return `CleanCodeLogin-${user}`;
+}
+
+const xmlEsc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+function taskXml(): string {
+  const user = xmlEsc(`${process.env.USERDOMAIN || os.hostname()}\\${process.env.USERNAME || os.userInfo().username}`);
+  return `<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo><Description>Abre o CleanCode minimizado na bandeja quando você entra no Windows.</Description></RegistrationInfo>
+  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>${user}</UserId></LogonTrigger></Triggers>
+  <Principals><Principal id="Author"><UserId>${user}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>false</AllowHardTerminate>
+    <StartWhenAvailable>false</StartWhenAvailable>
+    <IdleSettings><StopOnIdleEnd>false</StopOnIdleEnd><RestartOnIdle>false</RestartOnIdle></IdleSettings>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>false</Hidden>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Priority>4</Priority>
+  </Settings>
+  <Actions Context="Author"><Exec><Command>${xmlEsc(process.execPath)}</Command><Arguments>${ARGS.join(' ')}</Arguments></Exec></Actions>
+</Task>
+`;
+}
+
+const runKey = (open: boolean) => app.setLoginItemSettings({ openAtLogin: open, path: process.execPath, args: ARGS });
+
+/** A tarefa existe? Consulta rápida ao Agendador de Tarefas. */
+function taskExists(): boolean {
+  try { execFileSync('schtasks.exe', ['/Query', '/TN', taskName()], { windowsHide: true, stdio: 'ignore', timeout: 5000 }); return true; } catch { return false; }
+}
+
+function schtasks(args: string[]): Promise<boolean> {
+  return new Promise((resolve) => execFile('schtasks.exe', args, { windowsHide: true, timeout: 15000 }, (err) => resolve(!err)));
+}
+
+let pending: Promise<void> = Promise.resolve();
+
+/** Liga ou desliga a abertura com o Windows. As chamadas rodam uma depois da outra. */
+export function setLoginTask(open: boolean): void {
+  pending = pending.then(async () => {
+    if (!open) {
+      await schtasks(['/Delete', '/TN', taskName(), '/F']);
+      runKey(false);
+      return;
+    }
+    const file = path.join(os.tmpdir(), `cleancode-login-${process.pid}.xml`);
+    let ok = false;
+    try {
+      // o Agendador de Tarefas espera o arquivo em UTF-16 com a marca de começo (BOM)
+      fs.writeFileSync(file, '﻿' + taskXml(), 'utf16le');
+      ok = await schtasks(['/Create', '/TN', taskName(), '/XML', file, '/F']);
+    } catch { ok = false; }
+    finally { try { fs.unlinkSync(file); } catch { /* */ } }
+    // com a tarefa criada, a chave Run sai, para o app não abrir duas vezes; sem a tarefa, a chave Run continua valendo
+    runKey(!ok);
+  }).catch(() => { /* */ });
+}
+
+export function getLoginTask(): boolean {
+  return taskExists() || app.getLoginItemSettings({ path: process.execPath, args: ARGS }).openAtLogin;
+}

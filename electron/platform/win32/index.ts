@@ -13,6 +13,7 @@ import { perf } from './perf';
 import { repairs } from './repairs';
 import { game } from './game';
 import { protection } from './protection';
+import { setLoginTask, getLoginTask } from './loginTask';
 import { t } from '../../i18n';
 
 // ---------- registro ----------
@@ -370,8 +371,9 @@ const win32: SystemApi = {
   protection,
 
   loginItem: {
-    set: (open) => app.setLoginItemSettings({ openAtLogin: open, path: process.execPath, args: ['--hidden'] }),
-    get: () => app.getLoginItemSettings({ path: process.execPath, args: ['--hidden'] }).openAtLogin,
+    // tarefa agendada no login, com a chave Run de reserva (ver loginTask.ts)
+    set: (open) => setLoginTask(open),
+    get: () => getLoginTask(),
     launchedAtLogin: () => process.argv.includes('--hidden'),
   },
 

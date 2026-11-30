@@ -3331,5 +3331,9 @@
   "Os projetos agora ficam em {0}.": "Los proyectos ahora se guardan en {0}.",
   "Ao trocar, os projetos da pasta atual são movidos para a nova.": "Al cambiarla, los proyectos de la carpeta actual se mueven a la nueva.",
   "Correções internas": "Correcciones internas",
-  "Esta versão traz correções internas. Nada muda no jeito de usar o CleanCode.": "Esta versión trae correcciones internas. Nada cambia en la forma de usar CleanCode."
+  "Esta versão traz correções internas. Nada muda no jeito de usar o CleanCode.": "Esta versión trae correcciones internas. Nada cambia en la forma de usar CleanCode.",
+  "O CleanCode abre antes dos outros apps quando você entra no Windows": "CleanCode se abre antes que las otras apps cuando inicias sesión en Windows",
+  "Inicialização com o Windows": "Inicio con Windows",
+  "Quando a opção \"Iniciar com o Windows\" está ligada, o CleanCode agora abre logo depois que você entra no Windows, antes dos outros apps. Ele continua abrindo minimizado, só com o ícone perto do relógio.": "Cuando la opción \"Iniciar con Windows\" está activada, CleanCode ahora se abre justo después de que inicias sesión en Windows, antes que las otras apps. Sigue abriéndose minimizado, solo con el icono junto al reloj.",
+  "Você não precisa fazer nada: o CleanCode ajusta isso sozinho na primeira vez que abrir depois da atualização, sem pedir permissão de administrador.": "No necesitas hacer nada: CleanCode lo ajusta por sí solo la primera vez que se abre después de la actualización, sin pedir permiso de administrador."
 }

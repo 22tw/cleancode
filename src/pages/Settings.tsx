@@ -135,7 +135,7 @@ export default function SettingsPage() {
                 hint={isMac
                   ? t("Ao fechar a janela, o CleanCode continua na barra de menus. Para sair, use o ícone da barra de menus.")
                   : t("Ao fechar a janela, o CleanCode continua na bandeja, perto do relógio. Para sair, clique com o botão direito no ícone.")} />
-              <Toggle checked={s.startWithWindows} disabled={login ? !login.packaged : true} onChange={async (v) => { set({ startWithWindows: v }); setTimeout(() => cc.loginItemStatus().then(setLogin), 300); }}
+              <Toggle checked={s.startWithWindows} disabled={login ? !login.packaged : true} onChange={async (v) => { set({ startWithWindows: v }); setTimeout(() => cc.loginItemStatus().then(setLogin), 2000); }}
                 label={t("Iniciar com o {0}", OS_NAME)} hint={login && !login.packaged ? t("Esta opção só funciona na versão instalada do app.") : isMac ? t("Quando você entra no macOS, o CleanCode abre apenas na barra de menus.") : t("Quando você entra no Windows, o CleanCode abre minimizado na bandeja.")} />
             </div>
             <div>

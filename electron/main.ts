@@ -896,6 +896,9 @@ app.whenReady().then(() => {
   startHidden = startHidden || (app.isPackaged && system.loginItem.launchedAtLogin());
   mainWin = createWindow(pathFromArgv(process.argv));
   createTray();
+  // Windows: a abertura com o sistema passou da chave Run para a tarefa agendada (1.4.48). Refaz a tarefa a cada abertura,
+  // alguns segundos depois, para levar quem já tinha a opção ligada e para acompanhar a pasta do app se ela mudar.
+  if (process.platform === 'win32' && settings.startWithWindows) setTimeout(applyLoginItem, 15000);
   // o widget é montado escondido alguns segundos depois da abertura; assim, o primeiro clique no ícone já mostra tudo carregado
   setTimeout(() => { if (!panelWin || panelWin.isDestroyed()) panelWin = createPanel(); }, 4000);
   // macOS: clicar no ícone do Dock reabre a janela escondida

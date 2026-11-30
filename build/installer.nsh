@@ -30,6 +30,10 @@
     Pop $0
     nsExec::Exec 'schtasks.exe /Delete /TN CleanCodeLcd /F'
     Pop $0
+    ; tarefa que abre o CleanCode no login (uma por usuário, ver electron/platform/win32/loginTask.ts)
+    ReadEnvStr $1 USERNAME
+    nsExec::Exec 'schtasks.exe /Delete /TN "CleanCodeLogin-$1" /F'
+    Pop $0
     RMDir /r "$PROGRAMFILES64\CleanCode Helpers"
   ${endIf}
   DeleteRegKey HKCU "Software\Classes\Directory\shell\CleanCode"
