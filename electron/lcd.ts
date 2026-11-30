@@ -24,6 +24,9 @@ import { t } from './i18n';
 // "cleancode-lcd:" mais o MachineGuid do Windows (HKLM\SOFTWARE\Microsoft\Cryptography) em letras minúsculas. O resumo não
 // revela o identificador. Se o Windows for reinstalado, o MachineGuid muda, e o resumo precisa ser calculado de novo.
 const ALLOWED = new Set(['0164c28597b727a80e39395350b0a26e41563018f0c8ea15096bbe54b0d6f4c5']);
+// identificador da placa-mãe (o UUID do SMBIOS, que o Windows guarda em HardwareConfig). Ele continua igual quando o
+// Windows é reinstalado, ao contrário do MachineGuid. No código fica só o resumo (SHA-256), nunca o valor.
+const ALLOWED_HW = new Set(['ded63d401c3296f73ae278107865df07539e2e365e23d56e21c752629f166b7c']);
 let allowed: boolean | null = null;
 /** A tela da bomba está liberada neste computador? No desenvolvimento, CLEANCODE_LCD=1 também libera. */
 export function lcdAllowed(): boolean {
@@ -35,7 +38,14 @@ export function lcdAllowed(): boolean {
     const out = execFileSync('reg.exe', ['query', 'HKLM\\SOFTWARE\\Microsoft\\Cryptography', '/v', 'MachineGuid'], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
     const guid = /MachineGuid\s+REG_SZ\s+(\S+)/.exec(out)?.[1];
     if (guid) allowed = ALLOWED.has(crypto.createHash('sha256').update('cleancode-lcd:' + guid.toLowerCase()).digest('hex'));
-  } catch { /* sem leitura: continua desligado */ }
+  } catch { /* sem leitura: tenta a placa-mãe */ }
+  if (!allowed) {
+    try {
+      const out = execFileSync('reg.exe', ['query', 'HKLM\\SYSTEM\\HardwareConfig', '/v', 'LastConfig'], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
+      const uuid = /LastConfig\s+REG_SZ\s+\{?([0-9a-f-]{36})\}?/i.exec(out)?.[1];
+      if (uuid) allowed = ALLOWED_HW.has(crypto.createHash('sha256').update('cleancode-lcd-hw:' + uuid.toLowerCase()).digest('hex'));
+    } catch { /* sem leitura: continua desligado */ }
+  }
   return allowed;
 }
 
