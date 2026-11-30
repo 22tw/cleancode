@@ -3,7 +3,7 @@
 // Como funciona:
 // - Uma janela escondida (#lcd-render) desenha o layout salvo em 320 x 240 (ou no tamanho da tela) com os sensores ao vivo,
 //   e manda cada quadro para cá pelo canal 'lcd:frame'.
-// - Este módulo abre o canal \\.\pipe\CleanCode-LCD-<usuário> e espera o helper cc-lcd (32 bits) conectar. O helper carrega a
+// - Este módulo abre o canal \\.\pipe\CleanCode-LCD-<usuário> e espera o helper cc-lcd (64 bits) conectar. O helper carrega a
 //   biblioteca da ASUS (ROGAIOSDK.dll) e entrega cada quadro à bomba. O próximo quadro só sai depois da confirmação do
 //   anterior, então a tela nunca acumula atraso.
 // - A biblioteca da ASUS exige permissão de administrador. Se o app já roda como administrador, ele abre o helper direto.

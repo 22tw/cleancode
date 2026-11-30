@@ -30,6 +30,6 @@ if (!process.argv.includes('--force') && fs.existsSync(exe) && fs.statSync(exe).
   console.log('cc-lcd.exe já está atualizado em ' + out);
   process.exit(0);
 }
-execFileSync(csc, ['-nologo', '-platform:x86', '-target:winexe', '-optimize+', '-out:' + next, src], { stdio: 'inherit' });
+execFileSync(csc, ['-nologo', '-platform:x64', '-target:winexe', '-optimize+', '-out:' + next, src], { stdio: 'inherit' });
 if (swap()) console.log('cc-lcd.exe compilado em ' + out);
 else console.log('Compilado, mas o cc-lcd.exe está em uso. A versão nova fica em cc-lcd.next.exe e entra na próxima compilação.');

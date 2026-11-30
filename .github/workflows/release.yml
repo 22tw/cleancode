@@ -53,7 +53,7 @@ jobs:
       - name: Compilar helper de sensores
         run: dotnet build native/windows/cc-lhm/cc-lhm.csproj -c Release -o native/windows/cc-lhm/bin/Release/net472
 
-      # helper da tela da bomba (32 bits, carrega a biblioteca da ASUS), incluído no instalador
+      # helper da tela da bomba (64 bits, carrega a biblioteca da ASUS), incluído no instalador
       - name: Compilar helper da tela da bomba
         run: dotnet build native/windows/cc-lcd/cc-lcd.csproj -c Release -o native/windows/cc-lcd/bin/Release/net472
 

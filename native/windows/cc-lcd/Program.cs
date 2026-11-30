@@ -4,8 +4,9 @@
 //   cc-lcd --probe                 mostra se a biblioteca foi encontrada e o que a tela informa (JSON numa linha)
 //   cc-lcd --pipe <nome>           conecta ao canal \\.\pipe\<nome> do CleanCode e envia os quadros que chegam
 //
-// Por que um programa separado de 32 bits: a biblioteca da ASUS (ROGAIOSDK.dll) só existe em 32 bits, e o CleanCode
-// roda em 64 bits. A biblioteca também cria um evento "Global\", e o Windows só deixa um programa de administrador
+// Por que um programa separado: este programa é de 64 bits, como a biblioteca da ASUS (ROGAIOSDK.dll) que vem com o
+// AIDA64 atual. As versões antigas do AIDA64 traziam a biblioteca em 32 bits, que um programa de 64 bits não consegue abrir;
+// nesse caso, a Ryujin III continua funcionando pelo envio direto (ver Fast). A biblioteca também cria um evento "Global\", e o Windows só deixa um programa de administrador
 // fazer isso. Por isso, a tarefa de administrador (cc-lhm) abre este programa quando você liga a tela da bomba.
 //
 // Segurança: este programa roda como administrador, então ele só carrega a biblioteca de pastas que só um
@@ -95,6 +96,21 @@ static class Program
         catch { return null; }
     }
 
+    /// Arquitetura gravada no cabeçalho do arquivo (0x14C para 32 bits, 0x8664 para 64 bits), ou 0 se não deu para ler.
+    static int Machine(string file)
+    {
+        try
+        {
+            using (var r = new BinaryReader(File.OpenRead(file)))
+            {
+                r.BaseStream.Seek(0x3C, SeekOrigin.Begin);
+                r.BaseStream.Seek(r.ReadInt32() + 4, SeekOrigin.Begin);
+                return r.ReadUInt16();
+            }
+        }
+        catch { return 0; }
+    }
+
     static string Load()
     {
         string why = "A biblioteca da tela da ASUS (ROGAIOSDK.dll) não foi encontrada. Ela vem com o AIDA64.";
@@ -103,6 +119,9 @@ static class Program
             var full = Path.GetFullPath(f);
             if (!UnderProgramFiles(full)) continue;
             if (Signer(full) == null) { why = "A biblioteca encontrada em " + full + " não tem uma assinatura digital válida da ASUS ou da FinalWire."; continue; }
+            // 0x8664 é o código de um arquivo de 64 bits no cabeçalho do Windows (0x14C é o de 32 bits)
+            int machine = Machine(full);
+            if (machine != 0 && machine != (IntPtr.Size == 8 ? 0x8664 : 0x14C)) { why = "A biblioteca em " + full + " é de " + (machine == 0x14C ? "32" : "64") + " bits, e o programa da tela é de " + (IntPtr.Size * 8) + " bits. Atualize o AIDA64 para a versão mais recente."; continue; }
             var mod = LoadLibraryExW(full, IntPtr.Zero, LOAD_WITH_ALTERED_SEARCH_PATH);
             if (mod == IntPtr.Zero) { why = "O Windows não conseguiu abrir " + full + " (erro " + Marshal.GetLastWin32Error() + ")."; continue; }
             IntPtr a = GetProcAddress(mod, "CheckNumberOfSupportedDevices"), b = GetProcAddress(mod, "GetLCDCapabilityStr"), c = GetProcAddress(mod, "UpdatePanelFromBuffer");
@@ -125,6 +144,11 @@ static class Program
     static string Status()
     {
         var err = update != null ? null : Load();
+        // sem a biblioteca da ASUS (sem AIDA64 e sem Armoury Crate), a Ryujin III ainda funciona pelo envio direto (ver Fast):
+        // ela usa só drivers da Microsoft. Nesse caso, a tela é informada pelo próprio USB.
+        if (err != null && Fast.Present())
+            return "{\"ready\":true,\"admin\":" + (IsAdmin() ? "true" : "false") + ",\"dll\":\"\",\"devices\":1,\"cap\":\"" +
+                Esc("<device key=\"ROG RYUJIN III\"><Index>0</Index><format>RGB888</format><width>320</width><height>240</height></device>") + "\"}";
         if (err != null) return "{\"ready\":false,\"admin\":" + (IsAdmin() ? "true" : "false") + ",\"error\":\"" + Esc(err) + "\"}";
         int n = 0; string xml = "";
         try { n = count(); } catch (Exception e) { return "{\"ready\":false,\"dll\":\"" + Esc(dllPath) + "\",\"error\":\"" + Esc("A biblioteca falhou ao procurar a tela: " + e.Message) + "\"}"; }
