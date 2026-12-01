@@ -191,7 +191,9 @@ async function appIcon(name: string, exe?: string): Promise<string | undefined> 
   return icon || undefined;
 }
 async function topApps(by: 'cpu' | 'mem', n = 5) {
-  const procs = await system.perf.processes().catch(() => []);
+  // a leitura direta (procStats) não abre o PowerShell; a lista pelo WMI (perf.processes) levava um a dois segundos de
+  // processador a cada chamada, e os detalhes do widget pedem esta lista a cada 2 segundos
+  const procs = await (system.procStats ? system.procStats() : system.perf.processes()).catch(() => []);
   const g = new Map<string, { name: string; cpu: number; mem: number; pids: number[]; exe?: string }>();
   for (const p of procs) { const x = g.get(p.name) || { name: p.name, cpu: 0, mem: 0, pids: [], exe: p.path }; x.cpu += p.cpu; x.mem += p.mem; x.pids.push(p.pid); g.set(p.name, x); }
   const top = [...g.values()].filter((x) => !/^(CleanCode|Electron)$/i.test(x.name)).sort((a, b) => (by === 'cpu' ? b.cpu - a.cpu : b.mem - a.mem)).slice(0, n);

@@ -15,6 +15,7 @@ import { fanStatus, TONE, MODE_LABEL, ModeIcon } from '../pages/Fans';
 import { FanSpinner, FanTrioHero } from '../components/FanArt';
 import { PumpArt } from '../components/PumpArt';
 import { fmtSize } from '../lib/format';
+import { due } from '../lib/pause';
 import { t as tr, LOCALE } from '../lib/i18n';
 
 type Detail = 'storage' | 'memory' | 'battery' | 'cpu' | 'gpu' | 'power' | 'network' | 'devices' | 'fans';
@@ -282,6 +283,14 @@ const BigValue = ({ num, unit, sub }: { num: string; unit?: string; sub?: string
 
 // os detalhes de todos os cartões são lidos assim que o widget abre e ficam guardados; ao clicar num cartão, o detalhe
 // aparece na hora com a última leitura e continua se atualizando enquanto fica aberto
+// O widget está aberto na tela? O Windows diz que a janela do widget está "visível" (document.hidden fica falso) mesmo
+// quando ela está escondida. Por isso, antes, o widget lia os sensores a cada 2 segundos o tempo todo, mesmo fechado:
+// abria o netstat, lia a bateria, as fans e o resto. Agora ele segue os avisos que o processo principal manda ao abrir
+// (panel:shown) e antes de fechar (panel:hiding), e só lê com o widget aberto.
+let panelOpen = false;
+const panelVisible = () => panelOpen && !document.hidden;
+if (location.hash === '#panel') { cc.on.panelShown(() => { panelOpen = true; }); cc.on.panelHiding(() => { panelOpen = false; }); }
+
 type DetailKind = Exclude<Detail, 'fans'>;
 const detailCache: Partial<Record<DetailKind, any>> = {};
 const DETAIL_KINDS: DetailKind[] = ['storage', 'memory', 'cpu', 'gpu', 'power', 'network', 'devices', 'battery'];
@@ -389,10 +398,13 @@ function LiquidTank({ pct, tone, height = 132, children }: { pct: number; tone: 
     // gotas que caem de cima e entram no líquido
     const drops: { x: number; y: number; v: number }[] = [];
     let nextDrop = 0;
+    // no máximo cerca de 60 desenhos por segundo (30 com o widget fora de foco), mesmo num monitor de 144 Hz ou mais
+    const gate = { t: 0 };
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
+      if (document.hidden) { last = now; return; }
+      if (!due(gate, now, 16)) return;
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
-      if (document.hidden) return;
       const t = (now - t0) / 1000;
       lvl += (target.current - lvl) * Math.min(1, dt * 1.4);
       g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
@@ -419,11 +431,16 @@ function LiquidTank({ pct, tone, height = 132, children }: { pct: number; tone: 
         const a = P[i], b = P[j], dx = a.x - b.x, dy = a.y - b.y, d2 = dx * dx + dy * dy;
         if (d2 < 1300) { g.strokeStyle = `rgba(${rgb},${(1 - d2 / 1300) * 0.55})`; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); }
       }
-      // pontos, com brilho
-      g.shadowColor = `rgba(${rgb},.9)`; g.shadowBlur = 6; g.fillStyle = `rgba(${rgb},.95)`;
-      for (const p of P) { g.beginPath(); g.arc(p.x, p.y, 1.6, 0, Math.PI * 2); g.fill(); }
+      // pontos, com brilho. O brilho é um círculo maior e transparente por trás de cada ponto. Antes, o brilho usava
+      // shadowBlur, que borra cada ponto separadamente e pesava na placa de vídeo
+      g.fillStyle = `rgba(${rgb},.18)`; g.beginPath();
+      for (const p of P) { g.moveTo(p.x + 4, p.y); g.arc(p.x, p.y, 4, 0, Math.PI * 2); }
+      g.fill();
+      g.fillStyle = `rgba(${rgb},.95)`; g.beginPath();
+      for (const p of P) { g.moveTo(p.x + 1.6, p.y); g.arc(p.x, p.y, 1.6, 0, Math.PI * 2); }
+      g.fill();
       // superfície: uma corrente de pontos ligados que ondula
-      g.shadowBlur = 8; g.strokeStyle = `rgba(${rgb},.9)`; g.lineWidth = 1.2; g.beginPath();
+      g.strokeStyle = `rgba(${rgb},.9)`; g.lineWidth = 1.2; g.beginPath();
       for (let x = 0; x <= W; x += 14) { const y = surf(x, t); if (x) g.lineTo(x, y); else g.moveTo(x, y); }
       g.stroke();
       g.fillStyle = '#fff';
@@ -431,7 +448,7 @@ function LiquidTank({ pct, tone, height = 132, children }: { pct: number; tone: 
       // gotas: caem mais rápido enquanto o nível ainda está subindo
       const filling = Math.abs(target.current - lvl) > 0.5;
       if (t > nextDrop) { drops.push({ x: 20 + Math.random() * (W - 40), y: -4, v: 60 }); nextDrop = t + (filling ? 0.08 : 0.7 + Math.random() * 0.9); }
-      g.shadowBlur = 6; g.fillStyle = `rgba(${rgb},.95)`; g.strokeStyle = `rgba(${rgb},.35)`; g.lineWidth = 1;
+      g.fillStyle = `rgba(${rgb},.95)`; g.strokeStyle = `rgba(${rgb},.35)`; g.lineWidth = 1;
       for (let i = drops.length - 1; i >= 0; i--) {
         const d = drops[i]; d.v += 420 * dt; d.y += d.v * dt;
         g.beginPath(); g.moveTo(d.x, d.y - 9); g.lineTo(d.x, d.y); g.stroke();
@@ -439,7 +456,6 @@ function LiquidTank({ pct, tone, height = 132, children }: { pct: number; tone: 
         // a gota que chega na superfície vira um ponto do líquido (o ponto mais antigo dá lugar a ela)
         if (d.y >= surf(d.x, t)) { const q = P[Math.floor(Math.random() * P.length)]; q.x = d.x; q.u = 0.03; q.vx = (Math.random() - 0.5) * 30; q.vu = 0.35; drops.splice(i, 1); }
       }
-      g.shadowBlur = 0;
       // marcas de 25%, 50% e 75%
       g.strokeStyle = 'rgba(255,255,255,.08)'; g.setLineDash([2, 5]);
       for (const m of [25, 50, 75]) { g.beginPath(); g.moveTo(0, H - (H * m) / 100); g.lineTo(W, H - (H * m) / 100); g.stroke(); }
@@ -1139,7 +1155,7 @@ function useFanState() {
     let first = true;
     const tick = async () => {
       clearTimeout(t);
-      if (first || !document.hidden) { first = false; try { const r = await cc.fanState(); if (alive) setSt(r); } catch { /* próxima leitura */ } }
+      if (first || panelVisible()) { first = false; try { const r = await cc.fanState(); if (alive) setSt(r); } catch { /* próxima leitura */ } }
       if (alive) t = setTimeout(tick, 2000);
     };
     tick();
@@ -1415,9 +1431,12 @@ export default function Panel() {
   // leituras a cada 2 s, um único ciclo (cada reabertura invalida o anterior)
   useEffect(() => {
     let alive = true, gen = 0, timer: ReturnType<typeof setTimeout> | null = null;
+    // a primeira leitura acontece mesmo com o widget fechado, para ele abrir já preenchido
+    let first = true;
     const tick = async (my = gen) => {
       if (!alive || my !== gen) return;
-      if (!document.hidden) {
+      if (first || panelVisible()) {
+        first = false;
         try {
           const snap = await cc.metricsSnapshot();
           if (!alive || my !== gen) return;

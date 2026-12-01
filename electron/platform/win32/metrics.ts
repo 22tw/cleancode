@@ -30,7 +30,8 @@ async function memory(): Promise<MemoryInfo> {
 
 let battCache: { at: number; value: BatteryInfo | null } | null = null;
 async function battery(): Promise<BatteryInfo | null> {
-  if (battCache && Date.now() - battCache.at < 20000) return battCache.value;
+  // sem bateria (computador de mesa), a resposta só é conferida de novo a cada 10 minutos; cada consulta abre o PowerShell
+  if (battCache && Date.now() - battCache.at < (battCache.value ? 20000 : 600000)) return battCache.value;
   let value: BatteryInfo | null = null;
   try {
     const t = (await ps('Get-CimInstance Win32_Battery | Select-Object -First 1 EstimatedChargeRemaining,BatteryStatus,EstimatedRunTime | ConvertTo-Json -Compress')).trim();
@@ -94,14 +95,28 @@ async function devices(): Promise<ConnectedDevice[]> {
   return list;
 }
 
+// Uso do arquivo de paginação (swap). O Windows só informa esse valor pelo WMI, que exige abrir o PowerShell. A leitura
+// ao vivo pede esse valor a cada 1,5 ou 2 segundos; antes, cada pedido abria um PowerShell novo. Como o arquivo de
+// paginação muda devagar, o valor fica guardado por 30 segundos e é renovado em segundo plano.
+let swapCache: { at: number; used: number; total: number } | null = null;
+let swapRunning: Promise<void> | null = null;
+function swapUsage(): Promise<{ used: number; total: number }> {
+  if (!swapCache || Date.now() - swapCache.at > 30000) {
+    swapRunning ||= ps('Get-CimInstance Win32_PageFileUsage | Measure-Object -Property CurrentUsage,AllocatedBaseSize -Sum | Select-Object Property,Sum | ConvertTo-Json -Compress')
+      .then((o) => {
+        let used = 0, total = 0;
+        try { for (const x of [].concat(JSON.parse(o.trim() || '[]'))) { if ((x as any).Property === 'CurrentUsage') used = Number((x as any).Sum) * 1048576; else total = Number((x as any).Sum) * 1048576; } } catch { /* */ }
+        swapCache = { at: Date.now(), used, total };
+      })
+      .catch(() => { swapCache = { at: Date.now(), used: 0, total: 0 }; })
+      .finally(() => { swapRunning = null; });
+  }
+  return swapCache ? Promise.resolve(swapCache) : swapRunning!.then(() => swapCache || { used: 0, total: 0 });
+}
 async function memoryDetail(): Promise<MemoryDetail | null> {
   const total = os.totalmem(), free = os.freemem();
-  let swapUsed = 0, swapTotal = 0;
-  try {
-    const j = JSON.parse((await ps('Get-CimInstance Win32_PageFileUsage | Measure-Object -Property CurrentUsage,AllocatedBaseSize -Sum | Select-Object Property,Sum | ConvertTo-Json -Compress')).trim() || '[]');
-    for (const x of [].concat(j)) { if ((x as any).Property === 'CurrentUsage') swapUsed = Number((x as any).Sum) * 1048576; else swapTotal = Number((x as any).Sum) * 1048576; }
-  } catch { /* */ }
-  return { active: total - free, wired: 0, compressed: 0, available: free, swapUsed, swapTotal };
+  const swap = await swapUsage();
+  return { active: total - free, wired: 0, compressed: 0, available: free, swapUsed: swap.used, swapTotal: swap.total };
 }
 let healthCache: { at: number; value: BatteryHealth | null } | null = null;
 async function batteryHealth(): Promise<BatteryHealth | null> {
@@ -214,9 +229,41 @@ async function amAdmin() {
 type SlowLive = { j: any; hw: Awaited<ReturnType<typeof hardware>> | null; disks: Awaited<ReturnType<typeof diskTemps>>; admin: boolean };
 let slowLive: { at: number; value: SlowLive } | null = null;
 let slowRunning: Promise<SlowLive> | null = null;
+// Uso da placa de vídeo, memória de vídeo, desempenho do processador e zonas térmicas, lidos direto do Windows (ver
+// pdh.ts). Se a leitura direta falhar, o app volta para o script LIVE do PowerShell.
+let pdhFn: (() => any) | null | undefined;
+function readPdh(): any | null {
+  if (pdhFn === undefined) { try { pdhFn = require('./pdh').pdhLive; } catch { pdhFn = null; } }
+  try { return pdhFn ? pdhFn() : null; } catch { pdhFn = null; return null; }
+}
+// O resto do script LIVE: bateria, plano de energia e temperatura da NVIDIA. Esses valores mudam devagar, então o
+// PowerShell só roda a cada 10 segundos quando o computador tem bateria, e a cada 60 segundos quando não tem.
+const EXTRA = String.raw`$ErrorActionPreference='SilentlyContinue'
+$bs=Get-CimInstance -Namespace root/wmi -ClassName BatteryStatus | Select-Object -First 1 ChargeRate,DischargeRate,Voltage,PowerOnline
+$plan=(powercfg /getactivescheme) -join ' '
+$t=$null; $nv="$env:SystemRoot\System32\nvidia-smi.exe"; if(Test-Path $nv){ $t=(& $nv --query-gpu=temperature.gpu --format=csv,noheader,nounits | Select-Object -First 1) }
+[pscustomobject]@{bat=$bs;plan=$plan;temp=$t} | ConvertTo-Json -Depth 3 -Compress`;
+let extra: { at: number; j: any } | null = null;
+let extraRunning: Promise<void> | null = null;
+function extras(): Promise<any> {
+  // um computador de mesa às vezes devolve um registro de bateria vazio; só conta como bateria se houver algum valor
+  const b = extra?.j?.bat, hasBattery = !!b && [b.ChargeRate, b.DischargeRate, b.Voltage].some((v) => Number(v) > 0);
+  const every = hasBattery ? 10000 : 60000;
+  if (!extra || Date.now() - extra.at > every) {
+    extraRunning ||= ps(EXTRA)
+      .then((o) => { let j: any = {}; try { j = JSON.parse(o.trim() || '{}'); } catch { /* */ } extra = { at: Date.now(), j }; })
+      .catch(() => { extra = { at: Date.now(), j: {} }; })
+      .finally(() => { extraRunning = null; });
+  }
+  // na primeira vez, espera a leitura; depois, usa a última e renova em segundo plano
+  return extra ? Promise.resolve(extra.j) : extraRunning!.then(() => extra?.j || {});
+}
 function slowPart(): Promise<SlowLive> {
   const refresh = () => (slowRunning ||= (async () => {
-    let j: any = {}; try { j = JSON.parse((await ps(LIVE)).trim() || '{}'); } catch { /* */ }
+    let j: any = {};
+    const direct = readPdh();
+    if (direct) j = { ...(await extras()), ...direct };
+    else { try { j = JSON.parse((await ps(LIVE)).trim() || '{}'); } catch { /* */ } }
     const hw = await hardware().catch(() => null);
     const [disks, admin] = await Promise.all([diskTemps(), amAdmin()]);
     slowLive = { at: Date.now(), value: { j, hw, disks, admin } };

@@ -2,6 +2,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import { AppProvider, useApp } from './lib/store';
+import { useAmbientPace } from './lib/ambient';
 import { Sidebar, TopBar, Toasts, ConfirmDialog } from './components/Shell';
 import { ContextMenuHost } from './components/ui';
 import Overview from './pages/Overview';
@@ -43,6 +44,10 @@ import WhatsNew from './components/WhatsNew';
 // telas com tarefas longas ficam montadas depois da primeira visita: trocar de tela não perde o
 // progresso nem o resultado (e a execução continua aparecendo no menu e na central do topo)
 const KEEP_ALIVE = new Set<string>(['smartcare', 'cleanup', 'clutter', 'performance', 'protection', 'repairs', 'browsers', 'appdata', 'game', 'uninstall', 'discover']);
+// Uma tela guardada sai da memória depois de 10 minutos sem visita. Antes, ela ficava montada até o app fechar, e cada
+// tela visitada somava memória. A tela nunca sai enquanto tem uma tarefa em andamento (a mesma regra da bolinha no menu).
+// Quando sai, a próxima visita monta a tela de novo, como na primeira vez.
+const KEEP_ALIVE_IDLE_MS = 10 * 60000;
 
 function Content({ page: forced }: { page?: string } = {}) {
   const { page: current, active, settings } = useApp();
@@ -148,10 +153,25 @@ function useGlint() {
 }
 
 function App() {
-  const { page, settings } = useApp();
+  const { page, settings, running, tasks } = useApp();
   useGlint();
+  useAmbientPace();
   const [alive, setAlive] = React.useState<string[]>([]);
   React.useEffect(() => { if (KEEP_ALIVE.has(page)) setAlive((a) => (a.includes(page) ? a : [...a, page])); }, [page]);
+  // quando cada tela guardada foi vista pela última vez
+  const seen = React.useRef<Record<string, number>>({});
+  const prevPage = React.useRef(page);
+  React.useEffect(() => { seen.current[prevPage.current] = Date.now(); seen.current[page] = Date.now(); prevPage.current = page; }, [page]);
+  const now = React.useRef({ page, running, tasks }); now.current = { page, running, tasks };
+  React.useEffect(() => {
+    const iv = setInterval(() => {
+      const { page: cur, running: run, tasks: ts } = now.current;
+      const busy = (p: string) => !!run[p] || ts.some((t) => t.status === 'running' && t.page === p);
+      const t = Date.now();
+      setAlive((a) => { const keep = a.filter((p) => p === cur || busy(p) || t - (seen.current[p] ?? t) < KEEP_ALIVE_IDLE_MS); return keep.length === a.length ? a : keep; });
+    }, 60000);
+    return () => clearInterval(iv);
+  }, []);
   return (
     <div className="relative flex h-full flex-col overflow-hidden bg-bg">
       {/* brilhos do fundo: manchas desfocadas que vagam devagar (ver .glow-blob no index.css) */}

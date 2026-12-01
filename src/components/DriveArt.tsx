@@ -4,7 +4,7 @@
 // - CardParticles: partículas na cor de destaque que sobem devagar e balançam, desenhadas em 2D.
 // Os dois param de desenhar quando saem da tela ou quando a janela fica escondida.
 import React, { useEffect, useRef } from 'react';
-import { THREE } from '../hw3d/core';
+import { THREE, releaseThree } from '../hw3d/core';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { ssdModel } from '../hw3d/models';
 import { due, paused } from '../lib/pause';
@@ -54,7 +54,7 @@ export function DriveArt({ kind, label, area = { w: 0.45, top: 40, bottom: 24 } 
     const gate = { t: 0 };
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
-      if (!visible || paused() || !due(gate, now)) return;
+      if (!visible || paused() || !due(gate, now, 33)) return; // 30 quadros por segundo: o movimento é lento
       const W = el.clientWidth, H = el.clientHeight; if (!W || !H) return;
       const size = renderer.getSize(new THREE.Vector2());
       if (size.x !== W || size.y !== H) renderer.setSize(W, H, false);
@@ -75,7 +75,7 @@ export function DriveArt({ kind, label, area = { w: 0.45, top: 40, bottom: 24 } 
       renderer.render(scene, camera);
     };
     raf = requestAnimationFrame(frame);
-    return () => { cancelAnimationFrame(raf); io.disconnect(); pmrem.dispose(); renderer.dispose(); renderer.domElement.remove(); };
+    return () => { cancelAnimationFrame(raf); io.disconnect(); pmrem.dispose(); releaseThree(renderer, scene); renderer.domElement.remove(); };
   }, [kind, label, area.w, area.top, area.bottom]);
   return <div ref={host} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }} />;
 }
@@ -93,7 +93,7 @@ export function CardParticles({ className }: { className?: string }) {
     const gate = { t: 0 };
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
-      if (!visible || paused() || !due(gate, now)) return;
+      if (!visible || paused() || !due(gate, now, 33)) return; // 30 quadros por segundo: o movimento é lento
       const dpr = Math.min(2, devicePixelRatio), W = cv.clientWidth, H = cv.clientHeight;
       if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
       g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);

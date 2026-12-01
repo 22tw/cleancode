@@ -5,6 +5,25 @@ export interface Release { version: string; date: string; headline: string; grou
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.4.54', date: '2026-12-01', headline: 'O CleanCode gasta bem menos do computador, e o Monitor de hardware mostra o nome de cada peça',
+    groups: [
+      { title: 'Desempenho', icon: 'sparkles', items: [
+        'O CleanCode agora gasta bem menos da placa de vídeo. Com o Monitor de hardware aberto, o gasto a mais da placa caiu de cerca de 12,5 W para cerca de 5 W.',
+        'O CleanCode agora usa bem menos memória. Antes, cada aba do Monitor de hardware deixava o desenho 3D preso na memória, mesmo depois de você sair dela. Na medição, a memória usada depois de abrir as sete abas caiu de 4 GB para 1,5 GB.',
+        'O CleanCode agora usa menos o processador. Ele lê o uso da placa de vídeo direto do Windows, sem abrir o PowerShell, que é o programa de comandos do Windows, a cada poucos segundos.',
+        'Os desenhos 3D agora rodam a 30 quadros por segundo. As luzes animadas do fundo e do menu lateral rodam a 20 quadros por segundo e param quando você usa outra janela.',
+        'O widget agora só é criado quando você clica no ícone da bandeja, e ele sai da memória depois de 10 minutos fechado. Por isso, a primeira abertura pode levar meio segundo a mais.',
+        'As telas que você não visita há 10 minutos saem da memória. Uma tela com uma tarefa em andamento continua aberta até a tarefa terminar.',
+        'Se a opção "Continuar rodando em segundo plano" estiver desligada, fechar a janela agora fecha o CleanCode de verdade. Antes, a janela escondida do widget mantinha o app aberto.',
+      ] },
+      { title: 'Monitor de hardware', icon: 'chip', items: [
+        'Os desenhos 3D das peças agora ficam dentro de uma caixa com borda, todas do mesmo tamanho, sem o fundo desfocado em volta.',
+        'Cada aba mostra no topo o nome e a marca da peça, por exemplo o modelo do processador, da placa de vídeo ou da memória.',
+        'A estimativa de energia de cada app ficou mais justa. O CleanCode agora desconta o consumo das peças paradas e divide entre os apps só o que passa disso.',
+      ] },
+    ],
+  },
+  {
     version: '1.4.53', date: '2026-12-01', headline: 'Airflow mais fluido, editor das fans reorganizado e um card de energia mais completo',
     groups: [
       { title: 'Airflow Control', icon: 'panel', items: [

@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { due, paused } from '../lib/pause';
 
 export { THREE };
 
@@ -164,10 +165,31 @@ export function tempColor(c: number) {
   return new THREE.Color().setHSL((1 - k) * 0.62, 0.95, 0.5);
 }
 
+/**
+ * Libera tudo o que uma cena 3D ocupa na placa de vídeo: as peças (geometrias), os materiais, as texturas, os mapas de
+ * sombra, o mapa de reflexo e, no fim, o contexto WebGL inteiro. Sem o forceContextLoss, o navegador só solta o contexto
+ * quando quer. Medido no Monitor de hardware: passar pelas 7 abas subia a memória do processo de desenho de 530 MB para
+ * 3,5 GB, e ela não voltava ao sair da tela.
+ */
+export function releaseThree(renderer: THREE.WebGLRenderer, scene?: THREE.Object3D | null) {
+  const tex = (v: any) => { if (v?.isTexture) v.dispose(); };
+  scene?.traverse((o: any) => {
+    o.geometry?.dispose?.();
+    for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) {
+      Object.values(m).forEach(tex);
+      if (m.uniforms) Object.values(m.uniforms).forEach((u: any) => tex(u?.value));
+      m.dispose?.();
+    }
+    o.shadow?.dispose?.();
+  });
+  if (scene && (scene as any).isScene) { tex((scene as THREE.Scene).environment); tex((scene as THREE.Scene).background); }
+  renderer.renderLists.dispose();
+  renderer.dispose();
+  renderer.forceContextLoss();
+}
+
 // ---------- visualizador ----------
 export interface ViewerHandle { setLive: (l: Partial<Live>) => void; dispose: () => void; setHeat: (on: boolean) => void; renderOnce: (t?: number) => string }
-/** Quanto o canvas passa do espaço reservado, em cada lado: o 3D vaza por trás dos blocos vizinhos e some em fade. */
-export const OVERFLOW = 150;
 
 /** Deixa os materiais foscos: menos metal e reflexo, e brilho bem mais fraco. A atenuação do brilho fica no
  *  shader, porque os modelos recalculam a intensidade dos LEDs e dos núcleos a cada quadro. */
@@ -304,8 +326,10 @@ function circuitLayer(parent: HTMLElement) {
 export function createViewer(host: HTMLElement, build: () => Model, opts: { bloom?: number; autoRotate?: boolean; heat?: boolean } = {}): ViewerHandle {
   const testMode = location.hash.startsWith('#hw3d-test');
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: testMode });
-  // telas de densidade 1 (comuns no Windows) serrilham mesmo com MSAA: renderiza em resolução maior
-  renderer.setPixelRatio(Math.min(2, Math.max(window.devicePixelRatio, 1.6)));
+  // telas de densidade 1 (comuns no Windows) serrilham mesmo com MSAA: renderiza em resolução um pouco maior. Antes, o
+  // fator era 1,6 (2,56 vezes os pixels da tela); 1,25 (1,56 vez os pixels) gasta uns 40% menos da placa de vídeo, e o
+  // MSAA ainda deixa as bordas lisas
+  renderer.setPixelRatio(Math.min(2, Math.max(window.devicePixelRatio, 1.25)));
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -313,23 +337,23 @@ export function createViewer(host: HTMLElement, build: () => Model, opts: { bloo
   // conferir erros de shader obriga o navegador a esperar cada compilação terminar; os shaders do three.js são fixos
   renderer.debug.checkShaderErrors = false;
   const cv = renderer.domElement;
-  // canvas maior que o espaço do 3D e atrás do conteúdo da página; as bordas somem em fade + desfoque
-  const fadeMask = 'radial-gradient(closest-side, #000 52%, rgba(0,0,0,.55) 74%, transparent 100%)';
-  Object.assign(cv.style, { position: 'absolute', inset: `-${OVERFLOW}px`, width: `calc(100% + ${OVERFLOW * 2}px)`, height: `calc(100% + ${OVERFLOW * 2}px)`, display: 'block', zIndex: '-1', pointerEvents: 'none', webkitMaskImage: fadeMask, maskImage: fadeMask });
-  const blur = document.createElement('div');
-  const ringMask = 'radial-gradient(closest-side, transparent 46%, #000 88%)';
-  Object.assign(blur.style, { position: 'absolute', inset: `-${OVERFLOW}px`, zIndex: '-1', pointerEvents: 'none', backdropFilter: 'blur(22px)', webkitBackdropFilter: 'blur(22px)', webkitMaskImage: ringMask, maskImage: ringMask });
-  // fundo tecnológico por trás do 3D (degradê, brilho na cor de destaque e grade), também em fade por baixo do conteúdo
+  // o canvas ocupa só o espaço do 3D, dentro de uma caixa com borda (ver Stage em pages/Hardware.tsx). Antes, ele passava
+  // 150 px do espaço em cada lado e sumia em degradê com uma camada de desfoque (backdrop-filter) por cima. Essa camada
+  // obrigava a placa de vídeo a refazer o desfoque em todo quadro, e o canvas maior tinha o dobro de pixels para desenhar.
+  Object.assign(cv.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', pointerEvents: 'none' });
+  // fundo tecnológico por trás do 3D (degradê, brilho na cor de destaque e grade)
   const back = document.createElement('div');
   back.className = 'hw-backdrop';
-  Object.assign(back.style, { position: 'absolute', inset: `-${OVERFLOW}px`, zIndex: '-1', pointerEvents: 'none', webkitMaskImage: fadeMask, maskImage: fadeMask });
+  Object.assign(back.style, { position: 'absolute', inset: '0', pointerEvents: 'none' });
   const circuit = circuitLayer(back);
-  host.appendChild(back); host.appendChild(cv); host.appendChild(blur);
+  host.appendChild(back); host.appendChild(cv);
   if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
 
   const scene = new THREE.Scene();
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  const room = new RoomEnvironment();
+  scene.environment = pmrem.fromScene(room, 0.04).texture;
+  room.dispose();
   (scene as any).environmentIntensity = 0.35; // reflexo bem leve
   const camera = new THREE.PerspectiveCamera(32, 1, 0.01, 50);
 
@@ -429,14 +453,15 @@ export function createViewer(host: HTMLElement, build: () => Model, opts: { bloo
     const u2 = u * u, u3 = u2 * u;
     return (2 * u3 - 3 * u2 + 1) * p1 + (u3 - 2 * u2 + u) * T * m1 + (-2 * u3 + 3 * u2) * p2 + (u3 - u2) * T * m2;
   };
-  let fovFit = 1; // o canvas é maior que o espaço do 3D: afasta a câmera na mesma proporção para manter o tamanho
+  // a caixa do 3D tem 600 px de altura (440 px em telas estreitas). O enquadramento das peças foi feito para uma caixa de
+  // 440 px; numa caixa mais alta, a câmera se afasta na mesma proporção, e a peça fica do mesmo tamanho com mais espaço
+  let fovFit = 1;
 
   const resize = () => {
-    const hw = host.clientWidth || 1, hh = host.clientHeight || 1;
-    const w = hw + OVERFLOW * 2, h = hh + OVERFLOW * 2;
+    const w = host.clientWidth || 1, h = host.clientHeight || 1;
     renderer.setSize(w, h, false);
     camera.aspect = w / h; camera.updateProjectionMatrix();
-    fovFit = h / hh;
+    fovFit = Math.max(1, h / 440);
     circuit.resize(w, h);
   };
   const ro = new ResizeObserver(resize); ro.observe(host); resize();
@@ -473,10 +498,15 @@ export function createViewer(host: HTMLElement, build: () => Model, opts: { bloo
     model.update?.(live, t, dt);
     renderer.render(scene, camera);
   };
+  // desenha no máximo 30 vezes por segundo, mesmo num monitor de 144 Hz ou mais. A câmera anda devagar e o olho não
+  // nota a diferença, mas a placa de vídeo e o processador trabalham bem menos. O passo de cada quadro usa o tempo real
+  // desde o quadro anterior, então o movimento continua na mesma velocidade
+  const gate = { t: 0 };
   const frame = (now: number) => {
     if (!alive) return;
     raf = requestAnimationFrame(frame);
-    if (!visible || document.hidden || host.offsetParent === null) { last = now; return; }
+    if (!visible || paused() || host.offsetParent === null) { last = now; gate.t = now; return; }
+    if (!due(gate, now, 33)) return;
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     step(dt);
   };
@@ -500,8 +530,7 @@ export function createViewer(host: HTMLElement, build: () => Model, opts: { bloo
     setHeat() { /* reservado */ },
     dispose() {
       alive = false; cancelAnimationFrame(raf); ro.disconnect(); io.disconnect();
-      scene.traverse((o: any) => { o.geometry?.dispose?.(); const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : []; ms.forEach((m: any) => { Object.values(m).forEach((v: any) => v?.isTexture && v.dispose()); m.dispose?.(); }); });
-      pmrem.dispose(); renderer.dispose(); cv.remove(); blur.remove(); back.remove(); circuit.dispose();
+      pmrem.dispose(); releaseThree(renderer, scene); cv.remove(); back.remove(); circuit.dispose();
     },
   };
 }

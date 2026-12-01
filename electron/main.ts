@@ -206,6 +206,15 @@ let panelWin: BrowserWindow | null = null;
 let panelHiddenAt = 0;
 let panelRevealTimer: ReturnType<typeof setTimeout> | undefined;
 let panelHideTimer: ReturnType<typeof setTimeout> | undefined;
+// O widget só existe enquanto é usado. A janela dele nasce no primeiro clique no ícone da bandeja e é fechada depois de
+// 10 minutos escondida. Antes, ela era montada 4 segundos depois da abertura do app e ficava na memória o tempo todo
+// (cerca de 70 MB), mesmo para quem nunca abria o widget. O custo é pequeno: a abertura seguinte leva uns 0,5 s a mais.
+const PANEL_IDLE_MS = 10 * 60000;
+let panelIdleTimer: ReturnType<typeof setTimeout> | undefined;
+function panelIdleLater() {
+  clearTimeout(panelIdleTimer);
+  panelIdleTimer = setTimeout(() => { if (panelWin && !panelWin.isDestroyed() && !panelWin.isVisible()) panelWin.destroy(); }, PANEL_IDLE_MS);
+}
 // esconder o widget: a janela escondida guarda o último quadro e mostra esse quadro por um instante na próxima
 // abertura (a piscada). Por isso, o renderer apaga o conteúdo primeiro, desenha um quadro vazio e avisa (panel:blanked);
 // só então a janela some. Se o aviso não chegar em 150 ms, a janela some assim mesmo.
@@ -217,6 +226,7 @@ function hidePanel() {
   const w = panelWin;
   if (!w || w.isDestroyed() || !w.isVisible()) return;
   panelHiddenAt = Date.now();
+  panelIdleLater();
   pauseMain(false);
   clearTimeout(panelHideTimer);
   w.webContents.send('panel:hiding');
@@ -251,6 +261,7 @@ function togglePanel() {
   checkUpdatesSoon(1500);
   // o clique no ícone tira o foco do painel antes de chegar aqui: não reabrir no mesmo clique
   if (Date.now() - panelHiddenAt < 250) return;
+  clearTimeout(panelIdleTimer);
   if (!panelWin || panelWin.isDestroyed()) panelWin = createPanel();
   placePanel();
   // mostra invisível, o renderer remonta o conteúdo com a animação de entrada e avisa (panel:ready)
@@ -963,8 +974,7 @@ app.whenReady().then(() => {
   if (startupTurnedOn) setTimeout(() => showNotification({ kind: 'update', page: 'settings', drive: '', amount: 0,
     title: tr("O CleanCode agora abre com o Windows"),
     detail: tr("Ele abre minimizado, perto do relógio. Para desligar, abra as Configurações e desmarque Iniciar com o Windows.") }), 20000);
-  // o widget é montado escondido alguns segundos depois da abertura; assim, o primeiro clique no ícone já mostra tudo carregado
-  setTimeout(() => { if (!panelWin || panelWin.isDestroyed()) panelWin = createPanel(); }, 4000);
+  // o widget não é mais montado na abertura: ele nasce no primeiro clique no ícone (ver PANEL_IDLE_MS)
   // macOS: clicar no ícone do Dock reabre a janela escondida
   app.on('activate', showMain);
   applyLoginItem();

@@ -76,17 +76,41 @@ function addSample(live: HardwareLive) {
   }
   S.ver++;
 }
-/** Divide o consumo do processador e da placa de vídeo entre os programas, na proporção do uso de cada um. */
+// ---------- consumo das peças paradas ----------
+// Mesmo sem nenhum app usando, o processador e a placa de vídeo gastam energia. Esse consumo parado não é de nenhum app.
+// O CleanCode estima esse valor pelas leituras mais baixas: ele usa o valor que fica abaixo de 95% das leituras da sessão.
+// Assim, uma leitura errada e muito baixa não estraga a conta. O valor fica guardado entre as sessões, porque uma sessão
+// inteira com um jogo aberto nunca mostra a peça parada.
+const IDLE_KEY = 'cc.hw.idleW';
+type Idle = { cpu?: number; gpu?: number };
+let idleSaved: Idle = (() => { try { return JSON.parse(localStorage.getItem(IDLE_KEY) || '{}') || {}; } catch { return {}; } })();
+function low(kind: 'cpu' | 'gpu') {
+  const v = S.samples.map((x) => x[kind]).filter((x): x is number => x !== undefined && x > 0).sort((a, b) => a - b);
+  return v.length ? v[Math.floor(v.length * 0.05)] : undefined;
+}
+function idleW(kind: 'cpu' | 'gpu') {
+  const now = low(kind), saved = idleSaved[kind];
+  // com 5 minutos de leituras, o valor da sessão já é confiável e passa a ser o guardado, se for mais baixo
+  if (now !== undefined && S.samples.length >= 200 && (saved === undefined || now < saved)) {
+    idleSaved = { ...idleSaved, [kind]: now }; try { localStorage.setItem(IDLE_KEY, JSON.stringify(idleSaved)); } catch { /* sem espaço */ }
+  }
+  return Math.min(now ?? Infinity, saved ?? Infinity);
+}
+
+/** Divide o consumo do processador e da placa de vídeo entre os programas, na proporção do uso de cada um. Só entra na
+ *  divisão o consumo acima do consumo da peça parada. Por exemplo, uma placa de vídeo que gasta 60 W e gasta 20 W parada
+ *  tem 40 W para dividir. Um app que usa 10% dela fica com 4 W, e não com 6 W. */
 function attribute(procs: ProcInfo[], live: HardwareLive) {
-  const cpuW = partW(live, 'cpu') ?? 0, gpuW = partW(live, 'gpu') ?? 0, now = Date.now();
+  const above = (w: number | undefined, kind: 'cpu' | 'gpu') => { if (w === undefined) return 0; const i = idleW(kind); return isFinite(i) ? Math.max(0, w - i) : w; };
+  const cpuW = above(partW(live, 'cpu'), 'cpu'), gpuW = above(partW(live, 'gpu'), 'gpu'), now = Date.now();
   const dt = S.procsAt ? Math.min(10, (now - S.procsAt) / 1000) : 0; S.procsAt = now;
   const byName = new Map<string, { cpu: number; gpu: number }>();
   for (const p of procs) { if (!p.name || /^(cleancode-sensors|idle)$/i.test(p.name)) continue; const e = byName.get(p.name) || { cpu: 0, gpu: 0 }; e.cpu += p.cpu || 0; byName.set(p.name, e); }
   for (const g of live.live?.gpu.procs || []) { const n = g.name.replace(/\.exe$/i, ''); const e = byName.get(n) || { cpu: 0, gpu: 0 }; e.gpu += g.util || 0; byName.set(n, e); }
     for (const a of S.apps.values()) a.nowW = 0;
   for (const [name, u] of byName) {
-    // cada app fica só com a parte do uso dele: 4% da placa de vídeo é 4% do consumo dela. O que sobra é o consumo das
-    // peças paradas e do Windows, que não é de nenhum app
+    // cada app fica só com a parte do uso dele: 4% da placa de vídeo é 4% do consumo dela acima do consumo parado. O que
+    // sobra é o consumo das peças paradas e do Windows, que não é de nenhum app
     const w = (Math.min(100, u.cpu) / 100) * cpuW + (Math.min(100, u.gpu) / 100) * gpuW; if (w < 0.05 && !S.apps.has(name)) continue;
     const a = S.apps.get(name) || { name, nowW: 0, maxW: 0, wh: 0, cpu: 0, gpu: 0 };
     a.nowW = w; a.maxW = Math.max(a.maxW, w); a.wh += (w * dt) / 3600; a.cpu = u.cpu; a.gpu = u.gpu; S.apps.set(name, a);
@@ -274,7 +298,7 @@ export function EnergyDashboard({ live, info }: { live: HardwareLive | null; inf
               {now !== undefined && (() => { const rest = Math.max(0, now - apps.reduce((a, b) => a + b.nowW, 0)); return rest > 0.5 ? <div className="flex items-baseline gap-2 border-t border-[var(--line)] pt-2 text-[12.5px] text-muted"><span className="min-w-0 flex-1">{tr("Windows e peças paradas (o consumo que não é de nenhum app)")}</span><span className="w-16 shrink-0 text-right font-semibold tabular-nums text-[var(--fg)]">≈ {num(rest)} W</span></div> : null; })()}
             </div>
           ) : <p className="text-[12.5px] text-muted">{tr("Lendo os programas abertos…")}</p>}
-          <p className="mt-3 text-[11px] leading-snug text-muted">{tr("O uso do processador e da placa de vídeo de cada app é medido pelo Windows. O Windows não mede os watts de cada app; por isso, cada app fica com a mesma porcentagem do consumo medido da peça. Por exemplo, um app que usa 4% da placa de vídeo fica com 4% do consumo dela.")}</p>
+          <p className="mt-3 text-[11px] leading-snug text-muted">{tr("O uso do processador e da placa de vídeo de cada app é medido pelo Windows. O Windows não mede os watts de cada app. Por isso, o CleanCode faz uma conta. Primeiro, ele separa o consumo que a peça tem quando está parada. Depois, cada app fica com a mesma porcentagem do consumo que sobra. Por exemplo, se a placa de vídeo gasta 60 W e gasta 20 W parada, um app que usa 10% dela fica com 4 W.")}</p>
         </Card>
         <Card title={tr("Quem mais gastou energia")} icon={<Flame size={15} />}>
           {appsWh.length ? (

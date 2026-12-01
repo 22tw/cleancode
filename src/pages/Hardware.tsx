@@ -272,14 +272,47 @@ function AdvancedBanner({ live }: { live: HardwareLive | null }) {
     </div>
   );
 }
-function Stage({ build, buildKey, live, height = 400, children }: { build: () => any; buildKey: string; live: LiveInput; height?: number; children?: React.ReactNode }) {
-  // sem moldura: o 3D vaza por trás das abas e dos blocos vizinhos e some em fade (ver OVERFLOW em hw3d/core)
+/** Caixa do 3D. Todas as abas usam a mesma coluna ao lado (360 px) e a mesma altura (600 px), então a caixa tem sempre
+ *  o mesmo tamanho. A coluna ao lado ocupa a mesma altura: o último card dela estica até o fim da caixa (SIDE), então
+ *  não sobra espaço vazio embaixo de nenhum dos dois. Em telas estreitas, a coluna vai para baixo do 3D, e a caixa fica
+ *  com 440 px. */
+const SIDE = 'flex flex-col gap-3 [&>*:last-child]:flex-1';
+function Stage({ build, buildKey, live, kind, name }: { build: () => any; buildKey: string; live: LiveInput; kind: string; name?: string }) {
+  // caixa com borda: o 3D fica todo dentro dela. Antes, ele vazava por trás das abas e sumia com desfoque, o que pesava
+  // na placa de vídeo (ver createViewer em hw3d/core)
   return (
-    <div className="relative">
-      <Viewer3D build={build} buildKey={buildKey} live={live} height={height} />
-      {children && <div className="pointer-events-none absolute left-1 top-0">{children}</div>}
+    <div className="relative isolate flex flex-col overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)]">
+      <Viewer3D build={build} buildKey={buildKey} live={live} height="auto" className="min-h-[440px] flex-1 xl:min-h-[600px]" />
+      {/* o degradê atrás do título deixa o texto legível quando a câmera passa perto de uma peça clara */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 bg-gradient-to-b from-[var(--surface)] via-[color-mix(in_srgb,var(--surface)_70%,transparent)] to-transparent px-4 pb-10 pt-3">
+        <div className="text-[12px] font-semibold uppercase tracking-wider text-muted">{kind}</div>
+        <div className="text-[18px] font-semibold">{name || tr("Modelo não informado")}</div>
+      </div>
     </div>
   );
+}
+
+// ---------- marca e nome de cada peça, para o título da caixa do 3D ----------
+const BRANDS: [RegExp, string][] = [
+  [/asustek|^asus\b/i, 'ASUS'], [/micro-?star|^msi\b/i, 'MSI'], [/gigabyte/i, 'Gigabyte'], [/asrock/i, 'ASRock'], [/advanced micro devices|^amd\b/i, 'AMD'],
+  [/^intel/i, 'Intel'], [/nvidia/i, 'NVIDIA'], [/^dell/i, 'Dell'], [/hewlett|^hp\b/i, 'HP'], [/lenovo/i, 'Lenovo'], [/^apple/i, 'Apple'], [/^acer/i, 'Acer'],
+  [/samsung/i, 'Samsung'], [/kingston/i, 'Kingston'], [/corsair/i, 'Corsair'], [/g\.?skill/i, 'G.Skill'], [/crucial|micron/i, 'Crucial'], [/hynix/i, 'SK hynix'],
+  [/western digital|^wdc?\b/i, 'WD'], [/teamgroup|team group/i, 'TeamGroup'], [/adata/i, 'ADATA'],
+];
+/** Nome curto da marca: "ASUSTeK COMPUTER INC." vira "ASUS". Valores de fábrica sem sentido (por exemplo, "To Be Filled
+ *  By O.E.M.") e códigos numéricos do fabricante da memória ficam de fora. */
+function brandOf(s?: string) {
+  const t = (s || '').trim();
+  if (!t || /to be filled|default string|system manufacturer|unknown|^o\.?e\.?m/i.test(t) || /^[0-9a-f]{4,}$/i.test(t)) return '';
+  for (const [re, b] of BRANDS) if (re.test(t)) return b;
+  return t.replace(/\b(inc|corporation|corp|co|ltd|technology|computer)\b\.?,?/gi, '').replace(/\s+/g, ' ').trim();
+}
+/** Junta a marca e o nome, sem repetir a marca quando o nome já começa com ela. */
+function withBrand(brand: string, name?: string) {
+  const n = (name || '').trim();
+  if (!brand) return n;
+  if (!n) return brand;
+  return n.toLowerCase().includes(brand.toLowerCase()) ? n : `${brand} ${n}`;
 }
 
 /** Liberar memória. Windows: rápido (programas do usuário) ou completo (também a memória em espera, com administrador). */
@@ -348,6 +381,10 @@ export default function Hardware() {
   const pwFromParts = watts !== undefined && (!isMac || (L?.power.systemW === undefined && L?.power.batteryW === undefined));
   const m = machineProfile(info, laptop);
   const cpuShort = (info?.cpu.name || 'Processador').replace(/\(R\)|\(TM\)|CPU|@.*$/gi, '').replace(/\s+/g, ' ').trim();
+  // títulos das caixas do 3D: marca e nome de cada peça
+  const boardName = withBrand(brandOf(info?.board.manufacturer), info?.board.model);
+  const mainGpu = info?.gpus.find((g) => DGPU.test(g.name || '')) || info?.gpus[0];
+  const psuName = live?.live?.sensors?.find((x) => x.kind === 'psu' && x.hw)?.hw;
   return (
     <PageBody>
       <div className="relative z-10 flex items-center gap-4">
@@ -367,12 +404,10 @@ export default function Hardware() {
       <div key={tab} className="anim-fade-in mt-4 space-y-4">
         {tab === 'overview' && (
           <>
-          <div className="grid gap-4 xl:grid-cols-[1fr_320px]">
-            <Stage build={() => (isMac ? laptopModel({ mac: true }) : laptop ? laptopModel({}) : pcModel({ sticks: info?.memory.modules.length || 2, cpu: { name: cpuShort, sub: info?.cpu.arch, cores: info?.cpu.cores } }))} buildKey={`dev-${isMac}-${laptop}-${info?.memory.modules.length || 0}`} live={lv} height={520}>
-              <div className="text-[12px] font-semibold uppercase tracking-wider text-muted">{isMac ? info?.board.system || tr("Mac") : laptop ? tr("Notebook") : tr("Computador")}</div>
-              <div className="text-[18px] font-semibold">{info?.board.model || ''}</div>
-            </Stage>
-            <div className="space-y-3">
+          <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
+            <Stage build={() => (isMac ? laptopModel({ mac: true }) : laptop ? laptopModel({}) : pcModel({ sticks: info?.memory.modules.length || 2, cpu: { name: cpuShort, sub: info?.cpu.arch, cores: info?.cpu.cores } }))} buildKey={`dev-${isMac}-${laptop}-${info?.memory.modules.length || 0}`} live={lv}
+              kind={isMac ? tr("Mac") : laptop ? tr("Notebook") : tr("Computador")} name={isMac || laptop ? withBrand(brandOf(info?.board.manufacturer), info?.board.system) : boardName} />
+            <div className={SIDE}>
               <Metric label={tr("Processador")} value={`${live?.load ?? '—'} %`} sub={[L?.cpuMHz ? fmtVal(L.cpuMHz, 'MHz') : '', live?.temps.cpu !== undefined ? `${Math.round(live.temps.cpu)} °C` : ''].filter(Boolean).join(' · ')} data={hist.cpu} color={C.cpu} />
               <Metric label={tr("Placa de vídeo")} value={L?.gpu.util !== undefined ? `${L.gpu.util} %` : '—'} sub={L?.gpu.temp !== undefined || L?.gpu.coreMHz ? [L?.gpu.coreMHz ? fmtVal(L.gpu.coreMHz, 'MHz') : '', L?.gpu.temp !== undefined ? `${Math.round(L.gpu.temp)} °C` : ''].filter(Boolean).join(' · ') : info?.gpus[0]?.name} data={hist.gpu} color={C.gpu} />
               <Metric label={tr("Memória")} value={`${live?.memory.pressure ?? '—'} %`} sub={live ? tr("{0} de {1}", fmtSize(live.memory.used, 'auto', 1), fmtSize(live.memory.total, 'auto', 0)) : ''} data={hist.mem} color={C.ram} />
@@ -385,8 +420,8 @@ export default function Hardware() {
         {tab === 'cpu' && (
           <>
             <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
-              <Stage build={() => m.cpu(cpuShort)} buildKey={`cpu-${m.key}-${cpuShort}`} live={lv} />
-              <div className="space-y-3">
+              <Stage build={() => m.cpu(cpuShort)} buildKey={`cpu-${m.key}-${cpuShort}`} live={lv} kind={tr("Processador")} name={cpuShort.replace(/^\d+(st|nd|rd|th) Gen\s+/i, '')} />
+              <div className={SIDE}>
                 <Metric label={tr("Carga total")} value={`${live?.load ?? '—'} %`} sub={live ? tr("Usuário {0}% · Sistema {1}%", live.split.user, live.split.system) : ''} data={hist.cpu} color={C.cpu} />
                 <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3.5">
                   <div className="mb-2 text-[12px] text-muted">{tr("Carga por núcleo")}</div>
@@ -403,8 +438,8 @@ export default function Hardware() {
         {tab === 'gpu' && (
           <>
             <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
-              <Stage build={m.gpu} buildKey={`gpu-${m.key}`} live={lv} />
-              <div className="space-y-3">
+              <Stage build={m.gpu} buildKey={`gpu-${m.key}`} live={lv} kind={tr("Placa de vídeo")} name={withBrand(brandOf(mainGpu?.vendor), mainGpu?.name)} />
+              <div className={SIDE}>
                 <Metric label={tr("Uso da GPU")} value={L?.gpu.util !== undefined ? `${L.gpu.util} %` : '—'} sub={L?.gpu.temp !== undefined ? `${Math.round(L.gpu.temp)} °C` : undefined} data={hist.gpu} color={C.gpu} />
                 {(L?.gpu.coreMHz || L?.gpu.memMHz) ? <Metric label={tr("Frequência da GPU")} value={L?.gpu.coreMHz ? fmtVal(L.gpu.coreMHz, 'MHz') : '—'} sub={L?.gpu.memMHz ? tr("Memória de vídeo: {0}", `${Math.round(L.gpu.memMHz).toLocaleString(LOCALE)} MHz`) : undefined} /> : null}
                 <Metric label={tr("Memória de vídeo em uso")} value={L?.gpu.memUsed ? fmtSize(L.gpu.memUsed, 'auto', 1) : '—'} sub={L?.gpu.memTotal ? tr("de {0}", fmtSize(L.gpu.memTotal, 'auto', 0)) : undefined} />
@@ -420,8 +455,8 @@ export default function Hardware() {
         {tab === 'ram' && (
           <>
             <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
-              <Stage build={m.ram} buildKey={`ram-${m.key}`} live={lv} />
-              <div className="space-y-3">
+              <Stage build={m.ram} buildKey={`ram-${m.key}`} live={lv} kind={tr("Memória")} name={info ? withBrand(brandOf(info.memory.manufacturer), [fmtSize(info.memory.total, 'auto', 0), info.memory.type, info.memory.speed ? `${info.memory.speed} MT/s` : ''].filter(Boolean).join(' ')) : undefined} />
+              <div className={SIDE}>
                 <Metric label={tr("Em uso")} value={live ? `${fmtSize(live.memory.used, 'auto', 1)}` : '—'} sub={live ? tr("de {0} · pressão {1}%", fmtSize(live.memory.total, 'auto', 0), live.memory.pressure) : ''} data={hist.mem} color={C.ram} />
                 {(L?.ramMHz || info?.memory.speed) && !isMac ? <Metric label={tr("Frequência da memória")} value={`${Math.round(L?.ramMHz ?? info!.memory.speed! / 2).toLocaleString(LOCALE)} MHz`} sub={tr("{0} MT/s agora. Num PC de mesa, a RAM fica no perfil XMP ou EXPO e só varia junto com o clock base da placa-mãe.", Math.round((L?.ramMHz ?? info!.memory.speed! / 2) * 2))} /> : null}
                 <FreeMemoryCard />
@@ -436,19 +471,19 @@ export default function Hardware() {
         )}
         {tab === 'board' && (
           <>
-            <Stage build={m.board} buildKey={`board-${m.key}`} live={lv} height={460} />
-            <div className="grid gap-4 xl:grid-cols-[360px_1fr]">
+            <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
+              <Stage build={m.board} buildKey={`board-${m.key}`} live={lv} kind={isMac ? tr("Placa lógica") : tr("Placa-mãe")} name={isMac ? withBrand('Apple', info?.board.system) : boardName} />
               <Spec title={tr("Placa")} rows={[[tr("Computador"), info?.board.system], [tr("Fabricante"), info?.board.manufacturer], [isMac ? tr("Identificador do modelo") : tr("Modelo da placa"), info?.board.model], [isMac ? tr("Número do modelo") : tr("Revisão"), info?.board.version], [isMac ? 'Chip' : tr("Processador"), info?.board.chip || info?.cpu.name], [isMac ? 'Firmware (iBoot)' : 'BIOS', info?.board.firmware], [tr("Data do firmware"), info?.board.firmwareDate], [tr("Memória"), info ? `${fmtSize(info.memory.total, 'auto', 0)}${info.memory.type ? ` ${info.memory.type}` : ''}` : undefined], [tr("Slots de memória"), !isMac && info?.memory.slots ? info.memory.slots : undefined]]} />
-              <SensorTable live={live} stats={stats} kinds={['board']} title={isMac ? tr("Sensores da placa") : tr("Sensores da placa-mãe (tensões e fans)")} />
             </div>
+            <SensorTable live={live} stats={stats} kinds={['board']} title={isMac ? tr("Sensores da placa") : tr("Sensores da placa-mãe (tensões e fans)")} />
           </>
         )}
         {tab === 'storage' && <StorageTab live={live} stats={stats} />}
         {tab === 'power' && (
           <>
-            <div className="grid gap-4 xl:grid-cols-[1fr_460px]">
-              <Stage build={() => powerModel({ laptop })} buildKey={`power-${laptop}`} live={lv} />
-              <div className="space-y-3">
+            <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
+              <Stage build={() => powerModel({ laptop })} buildKey={`power-${laptop}`} live={lv} kind={laptop ? tr("Bateria e carregador") : tr("Fonte de alimentação")} name={psuName || (laptop ? withBrand(brandOf(info?.board.manufacturer), info?.board.system) : tr("A fonte não informa a marca e o modelo"))} />
+              <div className={SIDE}>
                 <Metric label={pwFromParts ? tr("Consumo medido das peças") : L?.power.systemW !== undefined ? tr("Consumo do sistema") : tr("Potência da bateria")} value={watts !== undefined ? `${n(watts)} W` : '—'} sub={pwFromParts ? tr("A placa-mãe, os discos e as fans não informam o consumo e ficam fora da conta.") : undefined} data={hist.pwr} color={C.pwr} />
                 <PowerSpec live={live} rows={[[tr("Carregador"), L?.power.adapterW ? `${L.power.adapterW} W` : live?.battery ? (live.battery.plugged ? 'conectado' : 'desconectado') : tr("fonte de alimentação")], [L?.power.batteryW !== undefined && L.power.batteryW < 0 ? tr("Saindo da bateria") : tr("Entrando na bateria"), L?.power.batteryW !== undefined ? `${n(Math.abs(L.power.batteryW))} W` : undefined], [tr("Tensão da bateria"), L?.power.voltage ? `${n(L.power.voltage, 2)} V` : undefined], [tr("Corrente"), L?.power.current !== undefined ? `${n(L.power.current, 2)} A` : undefined], [tr("Carga"), live?.battery ? `${live.battery.percent}%` : undefined], [tr("Capacidade máxima"), live?.batteryHealth?.maxCapacity !== undefined ? `${live.batteryHealth.maxCapacity}%` : undefined], [tr("Ciclos"), live?.batteryHealth?.cycles], [tr("Plano de energia"), L?.power.plan]]} />
                 <EnergyBudgetCard />
@@ -476,8 +511,8 @@ function StorageTab({ live, stats }: { live: HardwareLive | null; stats: Map<str
     <>
       <div className="flex flex-wrap gap-2">{disks.map((x, i) => <button key={x.id + i} onClick={() => setSel(i)} className={cx('flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-[13px]', i === sel ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : 'border-[var(--line)] bg-[var(--surface)] hover:bg-[var(--hover)]')}><HardDrive size={15} /><span><span className="block font-medium">{x.name}</span><span className="block text-[11px] text-muted">{[x.bus, x.size ? fmtSize(x.size, 'auto', 0) : ''].filter(Boolean).join(' · ')}</span></span></button>)}</div>
       <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
-        <Stage build={() => (kind === 'onboard' ? onboardFlashModel({ label: d?.size ? fmtSize(d.size / 2, 'auto', 0) : '', chips: 2 }) : ssdModel({ kind, label: d?.model || d?.name }))} buildKey={`ssd-${sel}-${kind}`} live={{ disk: 0.4 }} />
-        <div className="space-y-3">
+        <Stage build={() => (kind === 'onboard' ? onboardFlashModel({ label: d?.size ? fmtSize(d.size / 2, 'auto', 0) : '', chips: 2 }) : ssdModel({ kind, label: d?.model || d?.name }))} buildKey={`ssd-${sel}-${kind}`} live={{ disk: 0.4 }} kind={kind === 'hdd' ? tr("Disco rígido") : kind === 'usb' ? tr("Disco externo") : 'SSD'} name={withBrand(brandOf(d?.model || d?.name), d?.model || d?.name)} />
+        <div className={SIDE}>
           <Metric label={tr("Saúde")} value={d?.healthPct !== undefined ? `${d.healthPct} %` : d?.health || '—'} sub={d?.health && d.healthPct !== undefined ? d.health : undefined} />
           <Metric label={tr("Temperatura")} value={d?.temp !== undefined ? `${Math.round(d.temp)} °C` : '—'} sub={d?.needsAdmin && !isMac ? tr("Para ver a saúde do disco (SMART), ative o monitoramento avançado.") : undefined} />
         </div>
