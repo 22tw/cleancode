@@ -57,7 +57,7 @@ const DEFAULTS = {
   columns: ['name', 'size', 'alloc', 'files', 'pct', 'mtime'], recent: [] as string[],
   treemap: { depth: 4, showFiles: false, labels: true, hierarchy: true, freeSpace: false, cushion: true },
   // segundo plano e notificações
-  runInBackground: true, startWithWindows: process.platform === 'win32', notifyEnabled: true, notifyDisk: true, notifyApps: true, notifyThresholdMB: 1024,
+  runInBackground: true, startWithWindows: process.platform === 'win32', notifyEnabled: true, notifyDisk: true, notifyApps: true, notifyAppUpdates: false, notifyThresholdMB: 1024,
   // energia: preço do kWh e meta de gasto por mês (no dinheiro do idioma do app); 0 = não informado
   kwhPrice: 0, energyBudget: 0, notifyEnergy: true,
   // atualizações (pasta com latest.yml + instalador, ou URL)
@@ -563,7 +563,7 @@ function applyLoginItem() {
 function broadcastSettings() { for (const w of windows) if (!w.isDestroyed()) w.webContents.send('settings-changed', settings); }
 
 const monitor = new Monitor(
-  () => ({ disk: settings.notifyDisk, apps: settings.notifyApps, thresholdMB: settings.notifyThresholdMB }),
+  () => ({ disk: settings.notifyDisk, apps: settings.notifyApps, appUpdates: !!settings.notifyAppUpdates, thresholdMB: settings.notifyThresholdMB }),
   (e) => showNotification(e),
 );
 function applyMonitor() {
@@ -579,10 +579,61 @@ function fmtBytes(n: number) {
   while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
   return v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + ' ' + u[i];
 }
+/** Tempo por extenso: "3 minutos", "2 horas". */
+function fmtSpan(ms: number) {
+  const min = Math.round(ms / 60000);
+  if (min < 1) return tr("menos de 1 minuto");
+  if (min === 1) return tr("1 minuto");
+  if (min < 60) return tr("{0} minutos", min);
+  const h = Math.round(min / 60);
+  if (h === 1) return tr("1 hora");
+  if (h < 48) return tr("{0} horas", h);
+  return tr("{0} dias", Math.round(h / 24));
+}
+/** Junta dois avisos do mesmo disco que esperavam na fila: soma o crescimento e as pastas, e vale o período inteiro. */
+function mergeDisk(a: MonitorEvent, b: MonitorEvent): MonitorEvent {
+  const map = new Map<string, { label: string; dir: string; bytes: number }>();
+  for (const x of [...(a.buckets || []), ...(b.buckets || [])]) {
+    const k = x.dir.toLowerCase(), cur = map.get(k);
+    if (cur) cur.bytes += x.bytes; else map.set(k, { ...x });
+  }
+  return { ...b, amount: a.amount + b.amount, since: Math.min(a.since ?? a.at ?? Date.now(), b.since ?? b.at ?? Date.now()), buckets: [...map.values()].sort((x, y) => y.bytes - x.bytes).slice(0, 8) };
+}
+/** Linhas "pasta: +tamanho" do aviso de disco. As pastas pequenas e o que o CleanCode não viu entram em "Outros lugares". */
+function diskRows(e: MonitorEvent): [string, string][] {
+  const min = Math.max(16 * 1048576, e.amount * 0.03);
+  const top = (e.buckets || []).filter((b) => b.bytes >= min).slice(0, 3);
+  const rows: [string, string][] = top.map((b) => [b.label, '+' + fmtBytes(b.bytes)]);
+  const rest = e.amount - top.reduce((s, b) => s + b.bytes, 0);
+  if (top.length && rest >= Math.max(16 * 1048576, e.amount * 0.05)) rows.push([tr("Outros lugares"), '+' + fmtBytes(rest)]);
+  return rows;
+}
+/** Abre a janela principal e começa a análise de uma pasta (ou do disco inteiro). */
+function openAnalysis(target: string) {
+  showMain();
+  const w = mainWin;
+  if (!w) return;
+  const send = () => { if (!w.isDestroyed()) w.webContents.send('open-path', target); };
+  if (w.webContents.isLoading()) w.webContents.once('did-finish-load', () => setTimeout(send, 300)); else send();
+}
+/** Pasta que o "Ver o que cresceu" abre: a que mais cresceu, ou o disco inteiro quando ela não é uma pasta. */
+function growthTarget(e: MonitorEvent) {
+  const dir = e.buckets?.[0]?.dir;
+  try { if (dir && fs.statSync(dir).isDirectory()) return dir; } catch { /* sumiu */ }
+  return e.root || (/^[a-zA-Z]:$/.test(e.drive) ? e.drive + '\\' : e.drive);
+}
+const NOTIFY_QUIET_MS = 3600000;
 /** force: mostra mesmo com as notificações desligadas (quando você mesmo pediu o aviso, como no fim do teste das fans). */
 function showNotification(e: MonitorEvent, force = false) {
   if (!settings.notifyEnabled && !force) return;
-  if (notifyWin && !notifyWin.isDestroyed()) { notifyQueue.push(force ? Object.assign(e, { force: true }) : e); return; }
+  e.at ??= Date.now();
+  if (notifyWin && !notifyWin.isDestroyed()) {
+    const item = force ? Object.assign(e, { force: true }) : e;
+    // vários avisos do mesmo disco na fila viram um só
+    const same = e.kind === 'disk' ? notifyQueue.findIndex((q) => q.kind === 'disk' && q.drive === e.drive) : -1;
+    if (same >= 0) notifyQueue[same] = mergeDisk(notifyQueue[same], item); else notifyQueue.push(item);
+    return;
+  }
   const W_ = 380, H_ = 134, M = 10;
   const area = screen.getPrimaryDisplay().workArea;
   const dark = settings.theme === 'dark' || (settings.theme === 'system' && nativeTheme.shouldUseDarkColors);
@@ -597,16 +648,30 @@ function showNotification(e: MonitorEvent, force = false) {
   });
   win.setAlwaysOnTop(true, 'screen-saver');
   notifyWin = win;
+  const disk = e.kind === 'disk', isApp = e.kind === 'app', growth = disk || isApp;
+  // "agora", ou a hora em que o aviso aconteceu, se ele esperou na fila
+  const when = Date.now() - e.at < 60000 ? tr("agora") : new Date(e.at).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
+  // Windows: "Disco C: · Disco local"; macOS: "Disco Macintosh HD" (o ponto de montagem "/" não diz nada)
+  const label = e.driveLabel || (e.drive === 'C:' ? tr("Disco local") : '');
+  const chip = !growth || !e.drive ? '' : e.drive.startsWith('/') ? tr("Disco {0}", label || e.drive) : tr("Disco {0}", e.drive) + (label ? ' · ' + label : '');
+  const rows = disk ? diskRows(e) : [];
+  // uma atualização não diz quanto espaço a mais o programa ocupa; o tamanho dela confundiria
+  const showAmount = growth && e.amount > 0 && !e.updated;
   const query = {
-    title: e.kind === 'app' ? `${e.title}: ${e.detail || ''}` : e.title, drive: e.drive, label: e.driveLabel || (e.drive === 'C:' ? tr("Disco local") : ''),
-    amount: e.amount ? fmtBytes(e.amount) : '', amountNote: e.kind === 'app' && e.amount ? '(estimado)' : e.kind === 'disk' ? 'consumidos' : '',
-    detail: e.kind === 'app' ? (e.amount ? '' : tr("O instalador ainda não informou o tamanho")) : (e.detail || ''),
-    theme: dark ? 'dark' : 'light', ms: '10000', variant: e.kind === 'update' ? 'update' : 'growth', accent: accentHex(dark), corner: top ? 'top' : 'bottom',
+    title: e.title, head: 'CleanCode · ' + when, closeLabel: tr("Fechar"), chip,
+    amount: showAmount ? '+' + fmtBytes(e.amount) : '',
+    amountNote: !showAmount ? '' : disk ? (e.since ? tr("em {0}", fmtSpan(e.at - e.since)) : '') : tr("(tamanho estimado)"),
+    rowsTitle: rows.length ? tr("O que mais cresceu:") : '', rows: JSON.stringify(rows),
+    detail: disk
+      ? [!rows.length && e.buckets ? tr("O CleanCode não conseguiu ver quais pastas cresceram neste disco.") : '', e.free !== undefined && e.total ? tr("Agora com {0} livres de {1}", fmtBytes(e.free), fmtBytes(e.total)) + '.' : e.detail || ''].filter(Boolean).join(' ')
+      : isApp ? [e.detail, !e.amount && !e.updated ? tr("O instalador ainda não informou o tamanho") + '.' : ''].filter(Boolean).join(' ') : e.detail || '',
+    // botões: abrir o que o aviso mostra e silenciar avisos iguais por 1 hora
+    a1: disk ? tr("Ver o que cresceu") : isApp ? tr("Ver detalhes") : '', a2: growth ? tr("Silenciar por 1 hora") : '',
+    theme: dark ? 'dark' : 'light', ms: rows.length ? '14000' : '10000', variant: growth ? 'growth' : 'update', accent: accentHex(dark), corner: top ? 'top' : 'bottom',
     // animação do ícone de acordo com o aviso: o disco cresceu (setas subindo), app instalado (caixa chegando), atualização
     // (download), item quebrado (chave inglesa), memória liberada (memória esvaziando), teste das fans (fan girando)
     icon: e.icon || (e.kind === 'update' ? 'download' : e.kind),
   };
-  if (e.kind === 'update' || e.kind === 'repair') Object.assign(query, { title: e.title, drive: '', amount: '', amountNote: '', detail: e.detail || '', variant: 'update' });
   win.loadFile(path.join(__dirname, '..', 'dist', 'notify.html'), { query });
   let shown = false;
   const reveal = () => { if (!shown && !win.isDestroyed()) { shown = true; win.showInactive(); } };
@@ -615,12 +680,25 @@ function showNotification(e: MonitorEvent, force = false) {
     const m = /#h(\d+)$/.exec(url);
     if (m) {
       // ajusta a altura ao texto completo, mantendo o canto inferior acima do relógio
-      const h = Math.min(Math.max(+m[1], 90), 360);
+      const h = Math.min(Math.max(+m[1], 90), 440);
       win.setBounds({ x: area.x + area.width - W_ - M, y: yFor(h), width: W_, height: h });
       reveal();
       return;
     }
+    // Silenciar por 1 hora: vale para este disco (ou para os programas) e tira da fila os avisos iguais
+    if (url.endsWith('#a2')) {
+      if (disk && e.root) monitor.silenceDisk(e.root, NOTIFY_QUIET_MS);
+      if (isApp) monitor.silenceApps(NOTIFY_QUIET_MS);
+      for (let i = notifyQueue.length - 1; i >= 0; i--) {
+        const q = notifyQueue[i];
+        if ((disk && q.kind === 'disk' && q.drive === e.drive) || (isApp && q.kind === 'app')) notifyQueue.splice(i, 1);
+      }
+      win.close();
+      return;
+    }
+    if (url.endsWith('#a1')) url = url.slice(0, -3) + '#open';
     if (url.endsWith('#open') && e.app) { openInstalledDossier(e.app); win.close(); return; }
+    if (url.endsWith('#open') && disk) { openAnalysis(growthTarget(e)); win.close(); return; }
     if (url.endsWith('#open')) { showMain(); if (e.page && mainWin) { const w = mainWin; setTimeout(() => { if (!w.isDestroyed()) w.webContents.send('navigate', e.page); }, 300); } }
     if (url.endsWith('#open') || url.endsWith('#close')) win.close();
   });
@@ -894,7 +972,15 @@ ipcMain.handle('app:throttle', (e, on: boolean) => { e.sender.setBackgroundThrot
 ipcMain.handle('notify:test', () => {
   const d = drives()[0];
   const tag = d ? (/^[a-zA-Z]:/.test(d.root) ? d.root.slice(0, 2) : d.root) : 'C:';
-  showNotification({ kind: 'disk', title: tr("O uso do disco aumentou"), drive: tag, driveLabel: d?.label || 'Disco local', amount: 2.4 * 1073741824, detail: d ? tr("Exemplo: agora com {0} livres de {1}", fmtBytes(d.free), fmtBytes(d.total)) : tr("Exemplo: agora com 228,3 GB livres de 952,6 GB") });
+  // exemplo com pastas de verdade deste computador, para o clique em "Ver o que cresceu" abrir alguma coisa
+  const GB = 1073741824, root = d?.root || 'C:\\';
+  const sys = process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'SoftwareDistribution') : '/Library/Updates';
+  const now = Date.now();
+  showNotification({
+    kind: 'disk', title: tr("O uso do disco aumentou"), drive: tag, driveLabel: d?.label || tr("Disco local"), amount: 2.4 * GB, root,
+    at: now, since: now - 6 * 60000, free: d?.free ?? 228.3 * GB, total: d?.total ?? 952.6 * GB,
+    buckets: [{ label: process.platform === 'win32' ? tr("Windows Update") : tr("Atualizações do macOS"), dir: sys, bytes: 1.6 * GB }, { label: tr("Downloads"), dir: app.getPath('downloads'), bytes: 0.6 * GB }],
+  });
   return true;
 });
 ipcMain.handle('app:loginItemStatus', () => ({ packaged: app.isPackaged, openAtLogin: app.isPackaged ? system.loginItem.get() : false }));

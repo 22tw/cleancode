@@ -149,7 +149,14 @@ export default function SettingsPage() {
                     { value: '256', label: t("256 MB") }, { value: '512', label: t("512 MB") }, { value: '1024', label: t("1 GB") }, { value: '2048', label: t("2 GB") }, { value: '5120', label: t("5 GB") }, { value: '10240', label: t("10 GB") },
                   ]} />
                 </div>
+                <p className="-mt-1 pb-2 text-xs leading-snug text-muted">{t("Esse é o menor aumento que gera um aviso. Quando mais da metade do disco está livre, o CleanCode só avisa a partir de 4 vezes esse valor. Quando mais de um quarto está livre, ele avisa a partir do dobro.")}</p>
                 <Toggle checked={s.notifyApps} onChange={(v) => set({ notifyApps: v })} label={t("Quando um programa for instalado")} hint={isMac ? t("O CleanCode avisa quando um app novo aparece em /Applications ou em ~/Applications.") : t("Win32 (registro) e apps da Microsoft Store.")} />
+                {!isMac && (
+                  <div className={s.notifyApps ? '' : 'pointer-events-none opacity-50'}>
+                    <Toggle checked={!!s.notifyAppUpdates} onChange={(v) => set({ notifyAppUpdates: v })} label={t("Também quando um programa for atualizado")}
+                      hint={t("Os programas e os apps da Microsoft Store se atualizam sozinhos com frequência. Por isso, esta opção começa desligada.")} />
+                  </div>
+                )}
                 <Button className="mt-1" icon={<BellRing size={14} />} onClick={() => cc.notifyTest()}>{t("Mostrar notificação de teste")}</Button>
               </div>
             </div>

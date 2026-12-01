@@ -108,6 +108,19 @@ export interface MonitorEvent {
   detail?: string;
   /** app recém-instalado: o clique abre o dossiê dele (key = caminho do .app ou chave do registro) */
   app?: { key: string; name: string };
+  /** app: é uma versão nova de um programa que já estava instalado (o aviso só aparece com notifyAppUpdates) */
+  updated?: boolean;
+  /** quando o aviso aconteceu (ms); a notificação mostra "agora" ou a hora, se ela esperou na fila */
+  at?: number;
+  /** disco: desde quando o crescimento foi medido (ms) */
+  since?: number;
+  /** disco: espaço livre e total no momento do aviso */
+  free?: number;
+  total?: number;
+  /** disco: raiz do volume (ex.: "C:\\") */
+  root?: string;
+  /** disco: as pastas que mais cresceram no período */
+  buckets?: { label: string; dir: string; bytes: number }[];
   /** animação do ícone da notificação; sem ela, vale a do tipo (disk, app, repair; update vira download) */
   icon?: 'disk' | 'app' | 'download' | 'repair' | 'memory' | 'fans' | 'energy';
 }
@@ -399,7 +412,11 @@ export interface SystemApi {
   driveHardware(force: boolean): Promise<DriveHardware[]>;
   /** chaves que identificam os apps instalados (o monitor compara snapshots) */
   installedAppKeys(): Promise<Set<string>>;
-  describeInstalledApp(key: string): Promise<MonitorEvent>;
+  /**
+   * Monta o aviso de um programa que apareceu na lista. ctx traz as chaves que sumiram e as que continuam, para reconhecer
+   * uma atualização. Retorna null quando o item não é um programa que a pessoa vê (pacotes de idioma, componentes do sistema).
+   */
+  describeInstalledApp(key: string, ctx?: { removed: string[]; present: Set<string> }): Promise<MonitorEvent | null>;
   /** avisa quando algo muda nas pastas de apps (opcional; sem isto o monitor só confere a cada ~60 s). Retorna o cancelamento. */
   watchInstalls?(onChange: () => void): () => void;
   /** app só na barra de menus/bandeja (true) ou com janela (false): no macOS esconde/mostra o ícone do Dock */

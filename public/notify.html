@@ -63,6 +63,19 @@
   @keyframes hop { 0%,100% { transform: translateY(1px); } 50% { transform: translateY(-3px); } }
   .detail { margin-top:6px; font-size:12px; line-height:1.35; color:var(--muted); overflow-wrap:anywhere; }
   .detail:empty, .chip:empty { display:none; }
+  /* pastas que mais cresceram: nome à esquerda e tamanho à direita */
+  .rows { margin-top:8px; font-size:12px; }
+  .rows:empty { display:none; }
+  .rows .h { color:var(--muted); margin-bottom:3px; }
+  .rows .r { display:flex; justify-content:space-between; gap:10px; padding:2px 0; border-top:1px solid var(--line); }
+  .rows .r:first-of-type { border-top:0; }
+  .rows .n { color:var(--fg); overflow-wrap:anywhere; min-width:0; }
+  .rows .v { color:var(--red); font-weight:600; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .actions { margin-top:10px; display:flex; flex-wrap:wrap; gap:6px; }
+  .actions:empty { display:none; }
+  .actions button { font:inherit; font-size:12px; font-weight:500; border-radius:8px; padding:4px 10px; cursor:pointer; border:1px solid var(--line); background:var(--chip); color:var(--fg); }
+  .actions button:hover { border-color:var(--muted); }
+  .actions button.primary { background:color-mix(in srgb, var(--accent) 18%, var(--bg)); border-color:color-mix(in srgb, var(--accent) 55%, transparent); }
   /* variante "atualização disponível": verde, com o mesmo movimento de subida */
   .update { --red: var(--accent); --red-soft: color-mix(in srgb, var(--accent) 15%, transparent); }
   .close { position:absolute; top:8px; right:8px; width:22px; height:22px; border:0; border-radius:6px; background:transparent; color:var(--muted); cursor:pointer; display:flex; align-items:center; justify-content:center; }
@@ -77,15 +90,17 @@
 <div class="card" id="card">
   <div class="badge" id="badge"></div>
   <div class="body">
-    <div class="top"><img src="./icon.png" alt="" />CleanCode · agora</div>
+    <div class="top"><img src="./icon.png" alt="" /><span id="head">CleanCode</span></div>
     <div class="title" id="title"></div>
     <div class="row">
       <span class="chip" id="drive"></span>
       <span class="amount" id="amountWrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg><span id="amount"></span></span>
     </div>
+    <div class="rows" id="rows"></div>
     <div class="detail" id="detail"></div>
+    <div class="actions" id="actions"></div>
   </div>
-  <button class="close" id="close" title="Fechar">
+  <button class="close" id="close">
     <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
   </button>
   <div class="bar" id="bar"></div>
@@ -113,14 +128,38 @@
   const ic = ICONS[q.get('icon')] ? q.get('icon') : (q.get('variant') === 'update' ? 'download' : 'disk');
   const badge = document.getElementById('badge'); badge.classList.add('i-' + ic); badge.innerHTML = ICONS[ic];
   const set = (id, v) => { document.getElementById(id).textContent = v || ''; };
+  // os textos chegam prontos e traduzidos do processo principal
   set('title', q.get('title'));
-  // Windows: "Disco C: · Disco local"; macOS: "Disco Macintosh HD" (o ponto de montagem "/" não diz nada)
-  const drv = q.get('drive') || '', lbl = q.get('label') || '';
-  set('drive', !drv ? '' : drv.startsWith('/') ? 'Disco ' + (lbl || drv) : 'Disco ' + drv + (lbl ? ' · ' + lbl : ''));
+  if (q.get('head')) set('head', q.get('head'));
+  document.getElementById('close').title = q.get('closeLabel') || '';
+  set('drive', q.get('chip'));
   // no canto superior (macOS) o cartão desce da barra de menus
   if (q.get('corner') === 'top') document.body.classList.add('from-top');
-  if (q.get('amount')) set('amount', '+' + q.get('amount') + (q.get('amountNote') ? ' ' + q.get('amountNote') : '')); else document.getElementById('amountWrap').style.display = 'none';
+  if (q.get('amount')) set('amount', q.get('amount') + (q.get('amountNote') ? ' ' + q.get('amountNote') : '')); else document.getElementById('amountWrap').style.display = 'none';
+  // pastas que mais cresceram
+  let rows = [];
+  try { rows = JSON.parse(q.get('rows') || '[]'); } catch { rows = []; }
+  if (rows.length) {
+    const box = document.getElementById('rows');
+    const h = document.createElement('div'); h.className = 'h'; h.textContent = q.get('rowsTitle') || ''; box.appendChild(h);
+    for (const [name, size] of rows) {
+      const r = document.createElement('div'); r.className = 'r';
+      const n = document.createElement('span'); n.className = 'n'; n.textContent = name;
+      const v = document.createElement('span'); v.className = 'v'; v.textContent = size;
+      r.append(n, v); box.appendChild(r);
+    }
+  }
   set('detail', q.get('detail'));
+  // botões: a1 faz o mesmo que clicar no aviso; a2 silencia avisos iguais
+  const acts = document.getElementById('actions');
+  for (const id of ['a1', 'a2']) {
+    if (!q.get(id)) continue;
+    const b = document.createElement('button');
+    b.textContent = q.get(id);
+    if (id === 'a1') b.className = 'primary';
+    b.addEventListener('click', (ev) => { ev.stopPropagation(); leave(id); });
+    acts.appendChild(b);
+  }
   // informa a altura real para a janela crescer até caber todo o texto
   requestAnimationFrame(() => { location.hash = 'h' + Math.ceil(document.getElementById('wrap').getBoundingClientRect().height); });
   const life = +(q.get('ms') || 9000);
@@ -132,7 +171,7 @@
   function leave(action) {
     if (left) return; left = true;
     card.classList.add('out');
-    setTimeout(() => { location.hash = action === 'open' ? 'open' : 'close'; }, 260);
+    setTimeout(() => { location.hash = action === 'open' || action === 'a1' || action === 'a2' ? action : 'close'; }, 260);
   }
   card.addEventListener('click', () => leave('open'));
   document.getElementById('close').addEventListener('click', (e) => { e.stopPropagation(); leave('close'); });

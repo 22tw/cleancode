@@ -5,6 +5,27 @@ export interface Release { version: string; date: string; headline: string; grou
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.4.56', date: '2026-12-01', headline: 'O aviso de disco agora mostra o que ocupou o espaço, e uma atualização não aparece mais como programa novo',
+    groups: [
+      { title: 'Notificações', icon: 'sparkles', items: [
+        'O aviso de disco agora mostra as pastas que mais cresceram, por exemplo "Windows Update: +1,6 GB". O espaço que o CleanCode não consegue ver, como o dos pontos de restauração, aparece como "Outros lugares".',
+        'O aviso de disco agora diz em quanto tempo o disco cresceu, por exemplo "+2,4 GB em 6 minutos".',
+        'O botão "Ver o que cresceu" abre a análise na pasta que mais cresceu. O botão "Silenciar por 1 hora" para os avisos daquele disco durante uma hora.',
+        'O limite do aviso agora depende do espaço livre. Quando mais da metade do disco está livre, o CleanCode só avisa a partir de 4 vezes o valor das Configurações. Quando mais de um quarto está livre, ele avisa a partir do dobro.',
+        'Antes de avisar, o CleanCode espera 30 segundos e confere o disco de novo. Assim, um arquivo grande que some logo não gera aviso.',
+        'Quando vários avisos do mesmo disco esperam na fila, eles viram um aviso só, com a soma.',
+        'Quando um aviso espera na fila, ele mostra a hora em que aconteceu, e não mais "agora".',
+        'Os textos das notificações agora aparecem em inglês e em espanhol quando o app está nesses idiomas.',
+      ] },
+      { title: 'Programas', icon: 'download', items: [
+        'Quando um programa se atualiza sozinho, o CleanCode não avisa mais que um programa novo foi instalado.',
+        'Para saber das atualizações, ligue a opção "Também quando um programa for atualizado" nas Configurações. Com ela ligada, o aviso mostra a versão antiga e a versão nova.',
+        'O aviso de programa instalado agora mostra a versão e o fabricante. Ele também deixa de fora os pacotes de idioma e os componentes do Windows, que não aparecem na lista de programas.',
+        'O botão "Silenciar por 1 hora" para os avisos de programas durante uma hora.',
+      ] },
+    ],
+  },
+  {
     version: '1.4.55', date: '2026-12-01', headline: 'O widget e o Monitor de hardware gastam bem menos, e o consumo inclui as peças sem sensor',
     groups: [
       { title: 'Widget', icon: 'panel', items: [

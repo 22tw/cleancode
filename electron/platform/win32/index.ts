@@ -47,15 +47,78 @@ const UNINSTALL_KEYS = [
 // pacotes Store/MSIX do usuário (legível sem administrador)
 const APPX_KEY = 'HKCU\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\Repository\\Packages';
 
+/**
+ * Nome, versão e fabricante de cada programa da lista de desinstalação. O monitor precisa desses dados das entradas que
+ * sumiram, para reconhecer uma atualização. Por isso, eles ficam guardados desde a leitura anterior.
+ */
+interface UninstallInfo { name: string; version: string; publisher: string }
+const uninstallInfo = new Map<string, UninstallInfo>();
+const fullKey = (k: string) => k.replace(/^HKLM\\/i, 'HKEY_LOCAL_MACHINE\\').replace(/^HKCU\\/i, 'HKEY_CURRENT_USER\\');
+/** Lê nome, versão e fabricante de todas as entradas de uma vez (reg query /s), em vez de abrir uma por uma. */
+async function loadUninstallInfo() {
+  for (const root of UNINSTALL_KEYS) {
+    const out = await regOut(['query', root, '/s']);
+    const depth = fullKey(root).split('\\').length + 1;
+    let cur = '', v: Record<string, string> = {};
+    const flush = () => { if (cur) uninstallInfo.set(cur, { name: v.DisplayName || '', version: v.DisplayVersion || '', publisher: v.Publisher || '' }); };
+    for (const l of out.split(/\r?\n/)) {
+      if (/^HKEY_/i.test(l)) {
+        const k = l.trim();
+        if (k.split('\\').length !== depth) continue; // subchaves mais fundas pertencem à entrada atual
+        flush();
+        cur = k; v = {};
+        continue;
+      }
+      const m = /^\s{2,}(DisplayName|DisplayVersion|Publisher)\s{2,}REG_\w+\s{2,}(.*)$/.exec(l);
+      if (m && cur) v[m[1]] = m[2].trim();
+    }
+    flush();
+  }
+}
+
 async function installedAppKeys(): Promise<Set<string>> {
   const all = new Set<string>();
   for (const k of [...UNINSTALL_KEYS, APPX_KEY]) for (const s of await subkeys(k)) all.add(s);
+  // a primeira leitura guarda os dados de todas as entradas; depois, só as novas são lidas (em describeInstalledApp)
+  if (!uninstallInfo.size) await loadUninstallInfo().catch(() => {});
   return all;
 }
-async function describeInstalledApp(key: string): Promise<MonitorEvent> {
+
+/** Nome sem números de versão nem arquitetura, para comparar "Python 3.12.1 (64-bit)" com "Python 3.13.0 (64-bit)". */
+const identity = (name: string, publisher: string) => [name, publisher].map((s) => s.toLowerCase()
+  .replace(/\bv?\d+(\.\d+)+\b/g, ' ').replace(/\((x64|x86|64-bit|32-bit|arm64)\)/g, ' ').replace(/[\s\-–_]+/g, ' ').trim()).join('|');
+
+/** Pacotes da Store que não são apps: bibliotecas que os apps usam (frameworks) e pacotes de idioma ou de escala. */
+const APPX_FRAMEWORK = /^Microsoft\.(VCLibs|NET\.|UI\.Xaml|WindowsAppRuntime|WinAppRuntime|Services\.Store|DirectXRuntime|Advertising|Media\.Codecs)/i;
+/** Nome completo do pacote da Store: Nome_Versão_Arquitetura_Recurso_Fabricante. */
+function appxParts(key: string) {
+  const [name = '', version = '', , resource = '', publisherId = ''] = (key.split('\\').pop() || '').split('_');
+  return { name, version, resource, family: (name + '_' + publisherId).toLowerCase() };
+}
+
+async function describeInstalledApp(key: string, ctx?: { removed: string[]; present: Set<string> }): Promise<MonitorEvent | null> {
   const v = await values(key);
   const isAppx = key.toUpperCase().includes('APPMODEL\\REPOSITORY');
   let name = v.DisplayName || '';
+  let version = v.DisplayVersion || '';
+  const publisher = v.Publisher || '';
+  // o que muda de versão (some uma entrada e aparece outra do mesmo programa) é atualização, não instalação
+  let old: { version: string; kept: boolean } | null = null;
+  const others = [...(ctx?.removed || []).map((k) => ({ k, kept: false })), ...[...(ctx?.present || [])].filter((k) => k !== key).map((k) => ({ k, kept: true }))];
+  if (isAppx) {
+    const p = appxParts(key);
+    if (p.resource || APPX_FRAMEWORK.test(p.name)) return null;
+    version ||= p.version;
+    const hit = others.find(({ k }) => k.toUpperCase().includes('APPMODEL\\REPOSITORY') && appxParts(k).family === p.family);
+    if (hit) old = { version: appxParts(hit.k).version, kept: hit.kept };
+  } else {
+    // entradas sem nome, componentes do sistema e correções de um programa (ParentKeyName) não aparecem em Programas e Recursos
+    if (!name || v.SystemComponent === '0x1' || v.ParentKeyName) { if (name) uninstallInfo.set(fullKey(key), { name, version, publisher }); return null; }
+    const id = identity(name, publisher);
+    const hit = others.find(({ k }) => { const o = uninstallInfo.get(fullKey(k)); return !!o?.name && identity(o.name, o.publisher) === id; });
+    if (hit) old = { version: uninstallInfo.get(fullKey(hit.k))?.version || '', kept: hit.kept };
+    uninstallInfo.set(fullKey(key), { name, version, publisher });
+  }
   if (!name || name.startsWith('@') || name.startsWith('ms-resource')) {
     const pkg = key.split('\\').pop() || '';
     name = (isAppx ? pkg.split('_')[0] : pkg).replace(/^(Microsoft(Corporation(II)?)?)\./, '').replace(/\./g, ' ');
@@ -63,7 +126,20 @@ async function describeInstalledApp(key: string): Promise<MonitorEvent> {
   const loc = (v.InstallLocation || v.PackageRootFolder || '').replace(/^"|"$/g, '');
   const drive = /^[a-zA-Z]:/.test(loc) ? loc.slice(0, 2).toUpperCase() : 'C:';
   const kb = parseInt(v.EstimatedSize || '', 16);
-  return { kind: 'app', title: t("Novo programa instalado"), drive, amount: isNaN(kb) ? 0 : kb * 1024, detail: name, app: { key, name } };
+  const amount = isNaN(kb) ? 0 : kb * 1024;
+  const base = { kind: 'app' as const, drive, amount, app: { key, name } };
+  if (old) {
+    const changed = !!old.version && !!version && old.version !== version;
+    if (old.kept) {
+      return { ...base, updated: true, title: t("Nova versão instalada: {0}", name),
+        detail: changed ? t("A versão {0} continua instalada ao lado da versão {1}.", old.version, version) : t("A versão anterior continua instalada ao lado da nova.") };
+    }
+    return { ...base, updated: true, title: t("Programa atualizado: {0}", name),
+      detail: changed ? t("O programa passou da versão {0} para a versão {1}.", old.version, version) : t("O Windows instalou uma versão nova deste programa.") };
+  }
+  const who = publisher && !publisher.startsWith('ms-resource') && !publisher.startsWith('CN=') ? publisher : '';
+  const detail = version && who ? t("Versão {0}, do fabricante {1}.", version, who) : version ? t("Versão {0}.", version) : who ? t("Fabricante: {0}.", who) : '';
+  return { ...base, title: t("Programa instalado: {0}", name), detail };
 }
 
 // ---------- menu de contexto do Explorer ----------

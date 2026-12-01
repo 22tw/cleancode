@@ -41,7 +41,7 @@ export interface Settings {
   kwhPrice: number; energyBudget: number; notifyEnergy: boolean;
   staleMonths: number; sidebarCollapsed: boolean; silentUninstall: boolean; columns: string[]; recent: string[];
   treemap: { depth: number; showFiles: boolean; labels: boolean; hierarchy: boolean; freeSpace: boolean; cushion: boolean };
-  runInBackground: boolean; startWithWindows: boolean; notifyEnabled: boolean; notifyDisk: boolean; notifyApps: boolean; notifyThresholdMB: number;
+  runInBackground: boolean; startWithWindows: boolean; notifyEnabled: boolean; notifyDisk: boolean; notifyApps: boolean; notifyAppUpdates?: boolean; notifyThresholdMB: number;
   updateSource: string; autoCheckUpdates: boolean; autoInstallUpdates: boolean;
   language: 'auto' | 'pt' | 'en' | 'es';
   fans: Record<string, FanConfig>;

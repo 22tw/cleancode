@@ -234,10 +234,10 @@ export async function installedAppKeys(): Promise<Set<string>> {
 export async function describeInstalledApp(key: string): Promise<MonitorEvent> {
   const info = await plistJson(path.join(key, 'Contents', 'Info.plist'));
   const name = String(info?.CFBundleDisplayName || info?.CFBundleName || path.basename(key, '.app'));
-  const version = info?.CFBundleShortVersionString ? ` ${info.CFBundleShortVersionString}` : '';
+  const version = info?.CFBundleShortVersionString ? String(info.CFBundleShortVersionString) : '';
   const root = key.startsWith('/Volumes/') ? key.split('/').slice(0, 3).join('/') : '/';
   const label = drives().find((d) => d.root === root)?.label;
-  return { kind: 'app', title: tr("Novo app instalado"), drive: root, driveLabel: label, amount: duSize(key, 5000), detail: name + version, app: { key, name: path.basename(key, '.app') } };
+  return { kind: 'app', title: tr("App instalado: {0}", name), drive: root, driveLabel: label, amount: duSize(key, 5000), detail: version ? tr("Versão {0}.", version) : '', app: { key, name: path.basename(key, '.app') } };
 }
 /** fs.watch nas pastas de apps; espera a cópia terminar (arrastar um .app grande leva alguns segundos). */
 export function watchInstalls(onChange: () => void): () => void {
