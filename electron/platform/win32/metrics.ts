@@ -8,6 +8,7 @@ import * as Fans from './fans';
 import * as Rivals from './fanRivals';
 import type { DiskDetail, MetricsApi, MemoryInfo, BatteryInfo, Temperatures, NetCounters, ConnectedDevice, MemoryDetail, BatteryHealth, NetworkInfo, HardwareInfo, HwLive } from '../types';
 import { t as tr, LOCALE } from '../../i18n';
+import { withOthers } from '../../otherPower';
 
 function run(cmd: string, args: string[], timeout = 15000): Promise<string> {
   return new Promise((resolve) => execFile(cmd, args, { encoding: 'utf8', timeout, windowsHide: true, maxBuffer: 8 * 1024 * 1024 }, (_e, out) => resolve(out || '')));
@@ -274,6 +275,17 @@ function slowPart(): Promise<SlowLive> {
 }
 let liveCache: { at: number; value: HwLive } | null = null;
 let liveRunning: Promise<HwLive> | null = null;
+/** Consumo total. No desktop, soma ao medido pelos sensores (processador e placa de vídeo) a estimativa das peças sem
+ *  sensor e a perda da fonte (ver otherPower.ts). No notebook, fica só o medido, porque a bateria mostra o total real. */
+function powerTotal(cpuPkgW: number | undefined, gpuW: number | undefined, bat: { PowerOnline?: unknown; DischargeRate?: unknown }, flat: { kind: string; group: string; name: string; hw?: string; value: number }[]) {
+  if (cpuPkgW === undefined) return { systemW: undefined };
+  const measured = cpuPkgW + (gpuW || 0);
+  if (bat.PowerOnline !== undefined || bat.DischargeRate !== undefined) return { systemW: measured, measuredW: measured };
+  const fans = flat.filter((x) => x.group === 'fan' && x.kind !== 'gpu').map((x) => ({ name: x.name, rpm: x.value }));
+  const e = withOthers(measured, fans);
+  return { systemW: e.total, measuredW: measured, othersW: e.others || undefined, lossW: e.loss || undefined, otherRows: e.rows.length ? e.rows : undefined };
+}
+
 async function hwLive(): Promise<HwLive> {
   // várias telas pedindo ao mesmo tempo recebem a mesma leitura (vale por 200 milissegundos)
   if (liveCache && Date.now() - liveCache.at < 200) return liveCache.value;
@@ -308,7 +320,7 @@ async function hwLive(): Promise<HwLive> {
       sensors: flat.length ? flat.map((x) => ({ kind: x.kind as any, group: x.group, hw: x.hw, name: x.name, value: x.value, min: x.min, max: x.max, unit: x.unit })) : sensors,
       needsAdmin: !lhmActive && !admin && disks.length > 0 && disks.every((d) => d.temp === undefined) && !flat.some((x) => x.kind === 'disk' && x.group === 'temp') ? tr("A temperatura de {0} só é informada pelo Windows com o app aberto como administrador.", disks.length === 1 ? 'o disco' : `cada um dos ${disks.length} discos`) : undefined,
       gpu: { util: pick('gpu', 'load', /GPU Core|^D3D 3D/i)?.value !== undefined ? Math.round(pick('gpu', 'load', /GPU Core|^D3D 3D/i)!.value) : typeof j.util === 'number' ? Math.round(j.util) : undefined, memUsed: (pick('gpu', 'data', /Memory Used|GPU Memory Used/i)?.value ?? 0) * 1048576 || j.mem || undefined, memTotal: (pick('gpu', 'data', /Memory Total/i)?.value ?? 0) * 1048576 || hw?.gpus[0]?.vram, temp: pick('gpu', 'temp', /GPU Core|GPU Temperature|^GPU$/i)?.value ?? gpuTemp, coreMHz: pick('gpu', 'clock', /GPU Core|^GPU Clock|^Core/i)?.value || undefined, memMHz: pick('gpu', 'clock', /Memory/i)?.value || undefined, procs: (Array.isArray(j.procs) ? j.procs : j.procs ? [j.procs] : []).map((p: any) => ({ name: p.name || `PID ${p.pid}`, pid: p.pid, util: p.util })) },
-      power: { systemW: cpuPkgW !== undefined ? cpuPkgW + (gpuW || 0) : undefined, batteryW: rate ? rate / 1000 : undefined, voltage: b.Voltage ? b.Voltage / 1000 : undefined, plan: /\(([^)]+)\)\s*$/.exec(String(j.plan || '').trim())?.[1] },
+      power: { ...powerTotal(cpuPkgW, gpuW, b, flat), batteryW: rate ? rate / 1000 : undefined, voltage: b.Voltage ? b.Voltage / 1000 : undefined, plan: /\(([^)]+)\)\s*$/.exec(String(j.plan || '').trim())?.[1] },
       ramMHz,
       cpuMHz: cpuClocks.length ? Math.round(cpuClocks.reduce((a, b) => a + b, 0) / cpuClocks.length) : j.perf && hw?.cpu.baseMHz ? Math.round((j.perf / 100) * hw.cpu.baseMHz) : undefined,
       fans: flat.some((x) => x.group === 'fan') ? flat.filter((x) => x.group === 'fan' && x.value > 0).map((x) => ({ name: `${x.name} · ${x.hw}`, rpm: Math.round(x.value) })) : gpus.filter((g) => g.fanRPM).map((g) => ({ name: tr("Fan da {0}", g.name), rpm: g.fanRPM! })),

@@ -197,7 +197,7 @@ function ramStick(white = true) {
   // parafusos dourados
   for (const sx of [-1, 1]) for (const yy of [0.62, 0.76]) { const sc = cyl(0.007, 0.007, 0.03, mat.gold(), 16); sc.rotation.x = Math.PI / 2; sc.position.set(sx * (w - 0.025), H * yy, 0); g.add(sc); }
   // barra de luz: difusor + LEDs
-  const diff = box(L * 0.86, 0.026, 0.024, new THREE.MeshPhysicalMaterial({ color: 0xbfc4cc, roughness: 0.6, transmission: 0.3, transparent: true, opacity: 0.35 }));
+  const diff = box(L * 0.86, 0.026, 0.024, new THREE.MeshStandardMaterial({ color: 0xbfc4cc, roughness: 0.6, transparent: true, opacity: 0.35 }) /* sem transmissão: ver mat.glass em core.ts */);
   diff.position.y = y1 + 0.006; g.add(diff);
   const leds = ledStrip(L * 0.84, 40, 0.02, 0.016); leds.group.position.y = y1 + 0.006; g.add(leds.group);
   // pastilhas coloridas no topo

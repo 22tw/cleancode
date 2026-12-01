@@ -116,14 +116,18 @@ function useGlint() {
           }
         }
       }
-      for (const el of marked) if (!next.includes(el)) el.classList.remove('glint', 'glass-first', 'glint-in');
+      // só mexe numa classe quando ela muda de verdade: classList.add regrava a classe mesmo quando ela já existe, e o
+      // observador abaixo via isso como mudança e chamava esta função de novo a cada 200 ms, medindo dezenas de blocos e
+      // fazendo o navegador recalcular o layout da página o tempo todo
+      const set = (el: HTMLElement, c: string, on: boolean) => { if (el.classList.contains(c) !== on) el.classList.toggle(c, on); };
+      for (const el of marked) if (!next.includes(el)) { set(el, 'glint', false); set(el, 'glass-first', false); set(el, 'glint-in', false); }
       for (const el of next) {
         // blocos com degradê próprio (ex.: os discos da Visão geral) são destaque: mantêm o fundo, só ganham a luz
         if (el.dataset.ownBg === undefined) el.dataset.ownBg = getComputedStyle(el).backgroundImage !== 'none' ? '1' : '0';
-        el.classList.add('glint');
+        set(el, 'glint', true);
         // com overflow escondido, a linha sobre a borda seria cortada: fica logo abaixo dela
-        el.classList.toggle('glint-in', getComputedStyle(el).overflow !== 'visible');
-        if (el.dataset.ownBg !== '1') el.classList.add('glass-first');
+        set(el, 'glint-in', getComputedStyle(el).overflow !== 'visible');
+        if (el.dataset.ownBg !== '1') set(el, 'glass-first', true);
       }
       marked = next;
       pos();
@@ -133,11 +137,12 @@ function useGlint() {
       // a luz vem do centro da área de conteúdo (sem o menu lateral), igual ao brilho do fundo
       const area = document.querySelector<HTMLElement>('main:not(.hidden)')?.getBoundingClientRect();
       const cx = area && area.width ? area.left + area.width / 2 : window.innerWidth / 2;
-      document.documentElement.style.setProperty('--glow-x', `${cx}px`);
+      const put = (el: HTMLElement, k: string, v: string) => { if (el.style.getPropertyValue(k) !== v) el.style.setProperty(k, v); };
+      put(document.documentElement, '--glow-x', `${cx}px`);
       for (const el of marked) {
         const r = el.getBoundingClientRect();
-        el.style.setProperty('--gx', `${cx - r.left}px`);
-        el.style.setProperty('--gy', `${-r.top}px`);
+        put(el, '--gx', `${cx - r.left}px`);
+        put(el, '--gy', `${-r.top}px`);
       }
     };
     const later = () => { if (!raf) raf = requestAnimationFrame(pos); if (!markTimer) markTimer = setTimeout(mark, 200); };

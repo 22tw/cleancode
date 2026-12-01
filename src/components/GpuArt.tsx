@@ -11,7 +11,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { buildFan3DScene, cachedFan3DScene, drawFan3D, loadFanProfiles, type Fan3DScene } from './GpuFan3D';
-import { due, paused } from '../lib/pause';
+import { due, paused, nextFrame, cancelFrame, frameMin } from '../lib/pause';
 
 export interface GpuCard { name: string; file: string; w: number; h: number; box: { x0: number; y0: number; x1: number; y1: number }; fans: { cx: number; cy: number; r: number }[] }
 
@@ -116,7 +116,8 @@ export function GpuHero({ card, rpm, height = 190, whole = false, align = 'cente
   const rpmRef = useRef(rpm || 0); rpmRef.current = rpm || 0;
   useEffect(() => {
     const cv = ref.current!; const g = cv.getContext('2d')!;
-    let raf = 0, alive = true, visible = true, last = performance.now();
+    const fr = { raf: 0, wait: 0 };
+    let alive = true, visible = true, last = performance.now();
     const spin = realSpin(rpmRef.current);
     const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; });
     io.observe(cv);
@@ -138,11 +139,13 @@ export function GpuHero({ card, rpm, height = 190, whole = false, align = 'cente
         return s;
       });
       const gate = { t: 0 };
+      let stillLayer: HTMLCanvasElement | null = null, stillKey = '';
       const frame = (now: number) => {
         if (!alive) return;
-        raf = requestAnimationFrame(frame);
+        // no widget, 30 quadros por segundo (ver nextFrame em lib/pause.ts)
+        nextFrame(fr, frame);
         last = now;
-        const dd = visible && !paused() ? due(gate, now) : 0;
+        const dd = visible && !paused() ? due(gate, now, frameMin()) : 0;
         if (!dd) return;
         // o giro anda pelo tempo desde o último desenho (ver due em lib/pause.ts)
         const { angle, spread } = spin(rpmRef.current, dd);
@@ -166,12 +169,24 @@ export function GpuHero({ card, rpm, height = 190, whole = false, align = 'cente
         }
         g.imageSmoothingQuality = 'high';
         if (v3d) {
+          g.setTransform(1, 0, 0, 1, 0, 0);
+          // ventoinhas paradas (muitas placas desligam as ventoinhas quando estão frias): o 3D fica igual em todo quadro.
+          // Então ele é desenhado uma vez numa imagem guardada, e cada quadro só copia essa imagem por cima do fundo.
+          // Antes, o 3D inteiro, com as sombras, era refeito em todo quadro; no widget, isso ocupava mais da metade da
+          // placa de vídeo com a placa parada.
+          const still = rpmRef.current < 1 && v3d.rpm < 0.5;
+          const key = `${cv.width}x${cv.height}:${ox.toFixed(2)}:${oy.toFixed(2)}:${s.toFixed(4)}`;
+          if (still && stillKey === key && stillLayer) { g.drawImage(stillLayer, 0, 0); return; }
           // câmera de frente, sem perspectiva, com a placa no mesmo lugar e tamanho da foto (1 unidade = 1 pixel da foto)
           cam3d.left = -ox / s - card.w / 2; cam3d.right = (W - ox) / s - card.w / 2;
           cam3d.top = card.h / 2 + oy / s; cam3d.bottom = card.h / 2 - (H - oy) / s;
           cam3d.position.set(0, 0, card.w * 3); cam3d.near = 1; cam3d.far = card.w * 8; cam3d.updateProjectionMatrix();
-          g.setTransform(1, 0, 0, 1, 0, 0);
-          drawFan3D(v3d, cam3d, g, cv.width, cv.height, rpmRef.current, dd);
+          if (!still) { stillKey = ''; drawFan3D(v3d, cam3d, g, cv.width, cv.height, rpmRef.current, dd); return; }
+          stillLayer ??= document.createElement('canvas');
+          stillLayer.width = cv.width; stillLayer.height = cv.height;
+          drawFan3D(v3d, cam3d, stillLayer.getContext('2d')!, cv.width, cv.height, rpmRef.current, dd);
+          stillKey = key;
+          g.drawImage(stillLayer, 0, 0);
           return;
         }
         g.drawImage(img, ox, oy, card.w * s, card.h * s);
@@ -185,9 +200,9 @@ export function GpuHero({ card, rpm, height = 190, whole = false, align = 'cente
           g.restore();
         });
       };
-      raf = requestAnimationFrame(frame);
+      nextFrame(fr, frame);
     });
-    return () => { alive = false; cancelAnimationFrame(raf); io.disconnect(); if (!whole) v3d?.dispose(); };
+    return () => { alive = false; cancelFrame(fr); io.disconnect(); if (!whole) v3d?.dispose(); };
   }, [card, whole, height]);
   return (
     <div className="pointer-events-none relative w-full" style={{ height }}>

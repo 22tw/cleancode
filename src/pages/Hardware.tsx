@@ -100,8 +100,6 @@ function powerParts(live: HardwareLive | null) {
   for (const x of powerUsers(live)) { const k = x.hw || x.kind; const a = per.get(k); a ? a.push(x) : per.set(k, [x]); }
   return [...per.values()].map((l) => ({ main: l[0], subs: l.slice(1) })).sort((a, b) => b.main.value - a.main.value);
 }
-/** A conta do total, escrita: "CPU Package 187 W + GPU Package 73 W". */
-const powerSum = (live: HardwareLive | null) => powerParts(live).map((p) => `${p.main.name} ${fmtVal(p.main.value, 'W')}`).join(' + ');
 /** Consumo medido das peças: em cada peça, vale o maior valor (o do pacote, que já inclui as partes, como os núcleos), e
  *  depois as peças são somadas. O resto do computador (placa-mãe, discos, fans) não informa o consumo e fica fora da conta. */
 function measuredW(live: HardwareLive | null) {
@@ -131,6 +129,8 @@ function Spark({ data, color = 'var(--accent)', h = 28 }: { data: number[]; colo
 function PowerMini({ live, max = 4 }: { live: HardwareLive | null; max?: number }) {
   const parts = powerParts(live).slice(0, max);
   if (!parts.length) return null;
+  // no desktop, a linha de baixo soma as peças sem sensor e a perda da fonte; assim, as linhas fecham o total do card
+  const P = live?.live?.power, other = (P?.othersW ?? 0) + (P?.lossW ?? 0);
   return (
     <div className="mt-2 space-y-0.5 border-t border-[var(--line)] pt-2">
       {parts.map(({ main: x, subs }) => (
@@ -138,6 +138,11 @@ function PowerMini({ live, max = 4 }: { live: HardwareLive | null; max?: number 
           <span className="min-w-0 truncate text-muted">{x.name}</span><span className="shrink-0 font-medium tabular-nums">{fmtVal(x.value, 'W')}</span>
         </div>
       ))}
+      {other > 0 && (
+        <div className="flex items-baseline justify-between gap-2 text-[11px]" title={tr("Estimativa: outras peças {0} e perda da fonte {1}. A placa-mãe, as memórias, os discos e as fans não têm sensor de consumo.", fmtVal(P?.othersW ?? 0, 'W'), fmtVal(P?.lossW ?? 0, 'W'))}>
+          <span className="min-w-0 text-muted">{tr("Outros componentes")}</span><span className="shrink-0 font-medium tabular-nums">{fmtVal(other, 'W')}</span>
+        </div>
+      )}
     </div>
   );
 }
@@ -166,7 +171,10 @@ function Spec({ title, rows }: { title?: string; rows: [string, React.ReactNode]
 function PowerSpec({ live, rows }: { live: HardwareLive | null; rows: [string, React.ReactNode][] }) {
   const r = rows.filter(([, v]) => v !== undefined && v !== null && v !== '' && v !== '—');
   const parts = powerParts(live);
-  const top = parts[0]?.main.value || 1;
+  // no desktop, entram também a estimativa das peças sem sensor e a perda da fonte, que fazem parte do total
+  const P = live?.live?.power;
+  const est = [P?.othersW ? { k: tr("Outras peças (estimativa)"), v: P.othersW } : null, P?.lossW ? { k: tr("Perda da fonte (estimativa)"), v: P.lossW } : null].filter(Boolean) as { k: string; v: number }[];
+  const top = Math.max(parts[0]?.main.value || 1, ...est.map((e) => e.v));
   return (
     <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)]">
       <div className="divide-y divide-[var(--line)]">
@@ -177,20 +185,25 @@ function PowerSpec({ live, rows }: { live: HardwareLive | null; rows: [string, R
         {parts.length ? (
           <div className="space-y-2.5 px-4 pb-3 pt-1">
             {parts.map(({ main: x, subs }) => (
-              <div key={`${x.kind}|${x.hw}|${x.name}`} title={x.hw || x.name}>
+              <div key={`${x.kind}|${x.hw}|${x.name}`} title={[x.hw || x.name, ...subs.map((u) => tr("{0} ({1}) já está dentro deste valor", u.name, fmtVal(u.value, 'W')))].join('\n')}>
                 <div className="flex items-baseline justify-between gap-2 text-[12.5px]">
                   <span className="min-w-0 truncate">{x.name}</span>
                   <span className="shrink-0 font-semibold tabular-nums">{fmtVal(x.value, 'W')}</span>
                 </div>
                 <div className="mt-1 h-1 overflow-hidden rounded-full bg-[var(--surface-2)]"><div className="h-full rounded-full" style={{ width: `${Math.max(3, (x.value / top) * 100)}%`, background: C.pwr }} /></div>
-                {subs.map((u) => (
-                  <div key={u.name} className="mt-1 flex items-baseline justify-between gap-2 pl-3 text-[11px] text-muted">
-                    <span className="min-w-0 truncate">{tr("{0}, já dentro do valor acima", u.name)}</span><span className="shrink-0 tabular-nums">{fmtVal(u.value, 'W')}</span>
-                  </div>
-                ))}
+                {/* as partes de cada peça (como os núcleos, já dentro do valor da peça) ficam só na dica: a linha aparecia e
+                    sumia conforme o sensor informava ou não, e o bloco mudava de altura o tempo todo */}
               </div>
             ))}
-            {parts.length > 1 && <div className="border-t border-[var(--line)] pt-2 text-[11px] leading-snug text-muted">{tr("Total: {0} = {1}", powerSum(live), fmtVal(parts.reduce((a, p) => a + p.main.value, 0), 'W'))}</div>}
+            {est.map((e) => (
+              <div key={e.k} title={tr("Estas peças não têm sensor de consumo. O valor vem das faixas típicas do card Outras peças, na aba Energia.")}>
+                <div className="flex items-baseline justify-between gap-2 text-[12.5px]">
+                  <span className="min-w-0 text-muted">{e.k}</span>
+                  <span className="shrink-0 font-semibold tabular-nums">{fmtVal(e.v, 'W')}</span>
+                </div>
+                <div className="mt-1 h-1 overflow-hidden rounded-full bg-[var(--surface-2)]"><div className="h-full rounded-full opacity-60" style={{ width: `${Math.max(3, (e.v / top) * 100)}%`, background: C.pwr }} /></div>
+              </div>
+            ))}
           </div>
         ) : <div className="px-4 pb-3 text-[12px] leading-snug text-muted">{isMac ? tr("Nenhuma peça informou o consumo agora.") : tr("Nenhuma peça informou o consumo. Com o monitoramento avançado, o processador também aparece aqui.")}</div>}
       </div>
@@ -411,7 +424,7 @@ export default function Hardware() {
               <Metric label={tr("Processador")} value={`${live?.load ?? '—'} %`} sub={[L?.cpuMHz ? fmtVal(L.cpuMHz, 'MHz') : '', live?.temps.cpu !== undefined ? `${Math.round(live.temps.cpu)} °C` : ''].filter(Boolean).join(' · ')} data={hist.cpu} color={C.cpu} />
               <Metric label={tr("Placa de vídeo")} value={L?.gpu.util !== undefined ? `${L.gpu.util} %` : '—'} sub={L?.gpu.temp !== undefined || L?.gpu.coreMHz ? [L?.gpu.coreMHz ? fmtVal(L.gpu.coreMHz, 'MHz') : '', L?.gpu.temp !== undefined ? `${Math.round(L.gpu.temp)} °C` : ''].filter(Boolean).join(' · ') : info?.gpus[0]?.name} data={hist.gpu} color={C.gpu} />
               <Metric label={tr("Memória")} value={`${live?.memory.pressure ?? '—'} %`} sub={live ? tr("{0} de {1}", fmtSize(live.memory.used, 'auto', 1), fmtSize(live.memory.total, 'auto', 0)) : ''} data={hist.mem} color={C.ram} />
-              <Metric label={tr("Energia")} value={watts !== undefined ? `${n(watts)} W` : '—'} sub={live?.battery ? tr("Bateria {0}%{1}", live.battery.percent, live.battery.charging ? ' · carregando' : '') : pwFromParts ? tr("Soma das peças que informam o consumo") : tr("Na tomada")} data={hist.pwr} color={C.pwr} extra={<PowerMini live={live} />} />
+              <Metric label={tr("Energia")} value={watts !== undefined ? `${n(watts)} W` : '—'} sub={live?.battery ? tr("Bateria {0}%{1}", live.battery.percent, live.battery.charging ? ' · carregando' : '') : L?.power.othersW ? tr("Na tomada, com as peças sem sensor") : pwFromParts ? tr("Soma das peças que informam o consumo") : tr("Na tomada")} data={hist.pwr} color={C.pwr} extra={<PowerMini live={live} />} />
             </div>
           </div>
           <OverviewDashboard live={live} info={info} />
@@ -484,7 +497,7 @@ export default function Hardware() {
             <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
               <Stage build={() => powerModel({ laptop })} buildKey={`power-${laptop}`} live={lv} kind={laptop ? tr("Bateria e carregador") : tr("Fonte de alimentação")} name={psuName || (laptop ? withBrand(brandOf(info?.board.manufacturer), info?.board.system) : tr("A fonte não informa a marca e o modelo"))} />
               <div className={SIDE}>
-                <Metric label={pwFromParts ? tr("Consumo medido das peças") : L?.power.systemW !== undefined ? tr("Consumo do sistema") : tr("Potência da bateria")} value={watts !== undefined ? `${n(watts)} W` : '—'} sub={pwFromParts ? tr("A placa-mãe, os discos e as fans não informam o consumo e ficam fora da conta.") : undefined} data={hist.pwr} color={C.pwr} />
+                <Metric label={L?.power.othersW ? tr("Consumo na tomada (estimativa)") : pwFromParts ? tr("Consumo medido das peças") : L?.power.systemW !== undefined ? tr("Consumo do sistema") : tr("Potência da bateria")} value={watts !== undefined ? `${n(watts)} W` : '—'} sub={L?.power.othersW ? tr("Os sensores medem o processador e a placa de vídeo. A placa-mãe, as memórias, os discos, as fans e a perda da fonte entram por estimativa.") : pwFromParts ? tr("A placa-mãe, os discos e as fans não informam o consumo e ficam fora da conta.") : undefined} data={hist.pwr} color={C.pwr} />
                 <PowerSpec live={live} rows={[[tr("Carregador"), L?.power.adapterW ? `${L.power.adapterW} W` : live?.battery ? (live.battery.plugged ? 'conectado' : 'desconectado') : tr("fonte de alimentação")], [L?.power.batteryW !== undefined && L.power.batteryW < 0 ? tr("Saindo da bateria") : tr("Entrando na bateria"), L?.power.batteryW !== undefined ? `${n(Math.abs(L.power.batteryW))} W` : undefined], [tr("Tensão da bateria"), L?.power.voltage ? `${n(L.power.voltage, 2)} V` : undefined], [tr("Corrente"), L?.power.current !== undefined ? `${n(L.power.current, 2)} A` : undefined], [tr("Carga"), live?.battery ? `${live.battery.percent}%` : undefined], [tr("Capacidade máxima"), live?.batteryHealth?.maxCapacity !== undefined ? `${live.batteryHealth.maxCapacity}%` : undefined], [tr("Ciclos"), live?.batteryHealth?.cycles], [tr("Plano de energia"), L?.power.plan]]} />
                 <EnergyBudgetCard />
               </div>

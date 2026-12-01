@@ -6,7 +6,7 @@
 // - FanTrioHero: três ventoinhas unidas lado a lado, de frente, com o mesmo layout da placa grande.
 import React, { useEffect, useRef } from 'react';
 import { accentRgb, spinner, techBackground, WIDE } from './GpuArt';
-import { due, paused } from '../lib/pause';
+import { due, paused, nextFrame, cancelFrame, frameMin } from '../lib/pause';
 
 const BLADES = 9, SAMPLES = 12;
 const lit = (on: number, off: string, rgb: string, a = 1) => `rgba(${rgb},${(a * on).toFixed(3)})`;
@@ -52,7 +52,9 @@ function paintBase(g: Ctx, S: number, on: number, rgb: string, leds: 'sides' | '
   g.beginPath(); for (const run of runs) run.forEach(([a, b], i) => (i ? g.lineTo(a * S, b * S) : g.moveTo(a * S, b * S)));
   g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = S * 0.013;
   g.strokeStyle = 'rgba(150,156,164,.55)'; g.shadowBlur = 0; g.stroke();
-  if (on > 0.01) { g.strokeStyle = lit(on, '', rgb); g.shadowColor = `rgba(${rgb},${on})`; g.shadowBlur = S * 0.05; g.stroke(); }
+  // brilho do aro aceso: um traço largo e transparente embaixo do traço normal. Antes era uma sombra borrada (shadowBlur),
+  // que o navegador recalcula em todo desenho e custa caro
+  if (on > 0.01) { const lw = g.lineWidth; g.strokeStyle = `rgba(${rgb},${(on * 0.28).toFixed(3)})`; g.lineWidth = lw + S * 0.05; g.stroke(); g.lineWidth = lw; g.strokeStyle = lit(on, '', rgb); g.stroke(); }
   g.shadowBlur = 0;
   // abertura: fundo claro (apagada) ou cheio de luz (acesa)
   g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2);
@@ -102,9 +104,9 @@ export function drawFan(g: CanvasRenderingContext2D, x: number, y: number, S: nu
       const r = rh * (0.92 - i * 0.105), pulse = 0.65 + 0.35 * Math.sin(t * 2 - i * 0.7);
       g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2);
       g.strokeStyle = `rgba(${rgb},${(on * pulse * (1 - i / 9)).toFixed(3)})`; g.lineWidth = Math.max(0.8, S * 0.006);
-      g.shadowColor = `rgba(${rgb},${on * 0.8})`; g.shadowBlur = i < 2 ? S * 0.03 : 0; g.stroke();
+      if (i < 2) { const lw = g.lineWidth, ss = g.strokeStyle; g.strokeStyle = `rgba(${rgb},${(on * pulse * 0.25).toFixed(3)})`; g.lineWidth = lw + S * 0.03; g.stroke(); g.lineWidth = lw; g.strokeStyle = ss; }
+      g.stroke();
     }
-    g.shadowBlur = 0;
   }
   g.restore();
 }
@@ -118,24 +120,25 @@ function useFanCanvas(rpm: number | undefined, draw: (g: CanvasRenderingContext2
   useEffect(() => {
     const cv = ref.current!, g = cv.getContext('2d')!;
     const spin = spinner(rpmRef.current, 0.26, 2.3, 0.6), rgb = accentRgb(cv), t0 = performance.now();
-    let raf = 0, last = t0, visible = true, on = rpmRef.current > 50 ? 1 : 0;
+    const fr = { raf: 0, wait: 0 };
+    let last = t0, visible = true, on = rpmRef.current > 50 ? 1 : 0;
     const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; }); io.observe(cv);
     const gate = { t: 0 };
     const frame = (now: number) => {
-      raf = requestAnimationFrame(frame);
+      nextFrame(fr, frame);
       const dt = Math.min(0.1, (now - last) / 1000); last = now;
       on += ((rpmRef.current > 50 ? 1 : 0) - on) * Math.min(1, dt * 3);
       if (!visible || paused()) return;
       // o giro anda pelo tempo desde o último desenho (ver due em lib/pause.ts)
-      const dd = due(gate, now); if (!dd) return;
+      const dd = due(gate, now, frameMin()); if (!dd) return;
       const { angle, spread } = spin(rpmRef.current, dd);
       const dpr = Math.min(2, devicePixelRatio), W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return;
       if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
       g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
       drawRef.current(g, W, H, angle, spread, on, rgb, (now - t0) / 1000);
     };
-    raf = requestAnimationFrame(frame);
-    return () => { cancelAnimationFrame(raf); io.disconnect(); };
+    nextFrame(fr, frame);
+    return () => { cancelFrame(fr); io.disconnect(); };
   }, []);
   return ref;
 }

@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { due, paused } from '../lib/pause';
+import { due, paused, frameAfter, cancelFrame } from '../lib/pause';
 
 export { THREE };
 
@@ -36,7 +36,10 @@ export const mat = {
   pcb: (color = 0x0e3b2c) => new THREE.MeshStandardMaterial({ color, metalness: 0.2, roughness: 0.6 }),
   gold: () => new THREE.MeshStandardMaterial({ color: 0xd4a640, metalness: 1, roughness: 0.25 }),
   glow: (color: THREE.ColorRepresentation, intensity = 2.2) => new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(color), emissiveIntensity: intensity, roughness: 0.4 }),
-  glass: () => new THREE.MeshPhysicalMaterial({ color: 0x9fb4c8, metalness: 0, roughness: 0.04, transmission: 0.92, thickness: 0.02, transparent: true, opacity: 0.18, side: THREE.DoubleSide }),
+  // vidro transparente comum, sem transmissão (o efeito que distorce o que está atrás). Com transmissão, o three.js desenha
+  // a cena inteira duas vezes em todo quadro (uma numa imagem só para o vidro) e reconfigura todos os materiais entre as
+  // duas passadas; com 18% de opacidade, a diferença quase não aparece, e o 3D custava perto do dobro
+  glass: () => new THREE.MeshStandardMaterial({ color: 0x9fb4c8, metalness: 0, roughness: 0.04, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }),
 };
 
 // ---------- geometria ----------
@@ -189,7 +192,7 @@ export function releaseThree(renderer: THREE.WebGLRenderer, scene?: THREE.Object
 }
 
 // ---------- visualizador ----------
-export interface ViewerHandle { setLive: (l: Partial<Live>) => void; dispose: () => void; setHeat: (on: boolean) => void; renderOnce: (t?: number) => string }
+export interface ViewerHandle { setLive: (l: Partial<Live>) => void; dispose: () => void; setHeat: (on: boolean) => void; renderOnce: (t?: number) => string; debug?: () => { scene: THREE.Scene; renderer: THREE.WebGLRenderer } }
 
 /** Deixa os materiais foscos: menos metal e reflexo, e brilho bem mais fraco. A atenuação do brilho fica no
  *  shader, porque os modelos recalculam a intensidade dos LEDs e dos núcleos a cada quadro. */
@@ -228,7 +231,7 @@ function matte(root: THREE.Object3D) {
  *  de energia correndo para fora. As trilhas ficam desenhadas num canvas fixo; só os pulsos são redesenhados. */
 function circuitLayer(parent: HTMLElement) {
   const cv = document.createElement('canvas');
-  Object.assign(cv.style, { position: 'absolute', inset: '0', width: '100%', height: '100%' });
+  Object.assign(cv.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', willChange: 'transform' }); // camada própria: o desenho não repinta o bloco em volta
   parent.appendChild(cv);
   const ctx = cv.getContext('2d')!;
   const still = document.createElement('canvas');
@@ -333,6 +336,10 @@ export function createViewer(host: HTMLElement, build: () => Model, opts: { bloo
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // as sombras são refeitas cerca de 6 vezes por segundo, e não em todo quadro (ver o passo abaixo): a luz e o gabinete
+  // ficam parados, e só as pás das ventoinhas mexem nas sombras. Refazer o mapa de 2048 × 2048 em todo quadro era cerca
+  // de um sétimo do tempo do 3D
+  renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
   renderer.setClearColor(0x000000, 0);
   // conferir erros de shader obriga o navegador a esperar cada compilação terminar; os shaders do three.js são fixos
   renderer.debug.checkShaderErrors = false;
@@ -340,7 +347,7 @@ export function createViewer(host: HTMLElement, build: () => Model, opts: { bloo
   // o canvas ocupa só o espaço do 3D, dentro de uma caixa com borda (ver Stage em pages/Hardware.tsx). Antes, ele passava
   // 150 px do espaço em cada lado e sumia em degradê com uma camada de desfoque (backdrop-filter) por cima. Essa camada
   // obrigava a placa de vídeo a refazer o desfoque em todo quadro, e o canvas maior tinha o dobro de pixels para desenhar.
-  Object.assign(cv.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', pointerEvents: 'none' });
+  Object.assign(cv.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', pointerEvents: 'none', willChange: 'transform' });
   // fundo tecnológico por trás do 3D (degradê, brilho na cor de destaque e grade)
   const back = document.createElement('div');
   back.className = 'hw-backdrop';
@@ -468,7 +475,7 @@ export function createViewer(host: HTMLElement, build: () => Model, opts: { bloo
 
   let visible = true;
   const io = new IntersectionObserver((e) => { visible = e[0]?.isIntersecting ?? true; }, { threshold: 0.01 }); io.observe(host);
-  let raf = 0, last = performance.now(), t = 0, alive = true;
+  let shadowAge = 0, last = performance.now(), t = 0, alive = true;
   const step = (dt: number) => {
     t += dt;
     segT += dt;
@@ -496,19 +503,25 @@ export function createViewer(host: HTMLElement, build: () => Model, opts: { bloo
     circuit.draw(dt);
     camera.lookAt(tgt);
     model.update?.(live, t, dt);
+    shadowAge += dt; if (shadowAge >= 0.16) { shadowAge = 0; renderer.shadowMap.needsUpdate = true; }
     renderer.render(scene, camera);
   };
   // desenha no máximo 30 vezes por segundo, mesmo num monitor de 144 Hz ou mais. A câmera anda devagar e o olho não
   // nota a diferença, mas a placa de vídeo e o processador trabalham bem menos. O passo de cada quadro usa o tempo real
   // desde o quadro anterior, então o movimento continua na mesma velocidade
-  const gate = { t: 0 };
+  // o laço só acorda perto da hora de desenhar (ver frameAfter em lib/pause.ts); parado, ele confere 10 vezes por segundo
+  // se voltou a aparecer
+  const gate = { t: 0 }, fr = { raf: 0, wait: 0 };
   const frame = (now: number) => {
     if (!alive) return;
-    raf = requestAnimationFrame(frame);
-    if (!visible || paused() || host.offsetParent === null) { last = now; gate.t = now; return; }
-    if (!due(gate, now, 33)) return;
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (!visible || paused() || host.offsetParent === null) { last = now; gate.t = now; frameAfter(fr, frame, 100); return; }
+    // 30 quadros por segundo com a janela em foco e 20 fora de foco (a câmera anda devagar, e fora de foco você está
+    // olhando para outro programa)
+    const every = document.hasFocus() ? 33 : 50;
+    if (!due(gate, now, every)) { frameAfter(fr, frame, gate.t + every - now - 5); return; }
+    const dt = Math.min(0.07, (now - last) / 1000); last = now;
     step(dt);
+    frameAfter(fr, frame, every - 6);
   };
   // os shaders compilam em segundo plano (compileAsync) e a animação só começa quando eles ficam prontos; o canvas
   // aparece com um fade, sem travar a tela enquanto isso
@@ -517,7 +530,7 @@ export function createViewer(host: HTMLElement, build: () => Model, opts: { bloo
   const start = () => {
     if (!alive || started) return;
     started = true; last = performance.now();
-    raf = requestAnimationFrame(frame);
+    frameAfter(fr, frame, 0);
     requestAnimationFrame(() => { cv.style.opacity = '1'; });
   };
   if (testMode || typeof (renderer as any).compileAsync !== 'function') start();
@@ -525,11 +538,13 @@ export function createViewer(host: HTMLElement, build: () => Model, opts: { bloo
   setTimeout(start, 4000); // garantia: se a compilação nunca avisar, a animação começa mesmo assim
 
   return {
+    /** Para os testes: a cena e o desenhista (contagem de desenhos e de materiais). */
+    debug: () => ({ scene, renderer }),
     renderOnce(tt = 2) { resize(); for (let i = 0; i < 3; i++) step(tt / 3); return renderer.domElement.toDataURL('image/png'); },
     setLive(l) { Object.assign(live, l); },
     setHeat() { /* reservado */ },
     dispose() {
-      alive = false; cancelAnimationFrame(raf); ro.disconnect(); io.disconnect();
+      alive = false; cancelFrame(fr); ro.disconnect(); io.disconnect();
       pmrem.dispose(); releaseThree(renderer, scene); cv.remove(); back.remove(); circuit.dispose();
     },
   };

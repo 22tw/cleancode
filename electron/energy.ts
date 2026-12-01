@@ -12,6 +12,7 @@ import fs from 'fs';
 import path from 'path';
 import { system } from './platform';
 import { t, LOCALE } from './i18n';
+import { withOthers } from './otherPower';
 
 export interface EnergyDay { wh: number; s: number; peak: number; peakAt: number }
 interface EnergyFile { v: 1; days: Record<string, EnergyDay>; /** avisos da meta já enviados, por mês (80 e 100) */ alerts?: Record<string, number[]> }
@@ -49,13 +50,15 @@ async function readWatts(): Promise<number | undefined> {
   if (process.platform === 'win32') {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const Lhm = require('./platform/win32/lhm') as typeof import('./platform/win32/lhm');
-    if (await Lhm.advancedActive().catch(() => false)) return sumParts(Lhm.flatten(await Lhm.snapshot().catch(() => null)));
+    // no desktop, o total soma a estimativa das peças sem sensor e a perda da fonte (ver otherPower.ts), igual ao Monitor
+    const wall = (flat: ReturnType<typeof Lhm.flatten>) => { const m = sumParts(flat); return m === undefined ? undefined : withOthers(m, flat.filter((x) => x.group === 'fan' && x.kind !== 'gpu').map((x) => ({ name: x.name, rpm: x.value }))).total; };
+    if (await Lhm.advancedActive().catch(() => false)) return wall(Lhm.flatten(await Lhm.snapshot().catch(() => null)));
     // sem a tarefa desta versão, vale o arquivo que a tarefa de sensores grava, se ele for recente (as leituras continuam
     // válidas; só a versão do programa é outra)
     try {
       const f = path.join(process.env.ProgramData || 'C:\\ProgramData', 'CleanCode', 'sensors.json');
       if (Date.now() - fs.statSync(f).mtimeMs > 15000) return undefined;
-      return sumParts(Lhm.flatten(JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, ''))));
+      return wall(Lhm.flatten(JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, ''))));
     } catch { return undefined; }
   }
   const live = await system.metrics.hwLive().catch(() => null);

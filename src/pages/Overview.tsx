@@ -77,7 +77,7 @@ export default function Overview() {
                 {/* cartão grande: partículas, um brilho leve passando na diagonal e o disco em 3D no lado direito */}
                 {big && <>
                   <CardParticles />
-                  <div className="card-sheen pointer-events-none absolute inset-0" />
+                  <div className="card-sheen sheen-on pointer-events-none absolute inset-0" />
                   <DriveArt kind={driveKind(h)} label={h?.model} />
                 </>}
                 <div className="relative flex items-start gap-3">

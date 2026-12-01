@@ -17,7 +17,52 @@ export const paused = () => document.hidden || document.documentElement.dataset.
  */
 export function due(gate: { t: number }, now: number, min = 11.5): number {
   const d = now - gate.t;
-  if (d < (document.hasFocus() ? min : 33)) return 0;
+  if (d < (document.hasFocus() ? min : Math.max(min, 33))) return 0;
   gate.t = now;
   return Math.min(0.1, d / 1000);
+}
+
+/** true no widget da bandeja (janela #panel). */
+export const IN_PANEL = typeof location !== 'undefined' && location.hash === '#panel';
+// fila dos desenhos do widget: todos desenham no mesmo quadro, e a tela é montada uma vez por rodada
+const panelQueue = new Set<FrameRequestCallback>();
+// quem roda em toda rodada enquanto estiver inscrito (o ritmo das animações de CSS, em lib/ambient.ts)
+const panelEvery = new Set<(now: number) => void>();
+let panelTimer = 0;
+function panelKick() { if (!panelTimer) panelTimer = window.setTimeout(() => requestAnimationFrame(panelFlush), 26); }
+function panelFlush(now: number) {
+  panelTimer = 0;
+  const q = [...panelQueue]; panelQueue.clear();
+  for (const f of panelEvery) f(now);
+  for (const cb of q) cb(now);
+  if (panelEvery.size) panelKick();
+}
+/** No widget: chama `fn` em toda rodada de desenho, junto com as ventoinhas e a placa. Devolve a função que cancela. */
+export function onPanelFrame(fn: (now: number) => void) { panelEvery.add(fn); panelKick(); return () => { panelEvery.delete(fn); }; }
+/**
+ * Pede o próximo quadro de um desenho animado. No widget, os desenhos rodam a cerca de 30 quadros por segundo e todos
+ * no mesmo quadro: a rodada espera 26 ms, pede um quadro ao navegador e chama todos os desenhos juntos. Assim, o
+ * navegador não acorda o widget em todo quadro do monitor (240 vezes por segundo num monitor de 240 Hz), e a tela é
+ * montada uma vez por rodada, e não uma vez para cada ventoinha. As ventoinhas e a bomba do widget são pequenas, e 30
+ * quadros bastam; com elas a 80 quadros por segundo, o widget ocupava mais da metade da placa de vídeo. Fora do widget,
+ * o pedido é o normal. Use junto com `due(gate, now, frameMin())`.
+ */
+export function nextFrame(h: { raf: number; wait: number; cb?: FrameRequestCallback }, cb: FrameRequestCallback) {
+  if (!IN_PANEL) { h.raf = requestAnimationFrame(cb); return; }
+  h.cb = cb; panelQueue.add(cb);
+  panelKick();
+}
+/** Cancela o quadro pedido por `nextFrame`. */
+export function cancelFrame(h: { raf: number; wait: number; cb?: FrameRequestCallback }) { cancelAnimationFrame(h.raf); clearTimeout(h.wait); if (h.cb) panelQueue.delete(h.cb); }
+/** Intervalo mínimo entre dois desenhos: no widget, 24 ms (com o `nextFrame`, dá cerca de 30 quadros por segundo). */
+export const frameMin = (min = 11.5) => (IN_PANEL ? 24 : min);
+/**
+ * Pede um quadro daqui a `ms` milissegundos. Os desenhos de 30 quadros por segundo da janela principal (o 3D do hardware,
+ * os discos) usam isso para não acordar em todo quadro do monitor: num monitor de 240 Hz, o laço acordava 240 vezes
+ * por segundo só para descobrir que ainda não era hora de desenhar.
+ */
+export function frameAfter(h: { raf: number; wait: number }, cb: FrameRequestCallback, ms: number) {
+  clearTimeout(h.wait);
+  if (ms <= 4) { h.raf = requestAnimationFrame(cb); return; }
+  h.wait = window.setTimeout(() => { h.raf = requestAnimationFrame(cb); }, ms);
 }

@@ -8,7 +8,7 @@ import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { accentRgb, spinner, techBackground, WIDE } from './GpuArt';
-import { due, paused } from '../lib/pause';
+import { due, paused, nextFrame, cancelFrame, frameMin } from '../lib/pause';
 
 const SAMPLES = 12;
 const white = () => new THREE.MeshPhysicalMaterial({ color: 0xf1f2f4, roughness: 0.42, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.4 });
@@ -147,15 +147,16 @@ export function PumpArt({ rpm, compact, height = 300, size = 56 }: { rpm?: numbe
     led.emissive.setRGB(...(rgb.split(',').map((v) => +v / 255) as [number, number, number]), THREE.SRGBColorSpace);
     rimLed.emissive.copy(led.emissive);
     let on = rpmRef.current > 50 ? 1 : 0;
-    let raf = 0, last = t0, visible = true;
+    const fr = { raf: 0, wait: 0 };
+    let last = t0, visible = true;
     const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; }); io.observe(el);
     const gate = { t: 0 };
     const frame = (now: number) => {
-      raf = requestAnimationFrame(frame);
+      nextFrame(fr, frame);
       const dt = Math.min(0.1, (now - last) / 1000); last = now;
       if (!visible || paused()) return;
       // o giro anda pelo tempo desde o último desenho (ver due em lib/pause.ts)
-      const dd = due(gate, now); if (!dd) return;
+      const dd = due(gate, now, frameMin()); if (!dd) return;
       const { angle, spread } = spin(rpmRef.current, dd);
       const W = el.clientWidth, H = el.clientHeight; if (!W || !H) return;
       const sz = renderer.getSize(new THREE.Vector2());
@@ -190,8 +191,8 @@ export function PumpArt({ rpm, compact, height = 300, size = 56 }: { rpm?: numbe
       camera.updateProjectionMatrix();
       renderer.render(scene, camera);
     };
-    raf = requestAnimationFrame(frame);
-    return () => { cancelAnimationFrame(raf); io.disconnect(); pmrem.dispose(); renderer.dispose(); renderer.forceContextLoss(); cv.remove(); back?.remove(); };
+    nextFrame(fr, frame);
+    return () => { cancelFrame(fr); io.disconnect(); pmrem.dispose(); renderer.dispose(); renderer.forceContextLoss(); cv.remove(); back?.remove(); };
   }, [compact]);
   if (compact) return <div ref={host} className="relative shrink-0 overflow-hidden rounded-md" style={{ width: size, height: size }} />;
   return (

@@ -167,7 +167,8 @@ export function Shell({ icon, title, sub, action, onOpen, children }: { icon: Re
   );
 }
 
-/** Anel de uso com a porcentagem no meio e a temperatura (ou uma nota) embaixo. */
+/** Anel de uso com a porcentagem no meio e a temperatura (ou uma nota) embaixo. O anel muda direto para o valor novo:
+ *  antes, ele deslizava por 0,8 segundo a cada leitura, e a janela era redesenhada quase o tempo todo. */
 function Ring({ label, pct, temp, note }: { label: string; pct: number | null; temp?: number; note?: string }) {
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const r = 30, C = 2 * Math.PI * r, v = Math.max(0, Math.min(100, pct ?? 0));
@@ -179,7 +180,7 @@ function Ring({ label, pct, temp, note }: { label: string; pct: number | null; t
           <defs><linearGradient id={id} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="var(--accent)" /><stop offset="1" stopColor="color-mix(in srgb, var(--accent) 45%, #fff)" /></linearGradient></defs>
           <circle cx="38" cy="38" r={r} fill="none" stroke="color-mix(in srgb, var(--fg) 9%, transparent)" strokeWidth="6" />
           <circle cx="38" cy="38" r={r} fill="none" stroke={`url(#${id})`} strokeWidth="6" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - v / 100)}
-            style={{ transition: 'stroke-dashoffset .8s cubic-bezier(.2,.8,.2,1)', filter: 'drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 55%, transparent))' }} />
+            style={{ filter: 'drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 55%, transparent))' }} />
         </svg>
         <div className="absolute inset-0 flex items-center justify-center">
           {pct === null ? <span className="skeleton h-4 w-8 rounded" /> : <span className="tnum text-[17px] font-semibold text-fg">{Math.round(v)}<span className="text-[11px] text-muted">%</span></span>}
@@ -212,10 +213,12 @@ function Area({ series }: { series: { data: number[]; color: string }[] }) {
   );
 }
 
-/** Fan desenhada que gira na velocidade da fan mais rápida. */
+/** Fan desenhada que gira na velocidade da fan mais rápida. O giro passa pelo controle de ritmo (classe paced-anim, ver
+ *  lib/ambient.ts): 30 passos por segundo, e não um em cada quadro do monitor. Com 30 passos, uma volta mais rápida que
+ *  0,7 segundo faria as 7 pás parecerem girar para trás; por isso, a volta mais rápida mostrada leva 0,7 segundo. */
 function Rotor({ rpm }: { rpm: number }) {
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
-  const dur = rpm > 0 ? Math.max(0.35, Math.min(3, 1400 / rpm)) : 0;
+  const dur = rpm > 0 ? Math.max(0.7, Math.min(3, 1400 / rpm)) : 0;
   return (
     <div className="relative h-[104px] w-[104px] shrink-0">
       <div className="absolute inset-2 rounded-full" style={{ background: 'radial-gradient(circle, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%)' }} />
@@ -224,7 +227,7 @@ function Rotor({ rpm }: { rpm: number }) {
         <rect x="-50" y="-50" width="100" height="100" rx="14" fill="var(--surface-2)" stroke="var(--line)" />
         {[[-41, -41], [41, -41], [-41, 41], [41, 41]].map(([x, y]) => <circle key={`${x}${y}`} cx={x} cy={y} r="3" fill="var(--surface)" stroke="var(--line)" />)}
         <circle r="44" fill="var(--surface)" stroke="var(--line)" />
-        <g style={dur ? { animation: `spin ${dur}s linear infinite`, transformOrigin: '0 0' } : undefined}>
+        <g className="paced-anim" style={dur ? { animation: `spin ${dur}s linear infinite`, transformOrigin: '0 0' } : undefined}>
           {Array.from({ length: 7 }, (_, i) => (
             <path key={i} transform={`rotate(${(360 / 7) * i})`} d="M0,-11 C10,-14 22,-26 17,-40 C9,-41 1,-30 -3,-12 Z" fill={`url(#${id})`} opacity=".95" />
           ))}

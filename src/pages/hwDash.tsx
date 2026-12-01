@@ -10,11 +10,11 @@
 // estimativa, e a tela diz isso.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, Clock, Cpu, Fan, Flame, Gauge, Gpu, HardDrive, MemoryStick, TrendingUp, Zap, Coins, AppWindow } from 'lucide-react';
-import { cc, isMac, HardwareInfo, HardwareLive, ProcInfo, DiskDetail, FanState } from '../lib/api';
+import { cc, isMac, HardwareInfo, HardwareLive, ProcInfo } from '../lib/api';
+import { otherRange, lossRange, type OtherRow } from '../lib/otherPower';
 import { fmtSize } from '../lib/format';
 import { cx } from '../components/ui';
 import { useApp } from '../lib/store';
-import { fanPower } from '../lib/fanPower';
 import { Shell } from '../components/HardwareSummary';
 import { t as tr, LOCALE } from '../lib/i18n';
 
@@ -152,12 +152,14 @@ function Card({ title, icon, children, className, right }: { title: string; icon
     </div>
   );
 }
-function Kpi({ label, value, sub, icon, tone }: { label: string; value: React.ReactNode; sub?: React.ReactNode; icon?: React.ReactNode; tone?: string }) {
+/** Bloco de número: o título e o texto de baixo ficam sempre numa linha só (os textos são curtos de propósito), e os
+ *  detalhes que não cabem ficam na dica (title), que aparece com o mouse em cima. */
+function Kpi({ label, value, sub, icon, tone, title }: { label: string; value: React.ReactNode; sub?: React.ReactNode; icon?: React.ReactNode; tone?: string; title?: string }) {
   return (
-    <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3.5">
-      <div className="flex items-center gap-1.5 text-[11.5px] text-muted">{icon}{label}</div>
+    <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3.5" title={title}>
+      <div className="flex items-center gap-1.5 whitespace-nowrap text-[11.5px] text-muted">{icon}{label}</div>
       <div className="mt-1 text-[21px] font-semibold tabular-nums tracking-tight" style={tone ? { color: tone } : undefined}>{value}</div>
-      {sub && <div className="mt-0.5 text-[11.5px] leading-snug text-muted">{sub}</div>}
+      {sub && <div className="mt-0.5 whitespace-nowrap text-[11.5px] leading-snug text-muted">{sub}</div>}
     </div>
   );
 }
@@ -229,6 +231,7 @@ export function EnergyDashboard({ live, info }: { live: HardwareLive | null; inf
   const low = smp.length ? Math.min(...smp.map((s) => s.total)) : undefined;
   // no Windows, o total é a soma das peças que informam o consumo (o processador e a placa de vídeo)
   const fromParts = !isMac || (live?.live?.power.systemW === undefined && live?.live?.power.batteryW === undefined);
+  const P = live?.live?.power;
   const hist = useEnergyHistory();
   const apps = useMemo(() => [...S.apps.values()].filter((a) => a.nowW > 0.2 || a.wh > 0.001).sort((a, b) => b.nowW - a.nowW || b.wh - a.wh), [S.ver]); // eslint-disable-line react-hooks/exhaustive-deps
   const appsWh = [...S.apps.values()].filter((a) => a.wh > 0.0005).sort((a, b) => b.wh - a.wh).slice(0, 6);
@@ -254,12 +257,12 @@ export function EnergyDashboard({ live, info }: { live: HardwareLive | null; inf
   return (
     <div className="space-y-4">
       {/* números principais */}
-      <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(175px,1fr))]">
-        <Kpi icon={<Zap size={13} />} label={tr("Agora")} value={now !== undefined ? `${num(now)} W` : '—'} sub={fromParts ? (sumText(live) || tr("Soma das peças que informam o consumo")) : tr("Consumo do sistema")} tone={PWR} />
-        <Kpi icon={<Activity size={13} />} label={tr("Média")} value={avg !== undefined ? `${num(avg)} W` : '—'} sub={S.seconds ? tr("Em {0} de leitura, com {1} gastos", dur(S.seconds), whText(S.wh)) : undefined} />
-        <Kpi icon={<TrendingUp size={13} />} label={tr("Pico")} value={S.peak ? `${num(S.peak.w)} W` : '—'} sub={S.peak ? (S.peak.app ? tr("{0}. Na hora, {1} era o app que mais usava o processador e a placa de vídeo.", ago(S.peak.t), S.peak.app) : ago(S.peak.t)) : undefined} />
-        <Kpi icon={<Gauge size={13} />} label={tr("Menor consumo")} value={low !== undefined ? `${num(low)} W` : '—'} sub={tr("O menor valor lido desde que você abriu esta tela")} />
-        <Kpi icon={<Flame size={13} />} label={tr("Hoje")} value={hist ? whText(hist.todayWh) : '—'} sub={hist ? (isFinite(p) && p > 0 ? tr("Custo estimado: {0}", money((hist.todayWh / 1000) * p)) : tr("Informe o preço do kWh no card de preço e meta para ver o custo")) : undefined} />
+      <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(190px,1fr))]">
+        <Kpi icon={<Zap size={13} />} label={tr("Agora")} value={now !== undefined ? `${num(now)} W` : '—'} sub={P?.othersW ? tr("Com as peças sem sensor") : fromParts ? tr("Soma das peças medidas") : tr("Consumo do sistema")} title={P?.othersW && P.measuredW !== undefined ? tr("Medido pelos sensores: {0} W ({1}). Outras peças (estimativa): {2} W. Perda da fonte (estimativa): {3} W.", num(P.measuredW), sumText(live), num(P.othersW), num(P.lossW ?? 0)) : fromParts ? sumText(live) || undefined : undefined} tone={PWR} />
+        <Kpi icon={<Activity size={13} />} label={tr("Média")} value={avg !== undefined ? `${num(avg)} W` : '—'} sub={S.seconds ? tr("{0} gastos em {1}", whText(S.wh), dur(S.seconds)) : undefined} />
+        <Kpi icon={<TrendingUp size={13} />} label={tr("Pico")} value={S.peak ? `${num(S.peak.w)} W` : '—'} sub={S.peak ? ago(S.peak.t) : undefined} title={S.peak?.app ? tr("{0}. Na hora, {1} era o app que mais usava o processador e a placa de vídeo.", ago(S.peak.t), S.peak.app) : undefined} />
+        <Kpi icon={<Gauge size={13} />} label={tr("Menor consumo")} value={low !== undefined ? `${num(low)} W` : '—'} sub={tr("Desde que esta tela abriu")} title={tr("O menor valor lido desde que você abriu esta tela")} />
+        <Kpi icon={<Flame size={13} />} label={tr("Hoje")} value={hist ? whText(hist.todayWh) : '—'} sub={hist ? (isFinite(p) && p > 0 ? tr("Custo estimado: {0}", money((hist.todayWh / 1000) * p)) : tr("Informe o preço do kWh")) : undefined} title={hist && !(isFinite(p) && p > 0) ? tr("Informe o preço do kWh no card de preço e meta para ver o custo") : undefined} />
         <Kpi icon={<Coins size={13} />} label={tr("Este mês")} value={hist ? whText(hist.monthWh) : '—'} sub={hist ? (isFinite(p) && p > 0 ? tr("Custo estimado: {0}", money((hist.monthWh / 1000) * p)) : (hist.monthDays === 1 ? tr("Em 1 dia com registro") : tr("Em {0} dias com registro", hist.monthDays))) : undefined} />
       </div>
 
@@ -510,43 +513,26 @@ export function EnergySummary() {
 }
 
 // ---------- outras peças: estimativa com faixas típicas ----------
-// Faixas de consumo típicas de cada tipo de peça (em watts), usadas só quando a peça não informa o consumo.
-const TYPICAL: Record<string, [number, number]> = { board: [15, 35], dimm: [2, 5], nvme: [2, 8], ssd: [1, 4], hdd: [4, 9], fan: [0.5, 3], pump: [4, 12] };
-function OtherPartsCard({ live, info }: { live: HardwareLive | null; info: HardwareInfo | null }) {
-  const { settings } = useApp();
-  const [disks, setDisks] = useState<DiskDetail[] | null>(null);
-  useEffect(() => { cc.hardwareDisks().then(setDisks).catch(() => setDisks([])); }, []);
-  // as saídas de fan do Airflow Control, com o giro de agora (a cada 5 segundos)
-  const [fanState, setFanState] = useState<FanState | null>(null);
-  useEffect(() => { let alive = true; const load = () => cc.fanState().then((f) => alive && setFanState(f)).catch(() => {}); load(); const t = setInterval(load, 5000); return () => { alive = false; clearInterval(t); }; }, []);
-  const outs = (fanState?.controls || []).map((f) => ({ f, cfg: settings?.fans?.[f.id], p: fanPower(f, settings?.fans?.[f.id]) })).filter((x) => x.p && x.f.rpm);
-  const measured = totalWatts(live);
-  const fans = (live?.live?.fans || []).filter((f) => f.rpm > 0);
-  const pumps = fans.filter((f) => /pump|bomba|aio/i.test(f.name)).length;
-  const dimms = (info?.memory.modules || []).filter((m) => m.formFactor !== 'onboard').length;
-  const ds = (disks || []).filter((d) => d.bus !== 'USB');
-  const nvme = ds.filter((d) => d.bus === 'NVMe').length, hdd = ds.filter((d) => /^(HD|HDD)$/i.test(d.media || '')).length, ssd = ds.length - nvme - hdd;
-  const rows: { t: string; n: number; r: [number, number]; abs?: boolean }[] = [
-    { t: tr("Placa-mãe"), n: 1, r: TYPICAL.board },
-    { t: tr("Pentes de memória"), n: dimms, r: TYPICAL.dimm },
-    { t: tr("SSDs NVMe"), n: nvme, r: TYPICAL.nvme },
-    { t: tr("SSDs SATA"), n: ssd, r: TYPICAL.ssd },
-    { t: tr("HDs"), n: hdd, r: TYPICAL.hdd },
-    // com o Airflow Control, cada saída entra com a quantidade de fans e o giro dela; sem ele, a faixa típica por fan
-    ...(outs.length
-      ? outs.map((x) => ({ t: (x.cfg?.label || x.f.name) + (x.cfg?.pump ? ` (${tr("bomba")})` : ''), n: x.p!.count, r: [x.p!.lo, x.p!.hi] as [number, number], abs: true }))
-      : [{ t: tr("Fans"), n: fans.length - pumps, r: TYPICAL.fan }, { t: tr("Bomba do watercooler"), n: pumps, r: TYPICAL.pump }]),
-  ].filter((r) => r.n > 0);
-  const lo = rows.reduce((a, r) => a + (r.abs ? 1 : r.n) * r.r[0], 0), hi = rows.reduce((a, r) => a + (r.abs ? 1 : r.n) * r.r[1], 0);
-  // perda da fonte: uma fonte boa entrega de 87% a 92% do que tira da tomada; o resto vira calor
-  const lossLo = measured !== undefined ? (measured + lo) * (1 / 0.92 - 1) : undefined, lossHi = measured !== undefined ? (measured + hi) * (1 / 0.87 - 1) : undefined;
+// A conta fica em lib/otherPower.ts e é feita no processo principal, que manda as linhas junto com as leituras
+// (power.otherRows). Assim, este card, o total de agora, o widget e o gasto de cada dia usam os mesmos números.
+const OTHER_LABEL: Record<OtherRow['kind'], string> = { board: "Placa-mãe", dimm: "Pentes de memória", nvme: "SSDs NVMe", ssd: "SSDs SATA", hdd: "HDs", fan: "Fans", pump: "Bomba do watercooler", out: "" };
+function OtherPartsCard({ live }: { live: HardwareLive | null; info: HardwareInfo | null }) {
+  const P = live?.live?.power;
+  const rows = P?.otherRows || [];
+  const outs = rows.some((r) => r.kind === 'out');
+  const measured = P?.measuredW ?? measuredW(live);
+  const { lo, hi } = otherRange(rows);
+  const loss = measured !== undefined ? lossRange(measured, lo, hi) : undefined;
+  const lossLo = loss?.lo, lossHi = loss?.hi;
   const range = (a: number, b: number) => (b - a < 0.15 ? `≈ ${num((a + b) / 2, b < 10 ? 1 : 0)} W` : tr("{0} a {1} W", num(a, b < 10 ? 1 : 0), num(b, b < 10 ? 1 : 0)));
+  const name = (r: OtherRow) => r.kind === 'out' ? (r.name || '') + (r.pump ? ` (${tr("bomba")})` : '') : tr(OTHER_LABEL[r.kind]);
+  if (!rows.length) return null;
   return (
     <Card title={tr("Outras peças (estimativa)")} icon={<HardDrive size={15} />} right={<span className="text-[11px] font-normal text-muted">{tr("Estas peças não têm sensor de consumo")}</span>}>
       <div className="grid gap-4 md:grid-cols-2">
         <div className="divide-y divide-[var(--line)] text-[12.5px]">
-          {rows.map((r) => (
-            <div key={r.t} className="flex items-baseline justify-between gap-2 py-1.5"><span className="text-muted">{r.n > 1 ? `${r.n} × ` : ''}{r.t}</span><span className="tabular-nums">{range((r.abs ? 1 : r.n) * r.r[0], (r.abs ? 1 : r.n) * r.r[1])}</span></div>
+          {rows.map((r, i) => (
+            <div key={i} className="flex items-baseline justify-between gap-2 py-1.5"><span className="text-muted">{r.n > 1 ? `${r.n} × ` : ''}{name(r)}</span><span className="tabular-nums">{range(r.lo, r.hi)}</span></div>
           ))}
           {lossLo !== undefined && lossHi !== undefined && <div className="flex items-baseline justify-between gap-2 py-1.5"><span className="text-muted">{tr("Perda da fonte (de 8% a 13%)")}</span><span className="tabular-nums">{range(lossLo, lossHi)}</span></div>}
         </div>
@@ -556,7 +542,7 @@ function OtherPartsCard({ live, info }: { live: HardwareLive | null; info: Hardw
           {measured !== undefined && lossLo !== undefined && lossHi !== undefined && (
             <div className="flex items-baseline justify-between gap-2 border-t border-[var(--line)] pt-2"><span className="font-medium">{tr("Total na tomada (estimativa)")}</span><span className="text-[15px] font-semibold tabular-nums" style={{ color: PWR }}>{range(measured + lo + lossLo, measured + hi + lossHi)}</span></div>
           )}
-          <p className="text-[11px] leading-snug text-muted">{tr("Estas peças não informam o consumo. Os valores usam faixas típicas de cada tipo de peça e a quantidade encontrada neste computador. Para saber o valor exato, use um medidor de energia na tomada.")}{outs.length ? ' ' + tr("As fans seguem o giro de cada saída do Airflow Control, com a quantidade e a etiqueta informadas lá.") : ''}</p>
+          <p className="text-[11px] leading-snug text-muted">{tr("Estas peças não informam o consumo. Os valores usam faixas típicas de cada tipo de peça e a quantidade encontrada neste computador. Para saber o valor exato, use um medidor de energia na tomada.")}{outs ? ' ' + tr("As fans seguem o giro de cada saída do Airflow Control, com a quantidade e a etiqueta informadas lá.") : ''} {tr("O consumo de agora, o gráfico, o widget e o gasto de cada dia usam o meio de cada faixa.")}</p>
         </div>
       </div>
     </Card>
@@ -587,22 +573,23 @@ export function OverviewDashboard({ live, info }: { live: HardwareLive | null; i
   ].filter(Boolean) as { t: string; v: number; hot: number }[];
   const kpis = [
     cT !== undefined && <Kpi key="ct" icon={<Cpu size={13} />} label={tr("Temperatura do processador")} value={`${Math.round(cT)} °C`} tone={tempColor(cT, 100)} sub={L?.cpuMHz ? tr("Rodando a {0}", L.cpuMHz >= 1000 ? `${num(L.cpuMHz / 1000, 2)} GHz` : `${num(L.cpuMHz)} MHz`) : undefined} />,
-    gT !== undefined && <Kpi key="gt" icon={<Gpu size={13} />} label={tr("Temperatura da placa de vídeo")} value={`${Math.round(gT)} °C`} tone={tempColor(gT, 105)} sub={L?.gpu.coreMHz ? tr("Rodando a {0}", `${num(L.gpu.coreMHz)} MHz`) : undefined} />,
+    gT !== undefined && <Kpi key="gt" icon={<Gpu size={13} />} label={tr("Temperatura da GPU")} value={`${Math.round(gT)} °C`} tone={tempColor(gT, 105)} sub={L?.gpu.coreMHz ? tr("Rodando a {0}", `${num(L.gpu.coreMHz)} MHz`) : undefined} />,
     w !== undefined && <Kpi key="w" icon={<Zap size={13} />} label={tr("Consumo agora")} value={`${num(w)} W`} tone={PWR} sub={S.peak ? tr("Pico de {0} W nesta sessão", num(S.peak.w)) : undefined} />,
-    fans.length > 0 && <Kpi key="f" icon={<Fan size={13} />} label={tr("Fans")} value={`${num(Math.max(...fans.map((f) => f.rpm)))} RPM`} sub={fans.length === 1 ? tr("1 fan girando") : tr("{0} fans girando. Este é o giro da mais rápida.", fans.length)} />,
-    vram && <Kpi key="v" icon={<MemoryStick size={13} />} label={tr("Memória da placa de vídeo")} value={`${Math.round((vram.u / vram.t) * 100)}%`} sub={tr("{0} de {1}", fmtSize(vram.u, 'auto', 1), fmtSize(vram.t, 'auto', 0))} />,
-    live && <Kpi key="u" icon={<Clock size={13} />} label={tr("Ligado há")} value={dur(live.uptime)} sub={tr("Desde a última vez que o computador ligou ou reiniciou")} />,
+    fans.length > 0 && <Kpi key="f" icon={<Fan size={13} />} label={tr("Fan mais rápida")} value={`${num(Math.max(...fans.map((f) => f.rpm)))} RPM`} sub={fans.length === 1 ? tr("1 fan girando") : tr("{0} fans girando", fans.length)} />,
+    vram && <Kpi key="v" icon={<MemoryStick size={13} />} label={tr("Memória da GPU")} value={`${Math.round((vram.u / vram.t) * 100)}%`} sub={tr("{0} de {1}", fmtSize(vram.u, 'auto', 1), fmtSize(vram.t, 'auto', 0))} />,
+    live && <Kpi key="u" icon={<Clock size={13} />} label={tr("Ligado há")} value={dur(live.uptime)} sub={tr("Desde que o PC ligou")} title={tr("Desde a última vez que o computador ligou ou reiniciou")} />,
   ].filter(Boolean);
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(175px,1fr))]">{kpis}</div>
+      <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(190px,1fr))]">{kpis}</div>
       <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(300px,1fr))]">
         {cores.length > 0 && (
           <Card title={tr("Núcleos do processador")} icon={<Cpu size={15} />} right={live ? <span className="text-[11px] font-normal text-muted">{tr("Usuário {0}% · Sistema {1}%", live.split.user, live.split.system)}</span> : undefined}>
+            {/* as barras mudam direto para o valor novo: deslizar a altura de 24 barras a cada leitura redesenhava a janela quase o tempo todo */}
             <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${Math.min(8, cores.length)}, minmax(0, 1fr))` }}>
               {cores.map((c, i) => (
                 <div key={i} title={tr("Núcleo {0}: {1}%", i + 1, Math.round(c))} className="flex h-9 items-end overflow-hidden rounded-md bg-[var(--surface-2)]">
-                  <div className="w-full rounded-md transition-[height] duration-500" style={{ height: `${Math.max(4, c)}%`, background: CPU_C, opacity: 0.35 + clamp01(c / 100) * 0.65 }} />
+                  <div className="w-full rounded-md" style={{ height: `${Math.max(4, c)}%`, background: CPU_C, opacity: 0.35 + clamp01(c / 100) * 0.65 }} />
                 </div>
               ))}
             </div>

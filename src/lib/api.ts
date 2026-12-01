@@ -117,7 +117,9 @@ export interface HwLive {
   gpu: { util?: number; memUsed?: number; memTotal?: number; temp?: number; coreMHz?: number; memMHz?: number; procs?: { name: string; pid: number; util: number }[] };
   /** frequência real da RAM agora, em MHz: a velocidade configurada dos módulos vezes o clock base (BCLK) lido na hora */
   ramMHz?: number;
-  power: { systemW?: number; batteryW?: number; adapterW?: number; voltage?: number; current?: number; plan?: string };
+  power: { systemW?: number; batteryW?: number; adapterW?: number; voltage?: number; current?: number; plan?: string;
+    /** no desktop com Windows: o medido pelos sensores, a estimativa das peças sem sensor e a perda da fonte (systemW é a soma) */
+    measuredW?: number; othersW?: number; lossW?: number; otherRows?: import('./otherPower').OtherRow[] };
   cpuMHz?: number; fans: { name: string; rpm: number }[];
   sensors?: { kind: 'cpu' | 'gpu' | 'disk' | 'battery' | 'board' | 'ram' | 'psu'; group?: string; hw?: string; name: string; value: number; min?: number; max?: number; unit?: string }[];
   advanced?: { available: boolean; active: boolean; source?: string; cpuBlocked?: 'driver' | 'admin' | 'crash' | 'nodata'; logPath?: string; scan?: 'ok' | 'partial' | 'none' | 'running' };

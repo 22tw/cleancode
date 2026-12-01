@@ -131,7 +131,9 @@ input, textarea, select { user-select: text; }
 @media (min-width: 1500px) { .pump-hero { -webkit-mask-image: linear-gradient(to right, #000 30%, transparent 72%), linear-gradient(to bottom, #000 74%, transparent 100%); mask-image: linear-gradient(to right, #000 30%, transparent 72%), linear-gradient(to bottom, #000 74%, transparent 100%); -webkit-mask-composite: source-in; mask-composite: intersect; } }
 /* Visão geral: brilho leve passando na diagonal no cartão do disco escolhido */
 @keyframes sheen { 0% { background-position: 160% 0; } 55%, 100% { background-position: -60% 0; } }
-.card-sheen { background: linear-gradient(115deg, transparent 38%, rgba(255,255,255,.07) 48%, rgba(255,255,255,.11) 50%, rgba(255,255,255,.07) 52%, transparent 62%) no-repeat; background-size: 250% 100%; animation: sheen 7s ease-in-out infinite; }
+.card-sheen { background: linear-gradient(115deg, transparent 38%, rgba(255,255,255,.07) 48%, rgba(255,255,255,.11) 50%, rgba(255,255,255,.07) 52%, transparent 62%) no-repeat; background-size: 250% 100%; }
+/* o brilho só passa com o mouse em cima (ou sempre, com sheen-on): invisível, ele era pintado o tempo todo */
+.card-sheen.sheen-on, .group:hover > .card-sheen { animation: sheen 7s ease-in-out infinite; }
 /* Visão geral: os outros discos ficam sem cor e voltam a ter cor ao passar o mouse */
 .drive-muted { filter: saturate(.15) brightness(.85); }
 .drive-muted:hover { filter: none; }
@@ -712,3 +714,6 @@ aside.side-panel { transition: width .32s cubic-bezier(.2,.8,.2,1), box-shadow .
 @keyframes chk-in { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
 .chk-in { animation: chk-in .55s cubic-bezier(.22, 1, .36, 1) both; }
 @media (prefers-reduced-motion: reduce) { .chk-in { animation: none; } }
+
+/* widget: depois da entrada, as barras, os anéis e a grade mudam direto para o valor novo (ver goLive em Panel.tsx) */
+[data-live] .live-val { transition: none !important; }

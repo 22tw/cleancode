@@ -15,6 +15,7 @@ import fs from 'fs';
 import zlib from 'zlib';
 import { system, drives, isAdmin, isMac } from './platform';
 import { startEnergy } from './energy';
+import { configureOtherPower } from './otherPower';
 import { setupFdaAssistant } from './fdaAssistant';
 import * as AppData from './appdata';
 import type { AppEntry } from './platform';
@@ -300,6 +301,13 @@ ipcMain.handle('metrics:details', async (_e, kind: string) => {
 });
 ipcMain.handle('metrics:eject', (_e, root: string) => ejectDrive(root));
 ipcMain.handle('hardware:info', () => hardwareInfo());
+// estimativa das peças sem sensor de consumo, somada ao total na tomada (ver otherPower.ts)
+configureOtherPower({
+  info: () => hardwareInfo() as Promise<any>,
+  disks: () => system.metrics.disks(),
+  fanState: system.metrics.fanState ? () => (PREVIEW_FANS ? Promise.resolve(previewFanState(settings.fans)) : system.metrics.fanState!()) as Promise<any> : undefined,
+  fanCfg: () => settings.fans as any,
+});
 ipcMain.handle('hardware:live', () => hardwareLive());
 ipcMain.handle('hardware:disks', () => system.metrics.disks().catch(() => []));
 // ventoinhas: estado (ventoinhas com controle, temperaturas e o que a tarefa aplicou) e teste de uma ventoinha

@@ -382,6 +382,7 @@ export function ModeIcon({ mode, color }: { mode: Mode; color: string }) {
     line = `M${x0} ${mid} L${x1} ${mid}`;
     dots = [-1, 0, 1, 2].map((k) => [x0 + period * k, mid]);
   }
+  // paced-anim: a onda anda 30 passos por segundo (ver lib/ambient.ts), e não em todo quadro do monitor
   const move = { animation: 'mode-slide 1.8s linear infinite', ['--d' as any]: `${period}px` } as React.CSSProperties;
   return (
     <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} className="mode-icon shrink-0" style={{ color }}>
@@ -394,8 +395,8 @@ export function ModeIcon({ mode, color }: { mode: Mode; color: string }) {
       </defs>
       <g mask={`url(#m${id})`}>
         {mode === 'curve'
-          ? <g style={move}><path d={line} fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />{dots.map(([x, yy], i) => <circle key={i} cx={x} cy={yy} r={1.9} fill="currentColor" />)}</g>
-          : <><path d={line} fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" /><g style={move}>{dots.map(([x, yy], i) => <circle key={i} cx={x} cy={yy} r={1.9} fill="currentColor" />)}</g></>}
+          ? <g className="paced-anim" style={move}><path d={line} fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />{dots.map(([x, yy], i) => <circle key={i} cx={x} cy={yy} r={1.9} fill="currentColor" />)}</g>
+          : <><path d={line} fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" /><g className="paced-anim" style={move}>{dots.map(([x, yy], i) => <circle key={i} cx={x} cy={yy} r={1.9} fill="currentColor" />)}</g></>}
       </g>
     </svg>
   );

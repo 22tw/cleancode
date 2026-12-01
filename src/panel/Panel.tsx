@@ -15,7 +15,8 @@ import { fanStatus, TONE, MODE_LABEL, ModeIcon } from '../pages/Fans';
 import { FanSpinner, FanTrioHero } from '../components/FanArt';
 import { PumpArt } from '../components/PumpArt';
 import { fmtSize } from '../lib/format';
-import { due } from '../lib/pause';
+import { due, nextFrame, cancelFrame, frameMin } from '../lib/pause';
+import { useAmbientPace } from '../lib/ambient';
 import { t as tr, LOCALE } from '../lib/i18n';
 
 type Detail = 'storage' | 'memory' | 'battery' | 'cpu' | 'gpu' | 'power' | 'network' | 'devices' | 'fans';
@@ -24,19 +25,6 @@ const TOTAL_W = PAD * 2 + MAIN_W + GAP + DETAIL_W;
 
 // ---------- utilidades ----------
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
-/** Valor animado até o alvo (from0: começa do zero, para os números "contarem" ao abrir). */
-function useTween(target: number, ms = 600, from0 = false) {
-  const [v, setV] = useState(from0 ? 0 : target);
-  const from = useRef(from0 ? 0 : target);
-  useEffect(() => {
-    const start = performance.now(), a = from.current, b = target;
-    let raf = 0;
-    const step = (t: number) => { const k = Math.min(1, (t - start) / ms), e = 1 - Math.pow(1 - k, 3), cur = a + (b - a) * e; setV(cur); from.current = cur; if (k < 1) raf = requestAnimationFrame(step); };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [target, ms]);
-  return v;
-}
 /** true dois quadros depois de montar: dispara as transições de entrada (arcos, segmentos). */
 function useMounted() {
   const [on, setOn] = useState(false);
@@ -63,7 +51,7 @@ const TIPS: { title: string; text: string; action: string; page: string }[] = [
 function Card({ children, className, delay = 0, onClick, active }: { children: React.ReactNode; className?: string; delay?: number; onClick?: () => void; active?: boolean }) {
   return (
     <div onClick={onClick} style={{ animationDelay: `calc(var(--d0, 0ms) + ${delay}ms)` }}
-      className={cx('anim-rise relative rounded-xl border px-2.5 py-2 backdrop-blur-xl transition-all duration-300',
+      className={cx('anim-rise relative rounded-xl border px-2.5 py-2 transition-all duration-300',
         active ? 'border-[rgba(255,255,255,.16)] bg-[var(--p-card-hover)]' : 'border-[var(--p-line)] bg-[var(--p-card)]',
         onClick && 'cursor-pointer hover:bg-[var(--p-card-hover)]', className)}>
       {children}
@@ -76,7 +64,7 @@ function Action({ children, onClick }: { children: React.ReactNode; onClick: () 
 function Bar({ value, tone, className }: { value: number; tone?: string; className?: string }) {
   return (
     <div className={cx('h-1.5 overflow-hidden rounded-full bg-[var(--p-track)]', className)}>
-      <div className="h-full rounded-full transition-[width] duration-700 ease-out" style={{ width: `${Math.max(2, Math.min(100, value))}%`, background: tone || 'var(--p-accent)' }} />
+      <div className="live-val h-full rounded-full transition-[width] duration-700 ease-out" style={{ width: `${Math.max(2, Math.min(100, value))}%`, background: tone || 'var(--p-accent)' }} />
     </div>
   );
 }
@@ -131,7 +119,7 @@ function Donut({ parts, total, size = 150, stroke = 20, children }: { parts: { l
           return (
             <circle key={p.label} cx={mid} cy={mid} r={r} fill="none" stroke={p.color} strokeWidth={stroke}
               strokeDasharray={`${on ? draw : 0} ${c}`} strokeDashoffset={-start}
-              style={{ transition: `stroke-dasharray .95s cubic-bezier(.22,1,.36,1) ${i * 120}ms, stroke-dashoffset .95s cubic-bezier(.22,1,.36,1)`, filter: glow(p.color) }} />
+              className="live-val" style={{ transition: `stroke-dasharray .95s cubic-bezier(.22,1,.36,1) ${i * 120}ms, stroke-dashoffset .95s cubic-bezier(.22,1,.36,1)`, filter: glow(p.color) }} />
           );
         })}
       </svg>
@@ -172,7 +160,7 @@ function MiniRing({ value, size = 54, color = 'var(--p-accent)', children }: { v
     <div className="relative shrink-0" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90">
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--p-track)" strokeWidth={stroke} />
-        {value !== undefined && <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={`${on ? (Math.max(0, Math.min(100, value)) / 100) * c : 0} ${c}`} style={{ transition: 'stroke-dasharray .9s cubic-bezier(.22,1,.36,1)' }} />}
+        {value !== undefined && <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={`${on ? (Math.max(0, Math.min(100, value)) / 100) * c : 0} ${c}`} className="live-val" style={{ transition: 'stroke-dasharray .9s cubic-bezier(.22,1,.36,1)' }} />}
       </svg>
       <div className="absolute inset-0 flex items-center justify-center">{children}</div>
     </div>
@@ -289,7 +277,16 @@ const BigValue = ({ num, unit, sub }: { num: string; unit?: string; sub?: string
 // (panel:shown) e antes de fechar (panel:hiding), e só lê com o widget aberto.
 let panelOpen = false;
 const panelVisible = () => panelOpen && !document.hidden;
-if (location.hash === '#panel') { cc.on.panelShown(() => { panelOpen = true; }); cc.on.panelHiding(() => { panelOpen = false; }); }
+// Valores ao vivo: depois da animação de entrada, as barras, os anéis e a grade da placa de vídeo mudam direto para o
+// valor novo, uma vez por segundo, sem deslizar até ele (ver .live-val em index.css). Cada deslize redesenhava o widget
+// em todo quadro do monitor durante quase um segundo, ou seja, quase o tempo todo.
+let liveTimer = 0;
+function goLive() {
+  delete document.body.dataset.live;
+  clearTimeout(liveTimer);
+  liveTimer = window.setTimeout(() => { document.body.dataset.live = '1'; }, 1600);
+}
+if (location.hash === '#panel') { goLive(); cc.on.panelShown(() => { panelOpen = true; goLive(); }); cc.on.panelHiding(() => { panelOpen = false; }); }
 
 type DetailKind = Exclude<Detail, 'fans'>;
 const detailCache: Partial<Record<DetailKind, any>> = {};
@@ -367,7 +364,7 @@ function SplitBar({ parts, total }: { parts: { label: string; value: number; col
   const on = useMounted();
   return (
     <div className="flex h-2.5 overflow-hidden rounded-full bg-[var(--p-track)]">
-      {parts.map((p, i) => <div key={p.label} className="h-full" style={{ width: on ? `${total > 0 ? (Math.max(0, p.value) / total) * 100 : 0}%` : 0, background: p.color, transition: `width .9s cubic-bezier(.22,1,.36,1) ${i * 90}ms`, marginRight: 1 }} />)}
+      {parts.map((p, i) => <div key={p.label} className="live-val h-full" style={{ width: on ? `${total > 0 ? (Math.max(0, p.value) / total) * 100 : 0}%` : 0, background: p.color, transition: `width .9s cubic-bezier(.22,1,.36,1) ${i * 90}ms`, marginRight: 1 }} />)}
     </div>
   );
 }
@@ -390,7 +387,8 @@ function LiquidTank({ pct, tone, height = 132, children }: { pct: number; tone: 
     // a cor de destaque (ou de alerta) em RGB, lida do próprio elemento
     host.current!.style.color = tone;
     const rgb = (getComputedStyle(host.current!).color.match(/\d+/g) || ['47', '214', '160']).slice(0, 3).join(',');
-    let lvl = 0, raf = 0, t0 = performance.now(), last = t0;
+    const fr = { raf: 0, wait: 0 };
+    let lvl = 0, t0 = performance.now(), last = t0;
     const surf = (x: number, t: number) => H - (H * lvl) / 100 + Math.sin(x * 0.028 + t * 1.5) * 3.5 + Math.sin(x * 0.071 - t * 1.05) * 1.8;
     // pontos do líquido: cada um guarda a posição na coluna de líquido (u = 0 na superfície, 1 no fundo); assim, quando o
     // nível sobe, todos sobem juntos e o líquido parece encher
@@ -398,12 +396,12 @@ function LiquidTank({ pct, tone, height = 132, children }: { pct: number; tone: 
     // gotas que caem de cima e entram no líquido
     const drops: { x: number; y: number; v: number }[] = [];
     let nextDrop = 0;
-    // no máximo cerca de 60 desenhos por segundo (30 com o widget fora de foco), mesmo num monitor de 144 Hz ou mais
+    // cerca de 30 desenhos por segundo, como todas as animações do widget (ver nextFrame em lib/pause.ts)
     const gate = { t: 0 };
     const frame = (now: number) => {
-      raf = requestAnimationFrame(frame);
+      nextFrame(fr, frame);
       if (document.hidden) { last = now; return; }
-      if (!due(gate, now, 16)) return;
+      if (!due(gate, now, frameMin(16))) return;
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
       const t = (now - t0) / 1000;
       lvl += (target.current - lvl) * Math.min(1, dt * 1.4);
@@ -461,8 +459,8 @@ function LiquidTank({ pct, tone, height = 132, children }: { pct: number; tone: 
       for (const m of [25, 50, 75]) { g.beginPath(); g.moveTo(0, H - (H * m) / 100); g.lineTo(W, H - (H * m) / 100); g.stroke(); }
       g.setLineDash([]);
     };
-    raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
+    nextFrame(fr, frame);
+    return () => cancelFrame(fr);
   }, [tone, W, H]);
   return (
     <div ref={host} className="relative overflow-hidden rounded-xl border border-[var(--p-line)]" style={{ height: H, background: 'var(--p-disc-strong)' }}>
@@ -488,7 +486,7 @@ function RamStick({ parts, total }: { parts: { label: string; value: number; col
           <div key={chip} className="grid grid-cols-2 gap-[2px] rounded-[4px] border border-white/10 bg-[#07090a] p-[3px] shadow-[0_2px_6px_rgb(0_0_0/.5)]">
             {cells.slice(chip * 8, chip * 8 + 8).map((c, i) => {
               const k = chip * 8 + i;
-              return <span key={i} className="h-[13px] rounded-[2px]" style={{ background: on && c ? c : 'rgba(255,255,255,.06)', boxShadow: on && c ? `0 0 7px color-mix(in srgb, ${c} 70%, transparent)` : undefined, transition: `background .35s ease ${k * 16}ms, box-shadow .35s ease ${k * 16}ms` }} />;
+              return <span key={i} className="live-val h-[13px] rounded-[2px]" style={{ background: on && c ? c : 'rgba(255,255,255,.06)', boxShadow: on && c ? `0 0 7px color-mix(in srgb, ${c} 70%, transparent)` : undefined, transition: `background .35s ease ${k * 16}ms, box-shadow .35s ease ${k * 16}ms` }} />;
             })}
           </div>
         ))}
@@ -544,12 +542,12 @@ function SpeedGauge({ value, label, sub, active }: { value: number; label: strin
     <svg width={W} height={H} className="overflow-visible">
       <defs><linearGradient id="sgg" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stopColor="var(--p-c1)" /><stop offset=".5" stopColor="var(--p-accent)" /><stop offset="1" stopColor="var(--p-c4)" /></linearGradient></defs>
       <path d={arc(0, 1, r)} fill="none" stroke="var(--p-track)" strokeWidth="12" strokeLinecap="round" />
-      {k > 0.002 && <path d={arc(0, k, r)} fill="none" stroke="url(#sgg)" strokeWidth="12" strokeLinecap="round" style={{ filter: glow('var(--p-accent)', 60), transition: 'd .3s ease' }} />}
+      {k > 0.002 && <path d={arc(0, k, r)} fill="none" stroke="url(#sgg)" strokeWidth="12" strokeLinecap="round" className="live-val" style={{ filter: glow('var(--p-accent)', 60), transition: 'd .3s ease' }} />}
       {/* marcas da escala */}
       {Array.from({ length: 41 }, (_, i) => { const kk = i / 40, [x0, y0] = pt(kk, r - 14), [x1, y1] = pt(kk, r - (i % 5 === 0 ? 22 : 18)); return <line key={i} x1={x0} y1={y0} x2={x1} y2={y1} stroke="var(--p-muted)" strokeOpacity={i % 5 === 0 ? 0.7 : 0.3} strokeWidth="1" />; })}
       {marks.map((m) => { const [x, y] = pt(f(m), r - 32); return <text key={m} x={x} y={y + 3} textAnchor="middle" fontSize="9" fill="var(--p-muted)">{m}</text>; })}
       {/* ponteiro */}
-      <g style={{ transform: `rotate(${A0 + (A1 - A0) * k}deg)`, transformOrigin: `${cx}px ${cy}px`, transition: 'transform .45s cubic-bezier(.22,1,.36,1)' }}>
+      <g className="live-val" style={{ transform: `rotate(${A0 + (A1 - A0) * k}deg)`, transformOrigin: `${cx}px ${cy}px`, transition: 'transform .45s cubic-bezier(.22,1,.36,1)' }}>
         <path d={`M${cx} ${cy - 3} L${cx + r - 26} ${cy} L${cx} ${cy + 3} Z`} fill="var(--p-fg)" opacity={active ? 1 : 0.55} />
       </g>
       <circle cx={cx} cy={cy} r="7" fill="var(--p-disc-strong)" stroke="var(--p-accent)" strokeWidth="2" />
@@ -565,7 +563,7 @@ type Open = (p?: string) => void;
 function StorageDetail({ open }: { open: Open }) {
   const d = useDetails('storage', 3000);
   const disk = d?.disk, hw = d?.hardware;
-  const freeT = useTween(disk?.free ?? 0, 900, true);
+  const freeT = disk?.free ?? 0;
   const healthy = !hw?.health || /healthy|verified|ok/i.test(hw.health);
   const t: number | undefined = d?.ssd;
   const trash: number | null | undefined = d?.trash;
@@ -650,7 +648,7 @@ function MemoryDetail() {
   const d = useDetails('memory', 2500);
   const m = d?.memory, det = d?.detail;
   const avail = det?.available ?? (m ? m.total - m.used : 0);
-  const availT = useTween(avail, 900, true);
+  const availT = avail;
   const parts = det ? [
     { label: tr("Ativa"), value: det.active, color: 'var(--p-s1)' },
     { label: tr("Fixa"), value: det.wired, color: 'var(--p-s2)' },
@@ -698,7 +696,7 @@ function BatteryDetail() {
   const d = useDetails('battery', 4000);
   const cpu = useDetails('cpu', 4000);
   const b = d?.battery, h = d?.health, t: number | undefined = d?.temperature;
-  const pctT = useTween(b?.percent ?? 0, 900, true);
+  const pctT = b?.percent ?? 0;
   const max: number | undefined = h?.maxCapacity;
   const status = !b ? '…' : b.charging ? tr("Carregando") : b.plugged ? tr("Não carregando") : tr("Na bateria");
   const sub = !b ? '' : b.plugged ? tr("Usando adaptador de energia") : b.minutesLeft ? tr("{0} h {1} min restantes", Math.floor(b.minutesLeft / 60), b.minutesLeft % 60) : tr("Usando a bateria");
@@ -779,7 +777,7 @@ function CpuDetail({ hist, open }: { hist: { u: number; s: number }[]; open: Ope
   const user = d?.split.user ?? 0, sys = d?.split.system ?? 0, idle = d ? Math.max(0, 100 - user - sys) : 0;
   const top = Math.max(25, Math.ceil(Math.max(0, ...hist.map((p) => p.u + p.s)) / 25) * 25);
   const model = String(d?.model || 'Processador').replace(/\(R\)|\(TM\)|CPU|@.*$/gi, '').replace(/\s+/g, ' ').trim();
-  const loadT = useTween(user + sys, 500, true);
+  const loadT = user + sys;
   const threads = navigator.hardwareConcurrency || 0;
   const peak = Math.max(0, ...hist.map((p) => p.u + p.s));
   const avg = hist.length ? hist.reduce((a, p) => a + p.u + p.s, 0) / hist.length : 0;
@@ -815,7 +813,7 @@ function SpeedTest() {
   const [p, setP] = useState<SpeedProgress | null>(null);
   const [started, setStarted] = useState(false);
   useEffect(() => cc.on.speedProgress(setP), []);
-  const live = useTween(p?.mbps ?? 0, 300);
+  const live = p?.mbps ?? 0;
   const run = () => { setStarted(true); setP(null); cc.speedTest(); };
   const phase = p?.phase;
   const running = started && phase !== 'done' && phase !== 'error';
@@ -919,13 +917,13 @@ function GpuDie({ util, mem }: { util: number; mem?: number }) {
       {/* módulos de memória de vídeo */}
       {mods.map((m, i) => {
         const on = i < memLit;
-        return <g key={i}><rect x={m.x} y={m.y} width={(dieW - 16) / 4 - 8} height="22" rx="3" fill="#0b0f0e" stroke={on ? 'var(--p-c3)' : 'rgba(255,255,255,.12)'} strokeWidth="1.2" style={{ filter: on ? glow('var(--p-c3)', 45) : undefined, transition: 'stroke .4s' }} /><rect x={m.x + 5} y={m.y + 8} width={(dieW - 16) / 4 - 18} height="6" rx="1.5" fill={on ? 'var(--p-c3)' : 'rgba(255,255,255,.08)'} opacity={on ? 0.8 : 1} /></g>;
+        return <g key={i}><rect x={m.x} y={m.y} width={(dieW - 16) / 4 - 8} height="22" rx="3" fill="#0b0f0e" stroke={on ? 'var(--p-c3)' : 'rgba(255,255,255,.12)'} strokeWidth="1.2" className="live-val" style={{ filter: on ? glow('var(--p-c3)', 45) : undefined, transition: 'stroke .4s' }} /><rect x={m.x + 5} y={m.y + 8} width={(dieW - 16) / 4 - 18} height="6" rx="1.5" fill={on ? 'var(--p-c3)' : 'rgba(255,255,255,.08)'} opacity={on ? 0.8 : 1} /></g>;
       })}
       {/* núcleo */}
       <rect x={dx} y={dy} width={dieW} height={dieH} rx="8" fill="#0c1110" stroke={heat} strokeOpacity={0.3 + (util / 100) * 0.6} strokeWidth="1.5" style={{ filter: glow(heat, 25 + util * 0.4) }} />
       {Array.from({ length: N }, (_, i) => {
         const on = lit.has(i), c = i % cols, r = Math.floor(i / cols);
-        return <rect key={i} x={dx + 7 + c * cw + 1} y={dy + 7 + r * ch + 1} width={cw - 2} height={ch - 2} rx="1.5" fill={on ? heat : 'rgba(255,255,255,.05)'} opacity={on ? 0.85 : 1} style={{ transition: 'fill .5s ease, opacity .5s ease' }} />;
+        return <rect key={i} x={dx + 7 + c * cw + 1} y={dy + 7 + r * ch + 1} width={cw - 2} height={ch - 2} rx="1.5" fill={on ? heat : 'rgba(255,255,255,.05)'} opacity={on ? 0.85 : 1} className="live-val" style={{ transition: 'fill .5s ease, opacity .5s ease' }} />;
       })}
     </svg>
   );
@@ -940,7 +938,7 @@ function LedMeter({ value, segs = 28, warnAt = 0.75, dangerAt = 0.9 }: { value: 
     <div className="flex h-3 gap-[2px]">
       {Array.from({ length: segs }, (_, i) => {
         const k = i / segs, c = k >= dangerAt ? 'var(--p-danger)' : k >= warnAt ? 'var(--p-warn)' : 'var(--p-accent)', isOn = on && i < lit;
-        return <span key={i} className="flex-1 rounded-[2px]" style={{ background: isOn ? c : 'var(--p-track)', boxShadow: isOn ? `0 0 6px color-mix(in srgb, ${c} 70%, transparent)` : undefined, transition: `background .25s ease ${i * 14}ms` }} />;
+        return <span key={i} className="live-val flex-1 rounded-[2px]" style={{ background: isOn ? c : 'var(--p-track)', boxShadow: isOn ? `0 0 6px color-mix(in srgb, ${c} 70%, transparent)` : undefined, transition: `background .25s ease ${i * 14}ms` }} />;
       })}
     </div>
   );
@@ -963,7 +961,7 @@ function GpuDetail({ hist, open, fans }: { hist: number[]; open: Open; fans: Fan
   const d = useDetails('gpu', 2000);
   const g = d?.info?.[0], live = d?.live || {};
   const util = live.util ?? 0;
-  const utilT = useTween(util, 500, true);
+  const utilT = util;
   const memPct = live.memUsed && live.memTotal ? (live.memUsed / live.memTotal) * 100 : undefined;
   const t: number | undefined = live.temp;
   const displays: any[] = d?.displays || [];
@@ -1042,7 +1040,7 @@ function PowerDetail({ hist }: { hist: number[] }) {
   const d = useDetails('power', 2000);
   const p = d?.power || {}, b = d?.battery, h = d?.health;
   const w: number | undefined = p.systemW ?? (p.batteryW !== undefined ? Math.abs(p.batteryW) : undefined);
-  const wT = useTween(w ?? 0, 700, true);
+  const wT = w ?? 0;
   return (
     <>
       <Title>{tr("Energia")}</Title>
@@ -1216,7 +1214,7 @@ function FansCard({ fans, cfg, delay, onOpen, activeId }: { fans: FanState; cfg?
         <span className="ml-auto text-xs text-[var(--p-muted)]">{tr("{0} ligadas", list.length)}</span>
       </div>
       {card && g && (
-        <div onClick={() => onOpen(g.id)} className={cx('anim-rise flex cursor-pointer items-center gap-3 rounded-xl border py-1.5 pl-0 pr-3 backdrop-blur-xl transition-colors', tone(g.id))} style={dl(delay + 20)}>
+        <div onClick={() => onOpen(g.id)} className={cx('anim-rise flex cursor-pointer items-center gap-3 rounded-xl border py-1.5 pl-0 pr-3 transition-colors', tone(g.id))} style={dl(delay + 20)}>
           <div className="w-[60%] shrink-0" style={{ height: 168 }}>{art && <div className="anim-fade-in"><GpuHero card={card} rpm={g.rpm} height={168} whole align="left" /></div>}</div>
           <div className="min-w-0 flex-1 whitespace-nowrap">
             <Slide className="text-[13.5px] font-semibold">{cfg?.[g.id]?.label || g.hw}</Slide>
@@ -1237,7 +1235,7 @@ function FansCard({ fans, cfg, delay, onOpen, activeId }: { fans: FanState; cfg?
           {rest.map((f, i) => {
             const c = cfg?.[f.id];
             return (
-              <div key={f.id} onClick={() => onOpen(f.id)} className={cx('anim-rise relative flex w-[184px] shrink-0 snap-start cursor-pointer items-center gap-2 rounded-xl border px-2 py-1.5 backdrop-blur-xl transition-colors', tone(f.id))} style={dl(delay + 40 + i * 25)}>
+              <div key={f.id} onClick={() => onOpen(f.id)} className={cx('anim-rise relative flex w-[184px] shrink-0 snap-start cursor-pointer items-center gap-2 rounded-xl border px-2 py-1.5 transition-colors', tone(f.id))} style={dl(delay + 40 + i * 25)}>
                 <span className="block h-10 w-10 shrink-0">{art && (c?.pump ? <PumpArt compact rpm={f.rpm} size={40} /> : <FanSpinner rpm={f.rpm} size={40} />)}</span>
                 <div className="min-w-0 flex-1 whitespace-nowrap leading-tight">
                   <Slide className="text-[11.5px] font-semibold">{c?.label || f.name}</Slide>
@@ -1366,7 +1364,11 @@ function DiskMap({ disk, open }: { disk?: { used: number; total: number }; open:
 }
 
 // ---------- painel ----------
+// Os blocos do widget não usam desfoque de vidro (backdrop-blur): o fundo atrás deles é um degradê liso, e o desfoque não
+// mudava nada na tela (0,3% dos pontos, medido), mas o navegador refazia o desfoque de 12 blocos em todo quadro. Sem ele,
+// o widget aberto usa cerca de um terço da placa de vídeo e um quarto a menos de processador.
 export default function Panel() {
+  useAmbientPace(); // o brilho e o giro do topo andam 30 vezes por segundo, e não em todo quadro do monitor
   const [s, setS] = useState<MetricsSnapshot | null>(null);
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [cpuHist, setCpuHist] = useState<number[]>([]);
@@ -1375,6 +1377,7 @@ export default function Panel() {
   const [gpuHist, setGpuHist] = useState<number[]>([]);
   const [powerHist, setPowerHist] = useState<number[]>([]);
   const [detail, setDetail] = useState<Detail | null>(null);
+  useEffect(() => { if (detail) goLive(); }, [detail]); // o painel ao lado também tem a animação de entrada
   const fans = useFanState();
   const [fanSel, setFanSel] = useState<string | null>(null);
   // RPM de cada ventoinha nas últimas leituras, para o gráfico do detalhe
@@ -1463,11 +1466,11 @@ export default function Panel() {
   const tip = useMemo(() => TIPS[Math.floor(Date.now() / 86400000) % TIPS.length], []);
   const open = (page?: string) => cc.panelOpenMain(page);
   const device = isMac ? 'Mac' : 'PC';
-  const freeT = useTween(s?.disk?.free ?? 0);
-  const pressT = useTween(s?.memory.pressure ?? 0);
-  const loadT = useTween(s?.cpu.load ?? 0, 400);
-  const battT = useTween(s?.battery?.percent ?? 0);
-  const gpuT = useTween(s?.gpu?.util ?? 0, 400);
+  const freeT = s?.disk?.free ?? 0;
+  const pressT = s?.memory.pressure ?? 0;
+  const loadT = s?.cpu.load ?? 0;
+  const battT = s?.battery?.percent ?? 0;
+  const gpuT = s?.gpu?.util ?? 0;
   const powerNow = s?.power?.systemW ?? (s?.power?.batteryW !== undefined ? Math.abs(s.power.batteryW) : undefined);
   const level = s?.health.level || 'good';
   const levelText = level === 'good' ? tr("Boa") : level === 'fair' ? tr("Regular") : tr("Atenção");

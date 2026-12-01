@@ -5,6 +5,27 @@ export interface Release { version: string; date: string; headline: string; grou
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.4.55', date: '2026-12-01', headline: 'O widget e o Monitor de hardware gastam bem menos, e o consumo inclui as peças sem sensor',
+    groups: [
+      { title: 'Widget', icon: 'panel', items: [
+        'Os números do widget agora mostram direto o valor lido a cada atualização, sem contar até ele. As barras, os anéis e a grade da placa de vídeo também mudam direto para o valor novo.',
+        'As animações do widget agora rodam a 30 quadros por segundo e desenham todas juntas. Antes, algumas rodavam na taxa do monitor, que pode ser de 240 vezes por segundo.',
+        'Com as ventoinhas paradas, a placa de vídeo do widget é desenhada uma vez e reaproveitada. Antes, o 3D dela era refeito o tempo todo.',
+        'Os blocos do widget não usam mais o desfoque de vidro, que não mudava a imagem e pesava na placa de vídeo. Na medição, o widget aberto com o painel da placa de vídeo passou de 57% para cerca de 5% do uso da placa.',
+      ] },
+      { title: 'Desempenho', icon: 'sparkles', items: [
+        'O 3D do Monitor de hardware agora custa cerca de metade. O vidro do gabinete virou um vidro transparente comum, as sombras são refeitas 6 vezes por segundo e, com a janela fora de foco, o 3D desenha 20 quadros por segundo.',
+        'A janela principal parada não é mais redesenhada o tempo todo. Os anéis da Visão geral e as barras dos núcleos mudam direto para o valor novo, e o brilho dos cards só passa com o mouse em cima.',
+        'Na medição, o app aberto no Monitor de hardware, fora de foco, passou de cerca de 69% para 39% de um núcleo do processador.',
+      ] },
+      { title: 'Energia', icon: 'chip', items: [
+        'No desktop com Windows, o consumo agora inclui uma estimativa da placa-mãe, das memórias, dos discos, das fans e da bomba, que não têm sensor de consumo, e da perda da fonte. O widget, o Monitor de hardware e o gasto de cada dia usam esse mesmo total.',
+        'O card de energia do Monitor de hardware ganhou a linha "Outros componentes", e o painel "Consumindo agora" mostra as outras peças e a perda da fonte. Os dias que já estavam gravados continuam com o valor antigo.',
+        'Os blocos de números do Monitor de hardware agora ficam sempre numa linha só. Os detalhes que não cabem aparecem quando você para o mouse em cima do bloco.',
+      ] },
+    ],
+  },
+  {
     version: '1.4.54', date: '2026-12-01', headline: 'O CleanCode gasta bem menos do computador, e o Monitor de hardware mostra o nome de cada peça',
     groups: [
       { title: 'Desempenho', icon: 'sparkles', items: [

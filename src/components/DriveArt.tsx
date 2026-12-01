@@ -7,7 +7,7 @@ import React, { useEffect, useRef } from 'react';
 import { THREE, releaseThree } from '../hw3d/core';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { ssdModel } from '../hw3d/models';
-import { due, paused } from '../lib/pause';
+import { due, paused, frameAfter, cancelFrame } from '../lib/pause';
 
 export type DriveKind = 'nvme' | 'sata' | 'hdd' | 'usb';
 export function driveKind(hw?: { bus?: string; media?: string }): DriveKind {
@@ -48,13 +48,15 @@ export function DriveArt({ kind, label, area = { w: 0.45, top: 40, bottom: 24 } 
     const bb = new THREE.Box3().setFromObject(model.group), center = bb.getCenter(new THREE.Vector3()), radius = bb.getSize(new THREE.Vector3()).length() / 2;
     const camera = new THREE.PerspectiveCamera(30, 1, 0.01, 50);
     const tanHalf = Math.tan((camera.fov * Math.PI) / 360);
-    let raf = 0, visible = true; const t0 = performance.now(); let last = t0;
+    const fr = { raf: 0, wait: 0 }; let visible = true; const t0 = performance.now(); let last = t0;
     const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; }); io.observe(el);
     const live = { accent: accentColor(), disk: 0.25 } as any;
     const gate = { t: 0 };
     const frame = (now: number) => {
-      raf = requestAnimationFrame(frame);
-      if (!visible || paused() || !due(gate, now, 33)) return; // 30 quadros por segundo: o movimento é lento
+      // 30 quadros por segundo (o movimento é lento); o laço só acorda perto da hora de desenhar (ver frameAfter)
+      if (!visible || paused()) { frameAfter(fr, frame, 100); return; }
+      if (!due(gate, now, 33)) { frameAfter(fr, frame, gate.t + 33 - now - 5); return; }
+      frameAfter(fr, frame, 27);
       const W = el.clientWidth, H = el.clientHeight; if (!W || !H) return;
       const size = renderer.getSize(new THREE.Vector2());
       if (size.x !== W || size.y !== H) renderer.setSize(W, H, false);
@@ -74,8 +76,8 @@ export function DriveArt({ kind, label, area = { w: 0.45, top: 40, bottom: 24 } 
       model.update?.(live, t, dt);
       renderer.render(scene, camera);
     };
-    raf = requestAnimationFrame(frame);
-    return () => { cancelAnimationFrame(raf); io.disconnect(); pmrem.dispose(); releaseThree(renderer, scene); renderer.domElement.remove(); };
+    frameAfter(fr, frame, 0);
+    return () => { cancelFrame(fr); io.disconnect(); pmrem.dispose(); releaseThree(renderer, scene); renderer.domElement.remove(); };
   }, [kind, label, area.w, area.top, area.bottom]);
   return <div ref={host} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }} />;
 }
@@ -88,12 +90,14 @@ export function CardParticles({ className }: { className?: string }) {
     const probe = document.createElement('canvas').getContext('2d')!; probe.fillStyle = c; const hex = String(probe.fillStyle);
     const rgb = hex.startsWith('#') ? [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(',') : '47,214,160';
     const dots = Array.from({ length: 46 }, (_, i) => ({ x: (i * 0.6180339) % 1, y: (i * 0.38196 + 0.11) % 1, v: 5 + ((i * 37) % 13), p: i * 1.9, r: 0.7 + ((i * 13) % 10) / 9 }));
-    let raf = 0, visible = true; const t0 = performance.now();
+    const fr = { raf: 0, wait: 0 }; let visible = true; const t0 = performance.now();
     const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; }); io.observe(cv);
     const gate = { t: 0 };
     const frame = (now: number) => {
-      raf = requestAnimationFrame(frame);
-      if (!visible || paused() || !due(gate, now, 33)) return; // 30 quadros por segundo: o movimento é lento
+      // 30 quadros por segundo (o movimento é lento); o laço só acorda perto da hora de desenhar (ver frameAfter)
+      if (!visible || paused()) { frameAfter(fr, frame, 100); return; }
+      if (!due(gate, now, 33)) { frameAfter(fr, frame, gate.t + 33 - now - 5); return; }
+      frameAfter(fr, frame, 27);
       const dpr = Math.min(2, devicePixelRatio), W = cv.clientWidth, H = cv.clientHeight;
       if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
       g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
@@ -105,8 +109,8 @@ export function CardParticles({ className }: { className?: string }) {
         g.fillStyle = `rgba(${rgb},${a.toFixed(3)})`; g.beginPath(); g.arc(x, y, d.r, 0, Math.PI * 2); g.fill();
       }
     };
-    raf = requestAnimationFrame(frame);
-    return () => { cancelAnimationFrame(raf); io.disconnect(); };
+    frameAfter(fr, frame, 0);
+    return () => { cancelFrame(fr); io.disconnect(); };
   }, []);
   return <canvas ref={ref} className={className} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }} />;
 }
