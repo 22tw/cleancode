@@ -2,7 +2,7 @@
 // com valor atual, mínimo, máximo, média e minigráfico de cada sensor Valores medidos desde que você abriu esta tela.
 // Windows: LibreHardwareMonitor (com o driver PawnIO, quando ativado). Mac: IOReport + sensores do chip.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Cpu, Gpu, MemoryStick, CircuitBoard, Zap, Thermometer, LayoutGrid, HardDrive, Download, ShieldCheck, Loader2, Fan, Check, AlertTriangle, X } from 'lucide-react';
+import { Cpu, Gpu, MemoryStick, CircuitBoard, Zap, Thermometer, LayoutGrid, HardDrive, Download, ShieldCheck, Loader2, Fan, Check, AlertTriangle, X, ChevronDown } from 'lucide-react';
 import { cc, isMac, HardwareInfo, HardwareLive, DiskDetail } from '../lib/api';
 import { fmtSize } from '../lib/format';
 import { Button, cx } from '../components/ui';
@@ -13,6 +13,7 @@ import { gpuModel, cpuModel, ramModel, boardModel, ssdModel, powerModel, pcModel
 import { socModel, gpuChipModel, soDimmModel, solderedMemModel, macLogicBoardModel, laptopBoardModel, onboardFlashModel } from '../hw3d/mobile';
 import { t as tr, LOCALE } from '../lib/i18n';
 import { AdvancedSetupModal, OPEN_ADVANCED } from '../components/AdvancedSetupModal';
+import { EnergyDashboard, OverviewDashboard, EnergyBudgetCard } from './hwDash';
 
 type Tab = 'overview' | 'cpu' | 'gpu' | 'ram' | 'board' | 'storage' | 'power' | 'sensors';
 const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
@@ -79,7 +80,7 @@ function useHardware(active: boolean) {
           st.min = Math.min(st.min, s.value); st.max = Math.max(st.max, s.value); st.sum += s.value; st.count++; st.hist = [...st.hist.slice(-59), s.value];
           stats.current.set(k, st);
         }
-        const h = hist.current; const pw = l.live?.power.systemW ?? (l.live?.power.batteryW !== undefined ? Math.abs(l.live.power.batteryW) : undefined);
+        const h = hist.current; const pw = totalW(l);
         h.cpu = [...h.cpu.slice(-59), l.load]; if (l.live?.gpu.util !== undefined) h.gpu = [...h.gpu.slice(-59), l.live.gpu.util]; h.mem = [...h.mem.slice(-59), l.memory.pressure]; if (pw !== undefined) h.pwr = [...h.pwr.slice(-59), pw];
         setLive(l);
       } catch { /* próxima */ }
@@ -90,11 +91,31 @@ function useHardware(active: boolean) {
   }, [active]);
   return { info, live, stats: stats.current, hist: hist.current };
 }
+/** Peças que informam o consumo em watts, da que mais consome para a que menos consome. */
+const powerUsers = (live: HardwareLive | null) => (live?.live?.sensors || []).filter((x) => x.group === 'power' && (x.unit ?? 'W') === 'W' && isFinite(x.value) && x.value > 0.05).sort((a, b) => b.value - a.value);
+/** Consumo por peça: o maior valor de cada peça é o principal (o pacote, que já inclui as partes). As outras leituras da
+ *  mesma peça, como os núcleos, já estão dentro desse valor e não entram na soma. */
+function powerParts(live: HardwareLive | null) {
+  const per = new Map<string, ReturnType<typeof powerUsers>>();
+  for (const x of powerUsers(live)) { const k = x.hw || x.kind; const a = per.get(k); a ? a.push(x) : per.set(k, [x]); }
+  return [...per.values()].map((l) => ({ main: l[0], subs: l.slice(1) })).sort((a, b) => b.main.value - a.main.value);
+}
+/** A conta do total, escrita: "CPU Package 187 W + GPU Package 73 W". */
+const powerSum = (live: HardwareLive | null) => powerParts(live).map((p) => `${p.main.name} ${fmtVal(p.main.value, 'W')}`).join(' + ');
+/** Consumo medido das peças: em cada peça, vale o maior valor (o do pacote, que já inclui as partes, como os núcleos), e
+ *  depois as peças são somadas. O resto do computador (placa-mãe, discos, fans) não informa o consumo e fica fora da conta. */
+function measuredW(live: HardwareLive | null) {
+  const per = new Map<string, number>();
+  for (const x of powerUsers(live)) { const k = x.hw || x.kind; per.set(k, Math.max(per.get(k) ?? 0, x.value)); }
+  return per.size ? [...per.values()].reduce((a, b) => a + b, 0) : undefined;
+}
+/** Consumo para mostrar: o do sistema (notebooks e Mac), o da bateria ou, no desktop, a soma das peças que informam. */
+const totalW = (live: HardwareLive | null) => live?.live?.power.systemW ?? (live?.live?.power.batteryW !== undefined ? Math.abs(live.live.power.batteryW) : measuredW(live));
 const toLive = (live: HardwareLive | null): LiveInput => {
   const L = live?.live;
   return {
     load: (live?.load ?? 0) / 100, cores: (live?.cores || []).map((c) => c / 100), gpu: (L?.gpu.util ?? 0) / 100, fanRpm: L?.fans?.[0]?.rpm, mem: (live?.memory.pressure ?? 0) / 100,
-    watts: L?.power.systemW ?? (L?.power.batteryW !== undefined ? Math.abs(L.power.batteryW) : undefined), battery: live?.battery ? live.battery.percent / 100 : undefined, charging: live?.battery?.charging,
+    watts: totalW(live), battery: live?.battery ? live.battery.percent / 100 : undefined, charging: live?.battery?.charging,
     temps: { cpu: live?.temps.cpu ?? L?.sensors?.find((s) => s.kind === 'cpu' && (s.group || 'temp') === 'temp')?.value ?? 0, gpu: L?.gpu.temp ?? 0 },
   };
 };
@@ -106,13 +127,28 @@ function Spark({ data, color = 'var(--accent)', h = 28 }: { data: number[]; colo
   const pts = data.map((v, i) => `${(i / (data.length - 1)) * w},${h - ((v - bot) / span) * (h - 4) - 2}`).join(' L');
   return <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="w-full" style={{ height: h }}><path d={`M${pts}`} fill="none" stroke={color} strokeWidth="1.6" vectorEffect="non-scaling-stroke" /></svg>;
 }
-function Metric({ label, value, sub, data, color = 'var(--accent)' }: { label: string; value: React.ReactNode; sub?: React.ReactNode; data?: number[]; color?: string }) {
+/** Lista curta do que está consumindo (para os cards de energia). */
+function PowerMini({ live, max = 4 }: { live: HardwareLive | null; max?: number }) {
+  const parts = powerParts(live).slice(0, max);
+  if (!parts.length) return null;
+  return (
+    <div className="mt-2 space-y-0.5 border-t border-[var(--line)] pt-2">
+      {parts.map(({ main: x, subs }) => (
+        <div key={`${x.kind}|${x.hw}|${x.name}`} className="flex items-baseline justify-between gap-2 text-[11px]" title={[x.hw, ...subs.map((u) => tr("{0} ({1}) já está dentro deste valor", u.name, fmtVal(u.value, 'W')))].filter(Boolean).join('\n')}>
+          <span className="min-w-0 truncate text-muted">{x.name}</span><span className="shrink-0 font-medium tabular-nums">{fmtVal(x.value, 'W')}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+function Metric({ label, value, sub, data, color = 'var(--accent)', extra }: { label: string; value: React.ReactNode; sub?: React.ReactNode; data?: number[]; color?: string; extra?: React.ReactNode }) {
   return (
     <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3.5">
       <div className="flex items-center gap-2 text-[12px] text-muted"><span className="h-2 w-2 rounded-full" style={{ background: color, boxShadow: `0 0 8px ${color}` }} />{label}</div>
       <div className="mt-1 text-[22px] font-semibold tabular-nums tracking-tight">{value}</div>
       {sub && <div className="text-[11.5px] text-muted">{sub}</div>}
       {data && <div className="mt-1.5"><Spark data={data} color={color} /></div>}
+      {extra}
     </div>
   );
 }
@@ -126,14 +162,61 @@ function Spec({ title, rows }: { title?: string; rows: [string, React.ReactNode]
     </div>
   );
 }
+/** Card de energia: os dados da energia à esquerda e, à direita, o que está consumindo watts agora (do maior para o menor). */
+function PowerSpec({ live, rows }: { live: HardwareLive | null; rows: [string, React.ReactNode][] }) {
+  const r = rows.filter(([, v]) => v !== undefined && v !== null && v !== '' && v !== '—');
+  const parts = powerParts(live);
+  const top = parts[0]?.main.value || 1;
+  return (
+    <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)]">
+      <div className="divide-y divide-[var(--line)]">
+        {r.map(([k, v]) => <div key={k} className="px-4 py-2 text-[13px]"><div className="text-[11.5px] text-muted">{k}</div><div className="font-medium tabular-nums">{v}</div></div>)}
+      </div>
+      <div className="border-l border-[var(--line)]">
+        <div className="px-4 pb-1 pt-2.5 text-[11.5px] font-semibold text-muted">{tr("Consumindo agora")}</div>
+        {parts.length ? (
+          <div className="space-y-2.5 px-4 pb-3 pt-1">
+            {parts.map(({ main: x, subs }) => (
+              <div key={`${x.kind}|${x.hw}|${x.name}`} title={x.hw || x.name}>
+                <div className="flex items-baseline justify-between gap-2 text-[12.5px]">
+                  <span className="min-w-0 truncate">{x.name}</span>
+                  <span className="shrink-0 font-semibold tabular-nums">{fmtVal(x.value, 'W')}</span>
+                </div>
+                <div className="mt-1 h-1 overflow-hidden rounded-full bg-[var(--surface-2)]"><div className="h-full rounded-full" style={{ width: `${Math.max(3, (x.value / top) * 100)}%`, background: C.pwr }} /></div>
+                {subs.map((u) => (
+                  <div key={u.name} className="mt-1 flex items-baseline justify-between gap-2 pl-3 text-[11px] text-muted">
+                    <span className="min-w-0 truncate">{tr("{0}, já dentro do valor acima", u.name)}</span><span className="shrink-0 tabular-nums">{fmtVal(u.value, 'W')}</span>
+                  </div>
+                ))}
+              </div>
+            ))}
+            {parts.length > 1 && <div className="border-t border-[var(--line)] pt-2 text-[11px] leading-snug text-muted">{tr("Total: {0} = {1}", powerSum(live), fmtVal(parts.reduce((a, p) => a + p.main.value, 0), 'W'))}</div>}
+          </div>
+        ) : <div className="px-4 pb-3 text-[12px] leading-snug text-muted">{isMac ? tr("Nenhuma peça informou o consumo agora.") : tr("Nenhuma peça informou o consumo. Com o monitoramento avançado, o processador também aparece aqui.")}</div>}
+      </div>
+    </div>
+  );
+}
+/** Sensores que são de energia: consumo, tensão, corrente, energia gasta e os limites de consumo (em watts). */
+const isEnergySensor = (s: { group?: string; unit?: string }) => ['power', 'volt', 'current', 'energy'].includes(s.group || 'temp') || (s.group === 'limit' && (s.unit === 'W' || s.unit === 'A' || s.unit === 'V'));
 /** Tabela de sensores no estilo AIDA64: agrupada, com atual/mín/máx/média e minigráfico. */
-function SensorTable({ live, stats, kinds, title = 'Sensores' }: { live: HardwareLive | null; stats: Map<string, Stat>; kinds?: string[]; title?: string }) {
-  const list = (live?.live?.sensors || []).filter((s) => !kinds || kinds.includes(s.kind));
+function SensorTable({ live, stats, kinds, title = 'Sensores', firstOpen, only }: { live: HardwareLive | null; stats: Map<string, Stat>; kinds?: string[]; title?: string; firstOpen?: string; only?: (s: NonNullable<NonNullable<HardwareLive['live']>['sensors']>[number]) => boolean }) {
+  const list = (live?.live?.sensors || []).filter((s) => (!kinds || kinds.includes(s.kind)) && (!only || only(s)));
   const groups = useMemo(() => {
     const g = new Map<string, typeof list>();
     for (const s of list) { const k = s.group || 'temp'; const a = g.get(k); a ? a.push(s) : g.set(k, [s]); }
     return [...g.entries()].sort((a, b) => GROUP_ORDER.indexOf(a[0]) - GROUP_ORDER.indexOf(b[0]));
   }, [list]);
+  // cada grupo abre e fecha; sem escolha guardada, só o primeiro grupo começa aberto
+  const openKey = `cc.hw.open.${(kinds || ['all']).join(',')}`;
+  const [opened, setOpened] = useState<string[] | null>(() => { try { const v = JSON.parse(localStorage.getItem(openKey) || 'null'); return Array.isArray(v) ? v : null; } catch { return null; } });
+  const first = firstOpen && groups.some(([k]) => k === firstOpen) ? firstOpen : groups[0]?.[0];
+  const isOpen = (g: string) => (opened ? opened.includes(g) : g === first);
+  const toggle = (g: string) => {
+    const cur = opened ?? (first ? [first] : []);
+    const next = cur.includes(g) ? cur.filter((x) => x !== g) : [...cur, g];
+    setOpened(next); try { localStorage.setItem(openKey, JSON.stringify(next)); } catch { /* */ }
+  };
   if (!list.length) return <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-5 text-center text-[13px] text-muted">{tr("Nenhum sensor disponível para este componente")}{!isMac ? tr(" sem o monitoramento avançado") : ''}.</div>;
   return (
     <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)]">
@@ -143,8 +226,16 @@ function SensorTable({ live, stats, kinds, title = 'Sensores' }: { live: Hardwar
         <tbody>
           {groups.map(([g, rows]) => (
             <React.Fragment key={g}>
-              <tr><td colSpan={6} className="bg-[var(--surface-2)] px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--accent)]">{GROUP_LABEL[g] || g}</td></tr>
-              {rows.map((s) => {
+              <tr className="cursor-pointer select-none border-t border-[var(--line)] hover:brightness-110" onClick={() => toggle(g)} aria-expanded={isOpen(g)}>
+                <td colSpan={6} className="bg-[var(--surface-2)] px-4 py-2">
+                  <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--accent)]">
+                    <ChevronDown size={13} className={cx('shrink-0 transition-transform', !isOpen(g) && '-rotate-90')} />
+                    <span className="flex-1">{GROUP_LABEL[g] || g}</span>
+                    <span className="rounded-full bg-[var(--surface)] px-1.5 text-[10.5px] font-medium normal-case tracking-normal text-muted tabular-nums">{rows.length}</span>
+                  </div>
+                </td>
+              </tr>
+              {isOpen(g) && rows.map((s) => {
                 const st = stats.get(`${s.kind}|${s.hw || ''}|${s.group || 'temp'}|${s.name}`);
                 const unit = s.unit ?? '°C';
                 const hot = (s.group || 'temp') === 'temp' && s.value >= 85;
@@ -245,12 +336,16 @@ function machineProfile(info: HardwareInfo | null, laptop: boolean) {
 // ---------- página ----------
 export default function Hardware() {
   const { page } = useApp();
-  const [tab, setTab] = useState<Tab>('overview');
+  const [tab, setTab] = useState<Tab>(() => { const v = sessionStorage.getItem('cc.hw.tab') as Tab | null; if (v) sessionStorage.removeItem('cc.hw.tab'); return v || 'overview'; });
+  // a Visão geral do app pode pedir para abrir uma aba (por exemplo, a Energia)
+  useEffect(() => { const on = (e: Event) => { const v = (e as CustomEvent).detail as Tab; if (v) { setTab(v); sessionStorage.removeItem('cc.hw.tab'); } }; window.addEventListener('cc-hw-tab', on); return () => window.removeEventListener('cc-hw-tab', on); }, []);
   const { info, live, stats, hist } = useHardware(page === 'hardware');
   const L = live?.live;
   const lv = toLive(live);
   const laptop = isMac ? info?.board.chassis !== 'desktop' : info?.board.chassis === 'laptop' || !!live?.battery;
   const watts = lv.watts;
+  // no Windows, o "consumo do sistema" é a soma do processador e da placa de vídeo, e não o computador inteiro
+  const pwFromParts = watts !== undefined && (!isMac || (L?.power.systemW === undefined && L?.power.batteryW === undefined));
   const m = machineProfile(info, laptop);
   const cpuShort = (info?.cpu.name || 'Processador').replace(/\(R\)|\(TM\)|CPU|@.*$/gi, '').replace(/\s+/g, ' ').trim();
   return (
@@ -271,6 +366,7 @@ export default function Hardware() {
       <div className="relative z-10 mt-4"><AdvancedBanner live={live} /></div>
       <div key={tab} className="anim-fade-in mt-4 space-y-4">
         {tab === 'overview' && (
+          <>
           <div className="grid gap-4 xl:grid-cols-[1fr_320px]">
             <Stage build={() => (isMac ? laptopModel({ mac: true }) : laptop ? laptopModel({}) : pcModel({ sticks: info?.memory.modules.length || 2, cpu: { name: cpuShort, sub: info?.cpu.arch, cores: info?.cpu.cores } }))} buildKey={`dev-${isMac}-${laptop}-${info?.memory.modules.length || 0}`} live={lv} height={520}>
               <div className="text-[12px] font-semibold uppercase tracking-wider text-muted">{isMac ? info?.board.system || tr("Mac") : laptop ? tr("Notebook") : tr("Computador")}</div>
@@ -280,9 +376,11 @@ export default function Hardware() {
               <Metric label={tr("Processador")} value={`${live?.load ?? '—'} %`} sub={[L?.cpuMHz ? fmtVal(L.cpuMHz, 'MHz') : '', live?.temps.cpu !== undefined ? `${Math.round(live.temps.cpu)} °C` : ''].filter(Boolean).join(' · ')} data={hist.cpu} color={C.cpu} />
               <Metric label={tr("Placa de vídeo")} value={L?.gpu.util !== undefined ? `${L.gpu.util} %` : '—'} sub={L?.gpu.temp !== undefined || L?.gpu.coreMHz ? [L?.gpu.coreMHz ? fmtVal(L.gpu.coreMHz, 'MHz') : '', L?.gpu.temp !== undefined ? `${Math.round(L.gpu.temp)} °C` : ''].filter(Boolean).join(' · ') : info?.gpus[0]?.name} data={hist.gpu} color={C.gpu} />
               <Metric label={tr("Memória")} value={`${live?.memory.pressure ?? '—'} %`} sub={live ? tr("{0} de {1}", fmtSize(live.memory.used, 'auto', 1), fmtSize(live.memory.total, 'auto', 0)) : ''} data={hist.mem} color={C.ram} />
-              <Metric label={tr("Energia")} value={watts !== undefined ? `${n(watts)} W` : '—'} sub={live?.battery ? tr("Bateria {0}%{1}", live.battery.percent, live.battery.charging ? ' · carregando' : '') : tr("Na tomada")} data={hist.pwr} color={C.pwr} />
+              <Metric label={tr("Energia")} value={watts !== undefined ? `${n(watts)} W` : '—'} sub={live?.battery ? tr("Bateria {0}%{1}", live.battery.percent, live.battery.charging ? ' · carregando' : '') : pwFromParts ? tr("Soma das peças que informam o consumo") : tr("Na tomada")} data={hist.pwr} color={C.pwr} extra={<PowerMini live={live} />} />
             </div>
           </div>
+          <OverviewDashboard live={live} info={info} />
+          </>
         )}
         {tab === 'cpu' && (
           <>
@@ -348,14 +446,16 @@ export default function Hardware() {
         {tab === 'storage' && <StorageTab live={live} stats={stats} />}
         {tab === 'power' && (
           <>
-            <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
+            <div className="grid gap-4 xl:grid-cols-[1fr_460px]">
               <Stage build={() => powerModel({ laptop })} buildKey={`power-${laptop}`} live={lv} />
               <div className="space-y-3">
-                <Metric label={L?.power.systemW !== undefined ? tr("Consumo do sistema") : tr("Potência da bateria")} value={watts !== undefined ? `${n(watts)} W` : '—'} data={hist.pwr} color={C.pwr} />
-                <Spec rows={[[tr("Carregador"), L?.power.adapterW ? `${L.power.adapterW} W` : live?.battery ? (live.battery.plugged ? 'conectado' : 'desconectado') : tr("fonte de alimentação")], [L?.power.batteryW !== undefined && L.power.batteryW < 0 ? tr("Saindo da bateria") : tr("Entrando na bateria"), L?.power.batteryW !== undefined ? `${n(Math.abs(L.power.batteryW))} W` : undefined], [tr("Tensão da bateria"), L?.power.voltage ? `${n(L.power.voltage, 2)} V` : undefined], [tr("Corrente"), L?.power.current !== undefined ? `${n(L.power.current, 2)} A` : undefined], [tr("Carga"), live?.battery ? `${live.battery.percent}%` : undefined], [tr("Capacidade máxima"), live?.batteryHealth?.maxCapacity !== undefined ? `${live.batteryHealth.maxCapacity}%` : undefined], [tr("Ciclos"), live?.batteryHealth?.cycles], [tr("Plano de energia"), L?.power.plan]]} />
+                <Metric label={pwFromParts ? tr("Consumo medido das peças") : L?.power.systemW !== undefined ? tr("Consumo do sistema") : tr("Potência da bateria")} value={watts !== undefined ? `${n(watts)} W` : '—'} sub={pwFromParts ? tr("A placa-mãe, os discos e as fans não informam o consumo e ficam fora da conta.") : undefined} data={hist.pwr} color={C.pwr} />
+                <PowerSpec live={live} rows={[[tr("Carregador"), L?.power.adapterW ? `${L.power.adapterW} W` : live?.battery ? (live.battery.plugged ? 'conectado' : 'desconectado') : tr("fonte de alimentação")], [L?.power.batteryW !== undefined && L.power.batteryW < 0 ? tr("Saindo da bateria") : tr("Entrando na bateria"), L?.power.batteryW !== undefined ? `${n(Math.abs(L.power.batteryW))} W` : undefined], [tr("Tensão da bateria"), L?.power.voltage ? `${n(L.power.voltage, 2)} V` : undefined], [tr("Corrente"), L?.power.current !== undefined ? `${n(L.power.current, 2)} A` : undefined], [tr("Carga"), live?.battery ? `${live.battery.percent}%` : undefined], [tr("Capacidade máxima"), live?.batteryHealth?.maxCapacity !== undefined ? `${live.batteryHealth.maxCapacity}%` : undefined], [tr("Ciclos"), live?.batteryHealth?.cycles], [tr("Plano de energia"), L?.power.plan]]} />
+                <EnergyBudgetCard />
               </div>
             </div>
-            <SensorTable live={live} stats={stats} kinds={['psu', 'battery', 'cpu', 'gpu']} title={tr("Consumo, tensões e correntes")} />
+            <EnergyDashboard live={live} info={info} />
+            <SensorTable live={live} stats={stats} kinds={['psu', 'battery', 'cpu', 'gpu']} title={tr("Consumo, tensões e correntes")} firstOpen="power" only={isEnergySensor} />
           </>
         )}
         {tab === 'sensors' && <SensorsTab live={live} stats={stats} />}

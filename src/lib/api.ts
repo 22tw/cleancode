@@ -37,6 +37,8 @@ export interface Settings {
   theme: 'system' | 'light' | 'dark'; accent: 'monarch' | 'green' | 'purple' | 'blue' | 'orange' | 'white'; units: string; decimals: number; displayMode: 'size' | 'alloc' | 'files' | 'pct';
   showFilesInTree: boolean; hideEmpty: boolean; boldLarge: boolean; sizeBars: boolean; compressedBlue: boolean;
   datesWithTime: boolean; showErrorsAfterScan: boolean; autoSaveHistory: boolean; alwaysAdmin: boolean;
+  /** energia: preço do kWh e meta de gasto por mês (0 = não informado) e o aviso da meta */
+  kwhPrice: number; energyBudget: number; notifyEnergy: boolean;
   staleMonths: number; sidebarCollapsed: boolean; silentUninstall: boolean; columns: string[]; recent: string[];
   treemap: { depth: number; showFiles: boolean; labels: boolean; hierarchy: boolean; freeSpace: boolean; cushion: boolean };
   runInBackground: boolean; startWithWindows: boolean; notifyEnabled: boolean; notifyDisk: boolean; notifyApps: boolean; notifyThresholdMB: number;
@@ -52,7 +54,9 @@ export interface FanCalib { sensor?: string; maxRpm?: number; points: [number, n
  *  precisa mudar para a curva recalcular; resp, segundos que a mudança precisa durar antes de valer. */
 export interface FanTune { up?: number; down?: number; hyst?: number; resp?: number }
 /** useCalib: usar a calibração do teste (false desliga; sem o campo, vale ligada) */
-export interface FanConfig { mode: 'auto' | 'fixed' | 'curve'; value?: number; source?: string; points?: [number, number][]; label?: string; pump?: boolean; calib?: FanCalib; tune?: FanTune; useCalib?: boolean }
+export interface FanConfig { mode: 'auto' | 'fixed' | 'curve'; value?: number; source?: string; points?: [number, number][]; label?: string; pump?: boolean; calib?: FanCalib; tune?: FanTune; useCalib?: boolean;
+  /** quantas fans estão ligadas nesta saída (hub ou cabo em Y) e a corrente da etiqueta de cada uma, em ampères (para estimar o consumo) */
+  count?: number; amps?: number }
 export interface FanControlInfo { id: string; name: string; hw: string; kind: 'board' | 'gpu' | 'cooler' | 'other'; pct?: number; rpm?: number; locked?: boolean; status?: { mode: 'fixed' | 'curve' | 'emergency'; pct: number | null; read?: number | null; error: string | null } }
 export interface FanTempSource { id: string; name: string; hw: string; kind: string; value: number }
 /** Outro programa que briga pelas ventoinhas (ver electron/platform/win32/fanRivals.ts). */
@@ -188,6 +192,10 @@ interface CC {
   perfTasks(): Promise<MaintenanceTask[]>;
   perfRunTasks(ids: string[]): Promise<{ id: string; ok: boolean; message: string }[]>;
   perfProcesses(): Promise<ProcInfo[]>;
+  /** programas abertos para o Monitor de hardware (leitura leve) */
+  procStats(): Promise<ProcInfo[]>;
+  /** energia gasta por dia (Wh), guardada pelo app; today é a data de hoje (AAAA-MM-DD) */
+  energyHistory(): Promise<{ days: Record<string, { wh: number; s: number; peak: number; peakAt: number }>; today: string; now?: number }>;
   perfKill(pids: number[]): Promise<number>;
   perfOpenStartupSettings(): Promise<boolean>;
   protectionScan(): Promise<ProtectionReport>;

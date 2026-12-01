@@ -11,6 +11,7 @@ import { FanWizard } from './FanWizard';
 import { FanHelp } from './FanHelp';
 import { setAlert, fanAlert } from '../lib/alerts';
 import { cc, FanConfig, FanControlInfo, FanRival, FanState, FanTempSource, FanTune } from '../lib/api';
+import { fanPower } from '../lib/fanPower';
 import { useApp } from '../lib/store';
 import { PageBody } from './common';
 import { Button, Select, cx } from '../components/ui';
@@ -400,6 +401,42 @@ export function ModeIcon({ mode, color }: { mode: Mode; color: string }) {
   );
 }
 /** Etiqueta do cartão: o desenho do modo, ou um texto quando a ventoinha tem um aviso (erro, proteção ou "Em breve"). */
+/** Consumo estimado de uma saída, em texto curto ("≈ 2,1 W" ou "≈ 1,5 a 3,6 W"). */
+function wattsText(fan: FanControlInfo, cfg?: FanConfig) {
+  const p = fanPower(fan, cfg); if (!p) return '';
+  const f = (v: number) => v.toLocaleString(LOCALE, { maximumFractionDigits: v < 10 ? 1 : 0 });
+  return p.hi - p.lo < 0.15 ? `≈ ${f((p.lo + p.hi) / 2)} W` : tr("≈ {0} a {1} W", f(p.lo), f(p.hi));
+}
+/** Quantas fans estão nesta saída e a corrente da etiqueta delas: usados para estimar o consumo (painel de energia). */
+function FanCountFields({ fan, cfg, onChange }: { fan: FanControlInfo; cfg?: FanConfig; onChange: (p: Partial<FanConfig>) => void }) {
+  const count = Math.max(1, Math.min(10, cfg?.count || 1));
+  const [amps, setAmps] = useState(cfg?.amps ? String(cfg.amps).replace('.', ',') : '');
+  useEffect(() => { setAmps(cfg?.amps ? String(cfg.amps).replace('.', ',') : ''); }, [fan.id, cfg?.amps]);
+  const saveAmps = () => { const v = parseFloat(amps.replace(',', '.')); onChange({ amps: isFinite(v) && v > 0 && v < 5 ? v : undefined }); };
+  const p = fanPower(fan, cfg);
+  return (
+    <div className="mt-3 flex flex-wrap items-end gap-x-5 gap-y-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2.5 text-[12.5px]">
+      <div>
+        <div className="mb-1 text-[11.5px] text-muted">{cfg?.pump ? tr("Bombas nesta saída") : tr("Fans nesta saída")}</div>
+        <div className="flex items-center gap-1">
+          <button type="button" disabled={count <= 1} onClick={() => onChange({ count: count - 1 })} className="grid h-7 w-7 place-items-center rounded-md border border-[var(--line)] hover:bg-[var(--hover)] disabled:opacity-40"><Minus size={13} /></button>
+          <span className="w-7 text-center text-[14px] font-semibold tabular-nums">{count}</span>
+          <button type="button" disabled={count >= 10} onClick={() => onChange({ count: count + 1 })} className="grid h-7 w-7 place-items-center rounded-md border border-[var(--line)] hover:bg-[var(--hover)] disabled:opacity-40"><Plus size={13} /></button>
+        </div>
+      </div>
+      <label className="block">
+        <span className="mb-1 block text-[11.5px] text-muted">{tr("Corrente da etiqueta (A)")}</span>
+        <input inputMode="decimal" value={amps} onChange={(e) => setAmps(e.target.value)} onBlur={saveAmps} onKeyDown={(e) => { if (e.key === 'Enter') saveAmps(); }} placeholder="0,20"
+          className="h-7 w-24 rounded-md border border-[var(--line)] bg-[var(--bg)] px-2 text-[13px] tabular-nums outline-none focus:border-[var(--accent)]" />
+      </label>
+      <div className="min-w-[200px] flex-1 text-[11.5px] leading-snug text-muted">
+        {p && fan.rpm ? tr("Consumo estimado agora: {0}.", wattsText(fan, cfg)) + ' ' : ''}
+        {cfg?.amps ? tr("A etiqueta informa {0} W por fan, no giro máximo.", (12 * cfg.amps).toLocaleString(LOCALE, { maximumFractionDigits: 2 })) : tr("A corrente aparece na etiqueta da fan, como \"12V 0.20A\". Sem ela, o CleanCode usa uma faixa típica.")}
+        {!p?.calibrated && fan.rpm ? ' ' + tr("Faça o teste desta saída para a estimativa seguir o giro real.") : ''}
+      </div>
+    </div>
+  );
+}
 function TileBadge({ fan, mode, s }: { fan: FanControlInfo; mode: Mode; s: ReturnType<typeof fanStatus> }) {
   // "Aplicando" não vira texto no cartão: o estado da ventoinha chega vazio por um instante em várias leituras, e o
   // texto ficava aparecendo e sumindo. Nesse caso, o cartão continua mostrando o desenho do modo.
@@ -454,6 +491,7 @@ function FanTile({ fan, cfg, active, onClick }: { fan: FanControlInfo; cfg?: Fan
       <div className="flex flex-col items-end gap-1 self-start">
         <TileBadge fan={fan} mode={mode} s={s} />
         <span className="text-[11px] tabular-nums text-muted">{fmt(fan.pct)}%</span>
+        {fan.kind !== 'gpu' && !!fan.rpm && <span className="text-[10.5px] tabular-nums text-muted" title={tr("Consumo estimado desta saída")}>{wattsText(fan, cfg)}{(cfg?.count || 1) > 1 ? ` · ${cfg!.count}×` : ''}</span>}
       </div>
     </button>
   );
@@ -536,6 +574,7 @@ function Editor({ fan, cfg, temps, onChange, live }: { fan: FanControlInfo; cfg?
             <div className={cx('mt-1.5 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[12.5px]', card && 'justify-center min-[1500px]:justify-start')}>
               <span><span className="text-[20px] font-semibold tabular-nums">{fmt(fan.rpm)}</span> <span className="text-muted">RPM</span></span>
               <span className="text-muted">{tr("{0}% da velocidade", fmt(fan.pct))}</span>
+              {fan.kind !== 'gpu' && <span className="text-muted" title={tr("Estimativa: a potência da etiqueta (ou uma faixa típica) vezes o cubo do giro em relação ao giro máximo do teste.")}>{fan.rpm ? tr("{0} estimados", wattsText(fan, cfg)) : tr("parada, sem consumo")}</span>}
             </div>
           </div>
           {!locked && <div className="flex flex-wrap items-center gap-2">
@@ -548,6 +587,7 @@ function Editor({ fan, cfg, temps, onChange, live }: { fan: FanControlInfo; cfg?
             <Button variant="outline" icon={testing ? <Loader2 size={14} className="animate-spin" /> : <FlaskConical size={14} />} disabled={testing} onClick={runTest}>{tr("Testar")}</Button>
           </div>}
         </div>
+        {fan.kind !== 'gpu' && <FanCountFields fan={fan} cfg={cfg} onChange={onChange} />}
 
         {locked ? (
           <div className="mt-4 flex items-start gap-3 rounded-xl border border-[var(--line)] p-4 text-[13px]" style={{ background: `linear-gradient(135deg, color-mix(in srgb, ${ACC2} 12%, var(--surface)), var(--surface) 70%)` }}>

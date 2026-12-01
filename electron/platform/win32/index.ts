@@ -10,10 +10,11 @@ import { driveHardware } from './hardware';
 import { metrics } from './metrics';
 import { junk } from './junk';
 import { perf } from './perf';
+import { procStats } from './procstat';
 import { repairs } from './repairs';
 import { game } from './game';
 import { protection } from './protection';
-import { setLoginTask, getLoginTask, runElevatedTask, isAdminAccount } from './loginTask';
+import { setLoginTask, getLoginTask, runElevatedTask, isAdminAccount, ensureTestAdminTask } from './loginTask';
 import { t } from '../../i18n';
 
 // ---------- registro ----------
@@ -347,12 +348,19 @@ const win32: SystemApi = {
   canElevate: true,
   isAdminAccount,
 
+  ensureTestAdminTask,
+  procStats,
   relaunchAsAdmin(extra) {
-    const args = [...process.argv.slice(1), ...extra].filter((a) => a !== '--cc-elevated');
+    // no app de teste, o "." vira o caminho completo da pasta: com a permissão de administrador, o Windows abre o programa
+    // na pasta System32, e o "." apontaria para lá
+    const dev = !app.isPackaged;
+    const args = [...process.argv.slice(1), ...extra].filter((a) => a !== '--cc-elevated' && a !== '--cc-restart').map((a) => (dev && (a === '.' || a === './') ? app.getAppPath() : a));
     // com a tarefa de administrador do login, abre por ela, sem a janela de permissão do Windows (ver loginTask.ts)
-    if (runElevatedTask(args.filter((a) => a !== '--hidden'))) { app.exit(0); return; }
+    // (com um perfil de teste separado, a tarefa abriria o perfil padrão; por isso, nesse caso, o Windows pergunta)
+    if (!(dev && process.env.CLEANCODE_PROFILE) && runElevatedTask(args.filter((a) => a !== '--hidden'))) { app.exit(0); return; }
     const argList = [...args, '--cc-elevated'].map((a) => `'${a.replace(/'/g, "''")}'`).join(',');
-    const cmd = `Start-Process -FilePath '${process.execPath.replace(/'/g, "''")}' -Verb RunAs` + (argList ? ` -ArgumentList ${argList}` : '');
+    const wd = dev ? app.getAppPath() : path.dirname(process.execPath);
+    const cmd = `Start-Process -FilePath '${process.execPath.replace(/'/g, "''")}' -Verb RunAs -WorkingDirectory '${wd.replace(/'/g, "''")}'` + (argList ? ` -ArgumentList ${argList}` : '');
     execFile('powershell.exe', ['-NoProfile', '-Command', cmd], { windowsHide: true }, (err) => {
       if (!err) app.exit(0);
     });

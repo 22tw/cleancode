@@ -109,7 +109,7 @@ export interface MonitorEvent {
   /** app recém-instalado: o clique abre o dossiê dele (key = caminho do .app ou chave do registro) */
   app?: { key: string; name: string };
   /** animação do ícone da notificação; sem ela, vale a do tipo (disk, app, repair; update vira download) */
-  icon?: 'disk' | 'app' | 'download' | 'repair' | 'memory' | 'fans';
+  icon?: 'disk' | 'app' | 'download' | 'repair' | 'memory' | 'fans' | 'energy';
 }
 
 // ---------- proteção ----------
@@ -265,7 +265,9 @@ export interface FanCalib { sensor?: string; maxRpm?: number; points: [number, n
  *  precisa mudar para a curva recalcular; resp, segundos que a mudança precisa durar antes de valer. */
 export interface FanTune { up?: number; down?: number; hyst?: number; resp?: number }
 /** useCalib: usar a calibração do teste (false desliga; sem o campo, vale ligada) */
-export interface FanConfig { mode: 'auto' | 'fixed' | 'curve'; value?: number; source?: string; points?: [number, number][]; label?: string; pump?: boolean; calib?: FanCalib; tune?: FanTune; useCalib?: boolean }
+export interface FanConfig { mode: 'auto' | 'fixed' | 'curve'; value?: number; source?: string; points?: [number, number][]; label?: string; pump?: boolean; calib?: FanCalib; tune?: FanTune; useCalib?: boolean;
+  /** quantas fans estão ligadas nesta saída (hub ou cabo em Y) e a corrente da etiqueta de cada uma, em ampères (para estimar o consumo) */
+  count?: number; amps?: number }
 export interface FanControlInfo {
   id: string; name: string; hw: string; kind: 'board' | 'gpu' | 'cooler' | 'other'; pct?: number; rpm?: number; locked?: boolean;
   /** o que a tarefa de administrador aplicou: modo, porcentagem e erro (notfound, nosource ou error: mensagem) */
@@ -364,6 +366,10 @@ export interface SystemApi {
   canElevate: boolean;
   /** a conta do Windows é de administrador (Windows) */
   isAdminAccount?(): boolean;
+  /** app de teste aberto como administrador: cria a tarefa que reabre o teste elevado sem a pergunta do Windows */
+  ensureTestAdminTask?(): void;
+  /** programas abertos com o uso do processador e da memória, numa leitura leve (sem abrir outros programas) */
+  procStats?(): Promise<ProcInfo[]>;
   relaunchAsAdmin(args: string[]): void;
   /** opções da janela principal ligadas à barra de título do SO */
   windowChrome(c: { color: string; symbolColor: string }): Partial<Electron.BrowserWindowConstructorOptions>;

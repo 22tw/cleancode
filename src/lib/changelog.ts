@@ -5,6 +5,33 @@ export interface Release { version: string; date: string; headline: string; grou
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.4.52', date: '2026-12-01', headline: 'Painel de energia, meta de gasto por mês e um Monitor de hardware mais completo',
+    groups: [
+      { title: 'Painel de energia', icon: 'sparkles', items: [
+        'O Monitor de hardware ganhou um painel de energia na aba Energia. Ele mostra o consumo de agora, a média, o pico, o menor valor e um gráfico do consumo ao longo do tempo.',
+        'O painel mostra os apps que mais consomem energia agora e os que mais gastaram desde que você abriu a tela. O Windows não mede os watts de cada app; por isso, esse valor é uma estimativa, feita pelo uso do processador e da placa de vídeo de cada app.',
+        'O CleanCode passa a guardar a energia gasta em cada dia, enquanto está aberto, mesmo minimizado na bandeja. O total de hoje, do mês e dos últimos 30 dias não zera ao fechar o app nem ao atualizar. No Windows, isso precisa do monitoramento avançado.',
+        'Você pode informar o preço do kWh da sua conta de luz e uma meta de gasto por mês. Uma barra mostra quanto da meta o mês já usou, e o CleanCode avisa quando o gasto chega a 80% e quando passa da meta.',
+        'A Visão geral do app ganhou um card de energia, com o gasto de hoje, o do mês, o custo e a barra da meta.',
+        'A placa-mãe, as memórias, os discos, as fans e a própria fonte não informam o consumo. Um card novo estima o consumo dessas peças com faixas típicas e mostra uma estimativa do total na tomada, separada do valor medido.',
+      ] },
+      { title: 'Monitor de hardware', icon: 'chip', items: [
+        'A Visão geral do Monitor de hardware ganhou cards abaixo do 3D. Eles mostram as temperaturas, o consumo, as fans, a memória da placa de vídeo, o tempo ligado, a carga de cada núcleo e os apps que mais usam o processador, a memória e a placa de vídeo.',
+        'As tabelas de sensores agora abrem e fecham por grupo. Só o primeiro grupo começa aberto, e o app lembra os grupos que você deixou abertos.',
+        'A aba Energia agora mostra só os sensores de energia: consumo, tensões, correntes e energia gasta.',
+        'No Windows, o consumo total agora aparece como a soma das peças que informam o consumo, com a conta escrita. Os núcleos do processador aparecem como parte do pacote do processador, para não serem contados duas vezes.',
+        'O Monitor de hardware agora lê a lista de programas direto do Windows, sem abrir o PowerShell. Assim, a leitura ficou muito mais leve.',
+      ] },
+      { title: 'Airflow Control', icon: 'panel', items: [
+        'Cada saída de fan ganhou um campo para a quantidade de fans ligadas nela, para quem usa hub ou cabo em Y, e outro para a corrente que vem na etiqueta da fan.',
+        'Com esses dados, o CleanCode estima o consumo de cada saída de acordo com o giro dela, e esse valor entra na estimativa do total na tomada.',
+      ] },
+      { title: 'Atualizações no Windows', icon: 'download', items: [
+        'A janela de instalação das atualizações no Windows não trava mais. Ela mostra quatro etapas: fechar o CleanCode, remover a versão anterior, copiar a versão nova, com a porcentagem, e reabrir o CleanCode.',
+      ] },
+    ],
+  },
+  {
     version: '1.4.51', date: '2026-11-30', headline: 'Correções internas',
     groups: [
       { title: 'Correções', icon: 'wrench', items: [

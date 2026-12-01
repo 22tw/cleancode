@@ -33,6 +33,8 @@ contextBridge.exposeInMainWorld('cc', {
   perfTasks: () => inv('perf:tasks'),
   perfRunTasks: (ids: string[]) => inv('perf:runTasks', ids),
   perfProcesses: () => inv('perf:processes'),
+  procStats: () => inv('hw:procs'),
+  energyHistory: () => inv('energy:history'),
   perfKill: (pids: number[]) => inv('perf:kill', pids),
   perfOpenStartupSettings: () => inv('perf:openStartupSettings'),
   protectionScan: () => inv('protection:scan'),

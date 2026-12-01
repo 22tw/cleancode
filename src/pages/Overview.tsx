@@ -14,6 +14,7 @@ import { StorageMapCard } from '../components/StorageMap';
 import { HardwareSummary } from '../components/HardwareSummary';
 import { AppIcon, cancelPrefetch, openUninstaller, prefetchDossier, RecentInstalls, useApps } from './appsShared';
 import { t } from '../lib/i18n';
+import { EnergySummary } from './hwDash';
 
 const DAY = 86400000;
 
@@ -116,6 +117,9 @@ export default function Overview() {
 
       {/* Resumo do hardware e das fans, com atalhos para o Monitor de hardware e o Airflow Control */}
       <HardwareSummary />
+
+      {/* Energia: hoje, o mês, o custo e a meta (ver EnergySummary em hwDash.tsx) */}
+      <EnergySummary />
 
       {/* KPIs */}
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">

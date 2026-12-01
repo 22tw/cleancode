@@ -14,6 +14,7 @@ import path from 'path';
 import fs from 'fs';
 import zlib from 'zlib';
 import { system, drives, isAdmin, isMac } from './platform';
+import { startEnergy } from './energy';
 import { setupFdaAssistant } from './fdaAssistant';
 import * as AppData from './appdata';
 import type { AppEntry } from './platform';
@@ -56,6 +57,8 @@ const DEFAULTS = {
   treemap: { depth: 4, showFiles: false, labels: true, hierarchy: true, freeSpace: false, cushion: true },
   // segundo plano e notificações
   runInBackground: true, startWithWindows: process.platform === 'win32', notifyEnabled: true, notifyDisk: true, notifyApps: true, notifyThresholdMB: 1024,
+  // energia: preço do kWh e meta de gasto por mês (no dinheiro do idioma do app); 0 = não informado
+  kwhPrice: 0, energyBudget: 0, notifyEnergy: true,
   // atualizações (pasta com latest.yml + instalador, ou URL)
   updateSource: DEFAULT_UPDATE_SOURCE, autoCheckUpdates: true, autoInstallUpdates: true,
   // reparos: avisar quando aparecer item quebrado; ids já avisados
@@ -130,12 +133,13 @@ function pathFromArgv(argv: string[]): string | null {
     if (a.startsWith('-')) continue;
     const p = a.replace(/^"|"$/g, '');
     if (/^[a-zA-Z]:\\?$/.test(p)) return p.slice(0, 2) + '\\';
+    if (!app.isPackaged && path.resolve(p).toLowerCase() === app.getAppPath().toLowerCase()) continue;
     try { if (path.isAbsolute(p) && fs.statSync(p).isDirectory()) return p; } catch { /* */ }
   }
   return null;
 }
 if (!app.requestSingleInstanceLock()) app.quit();
-else if (system.canElevate && settings.alwaysAdmin && !adminTurnedOn && !isAdmin() && !process.argv.includes('--cc-elevated') && app.isPackaged) {
+else if (system.canElevate && settings.alwaysAdmin && !adminTurnedOn && !isAdmin() && !process.argv.includes('--cc-elevated') && (app.isPackaged || !isDev)) {
   // solta a trava da janela única para o app aberto como administrador conseguir pegá-la
   app.releaseSingleInstanceLock();
   relaunchAsAdmin();
@@ -143,6 +147,11 @@ else if (system.canElevate && settings.alwaysAdmin && !adminTurnedOn && !isAdmin
 let mainWin: BrowserWindow | null = null;
 const windows = new Set<BrowserWindow>();
 app.on('second-instance', (_e, argv) => {
+  if (!app.isPackaged && argv.includes('--cc-restart')) {
+    app.relaunch({ args: process.argv.slice(1).filter((a) => a !== '--cc-restart' && a !== '--hidden') });
+    app.exit(0);
+    return;
+  }
   const p = pathFromArgv(argv);
   showMain();
   if (p && mainWin) mainWin.webContents.send('open-path', p);
@@ -358,6 +367,8 @@ ipcMain.handle('perf:runTasks', async (_e, ids: string[]) => {
   return r;
 });
 ipcMain.handle('perf:processes', () => system.perf.processes());
+// leitura leve dos programas para o Monitor de hardware (no Windows, direto do sistema, sem o PowerShell)
+ipcMain.handle('hw:procs', () => (system.procStats ? system.procStats() : system.perf.processes()));
 ipcMain.handle('perf:kill', async (_e, pids: number[]) => {
   // só encerra processos que aparecem na lista atual (do próprio usuário)
   const allowed = new Set((await system.perf.processes()).map((p) => p.pid));
@@ -525,7 +536,8 @@ ipcMain.handle('panel:openMain', (_e, page?: string) => {
   return true;
 });
 function applyLoginItem() {
-  if (!app.isPackaged) return; // em desenvolvimento registraria o electron.exe
+  // app de teste aberto como administrador: só a tarefa dele, que reabre o teste elevado sem a pergunta do Windows
+  if (!app.isPackaged) { if (settings.alwaysAdmin && isAdmin() && !isDev) system.ensureTestAdminTask?.(); return; }
   // com "Sempre abrir como administrador", a tarefa do login já abre o app elevado (ver loginTask.ts)
   system.loginItem.set(!!settings.startWithWindows, !!settings.alwaysAdmin && isAdmin());
 }
@@ -818,6 +830,12 @@ function checkUpdatesSoon(delay = 0) {
   setTimeout(() => runUpdateCheck(true), delay);
 }
 app.whenReady().then(() => {
+  // energia gasta por dia, contada em segundo plano e guardada em energia.json (ver energy.ts); avisa quando o gasto do mês
+  // chega a 80% e a 100% da meta
+  startEnergy({
+    cfg: () => ({ price: Number(settings.kwhPrice) || 0, budget: Number(settings.energyBudget) || 0, notify: settings.notifyEnergy !== false }),
+    notify: (title, detail) => showNotification({ kind: 'update', icon: 'energy', page: 'hardware', title, detail, drive: '', amount: 0 } as MonitorEvent),
+  });
   // a rede demora alguns segundos para voltar depois do repouso
   powerMonitor.on('resume', () => { lastUpdateCheck = 0; checkUpdatesSoon(8000); });
   powerMonitor.on('unlock-screen', () => checkUpdatesSoon(3000));

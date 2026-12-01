@@ -19,20 +19,25 @@ import path from 'path';
 
 const ARGS = ['--hidden'];
 
-/** Nome da tarefa. Cada usuário do Windows tem a sua, porque os nomes das tarefas valem para o computador inteiro. */
+/** Nome da tarefa. Cada usuário do Windows tem a sua, porque os nomes das tarefas valem para o computador inteiro.
+ *  O app de teste (o Electron da pasta do projeto) tem uma tarefa separada, que nunca abre o app instalado. */
 function taskName(): string {
   const user = (process.env.USERNAME || os.userInfo().username || 'usuario').replace(/[^A-Za-z0-9._-]/g, '_');
-  return `CleanCodeLogin-${user}`;
+  return app.isPackaged ? `CleanCodeLogin-${user}` : `CleanCodeTeste-${user}`;
 }
 
 const xmlEsc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-function taskXml(elevated: boolean): string {
+function taskXml(elevated: boolean, test = false): string {
   const user = xmlEsc(`${process.env.USERDOMAIN || os.hostname()}\\${process.env.USERNAME || os.userInfo().username}`);
+  // a tarefa do app de teste não roda no login: ela só existe para abrir o teste como administrador sem a pergunta do Windows
+  const triggers = test ? '<Triggers/>' : `<Triggers><LogonTrigger><Enabled>true</Enabled><UserId>${user}</UserId></LogonTrigger></Triggers>`;
+  const args = test ? `"${app.getAppPath()}"` : ARGS.join(' ');
+  const workdir = test ? `<WorkingDirectory>${xmlEsc(app.getAppPath())}</WorkingDirectory>` : '';
   return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo><Description>Abre o CleanCode minimizado na bandeja quando você entra no Windows.</Description></RegistrationInfo>
-  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>${user}</UserId></LogonTrigger></Triggers>
+  ${triggers}
   <Principals><Principal id="Author"><UserId>${user}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>${elevated ? 'HighestAvailable' : 'LeastPrivilege'}</RunLevel></Principal></Principals>
   <Settings>
     <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
@@ -47,7 +52,7 @@ function taskXml(elevated: boolean): string {
     <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
     <Priority>4</Priority>
   </Settings>
-  <Actions Context="Author"><Exec><Command>${xmlEsc(process.execPath)}</Command><Arguments>${ARGS.join(' ')}</Arguments></Exec></Actions>
+  <Actions Context="Author"><Exec><Command>${xmlEsc(process.execPath)}</Command><Arguments>${xmlEsc(args)}</Arguments>${workdir}</Exec></Actions>
 </Task>
 `;
 }
@@ -116,6 +121,17 @@ export function runElevatedTask(args: string[]): boolean {
     try { fs.unlinkSync(launchFile()); } catch { /* */ }
     return false;
   }
+}
+
+/** App de teste aberto como administrador: cria (ou atualiza) a tarefa de administrador dele. Assim, nas próximas vezes, o
+ *  teste abre como administrador direto, sem a pergunta do Windows, como o app instalado. */
+export function ensureTestAdminTask(): void {
+  if (app.isPackaged) return;
+  const file = path.join(os.tmpdir(), `cleancode-teste-${process.pid}.xml`);
+  try {
+    fs.writeFileSync(file, '\ufeff' + taskXml(true, true), 'utf16le');
+    execFile('schtasks.exe', ['/Create', '/TN', taskName(), '/XML', file, '/F'], { windowsHide: true, timeout: 15000 }, () => { try { fs.unlinkSync(file); } catch { /* */ } });
+  } catch { try { fs.unlinkSync(file); } catch { /* */ } }
 }
 
 /** Esta conta do Windows é de administrador? (mesmo com o app aberto sem a permissão, o grupo aparece na lista) */
