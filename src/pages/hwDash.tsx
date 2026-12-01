@@ -15,6 +15,7 @@ import { fmtSize } from '../lib/format';
 import { cx } from '../components/ui';
 import { useApp } from '../lib/store';
 import { fanPower } from '../lib/fanPower';
+import { Shell } from '../components/HardwareSummary';
 import { t as tr, LOCALE } from '../lib/i18n';
 
 type Sensor = NonNullable<NonNullable<HardwareLive['live']>['sensors']>[number];
@@ -328,7 +329,7 @@ export function EnergyDashboard({ live, info }: { live: HardwareLive | null; inf
 }
 
 /** Energia guardada pelo app (por dia), lida a cada 30 segundos. */
-interface EnergyHist { days: { key: string; wh: number; s: number; peak: number }[]; todayWh: number; monthWh: number; monthDays: number }
+interface EnergyHist { days: { key: string; wh: number; s: number; peak: number }[]; todayWh: number; monthWh: number; monthDays: number; today: string; now?: number }
 function useEnergyHistory() {
   const [h, setH] = useState<EnergyHist | null>(null);
   useEffect(() => {
@@ -338,9 +339,9 @@ function useEnergyHistory() {
       const month = r.today.slice(0, 7);
       const days = Object.entries(r.days).map(([key, d]) => ({ key, wh: d.wh, s: d.s, peak: d.peak })).sort((a, b) => a.key.localeCompare(b.key));
       const inMonth = days.filter((d) => d.key.startsWith(month));
-      setH({ days, todayWh: r.days[r.today]?.wh ?? 0, monthWh: inMonth.reduce((a, d) => a + d.wh, 0), monthDays: inMonth.length });
+      setH({ days, todayWh: r.days[r.today]?.wh ?? 0, monthWh: inMonth.reduce((a, d) => a + d.wh, 0), monthDays: inMonth.length, today: r.today, now: r.now });
     }).catch(() => {});
-    load(); const t = setInterval(load, 30000);
+    load(); const t = setInterval(load, 10000);
     return () => { alive = false; clearInterval(t); };
   }, []);
   return h;
@@ -439,33 +440,47 @@ export function EnergyBudgetCard() {
   );
 }
 
-/** Resumo da energia para a Visão geral do app: hoje, o mês, o custo e a barra da meta. */
+/** Resumo da energia para a Visão geral do app: agora, hoje, ontem, o mês, o custo e a barra da meta. */
 export function EnergySummary() {
   const { settings, go } = useApp();
   const hist = useEnergyHistory();
   const p = settings?.kwhPrice || 0, b = settings?.energyBudget || 0;
   const cost = (wh: number) => (p > 0 ? money((wh / 1000) * p) : undefined);
+  const day = (k: string) => hist?.days.find((d) => d.key === k);
+  const yKey = (() => { const d = new Date(); d.setDate(d.getDate() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
+  const today = hist ? day(hist.today) : undefined, yest = day(yKey);
+  const tile = (label: string, value: string, lines: (string | undefined)[]) => (
+    <div className="rounded-lg border border-[var(--line)] bg-[color-mix(in_srgb,var(--surface-2)_70%,transparent)] px-3 py-2.5">
+      <div className="text-[11.5px] text-muted">{label}</div>
+      <div className="text-[19px] font-semibold tabular-nums leading-tight">{value}</div>
+      {lines.filter(Boolean).map((l) => <div key={l} className="text-[11px] leading-snug text-muted">{l}</div>)}
+    </div>
+  );
   return (
-    <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4">
-      <div className="mb-3 flex items-center gap-2">
-        <Zap size={16} className="text-[var(--accent)]" />
-        <span className="flex-1 text-[14px] font-semibold">{tr("Energia")}</span>
-        <button type="button" onClick={() => openEnergyTab(go)} className="rounded-lg px-2.5 py-1 text-[12px] font-medium text-[var(--accent)] hover:bg-[var(--hover)]">{tr("Abrir o painel de energia")} →</button>
+    <div className="mb-5">
+      <div className="mb-2.5 flex items-baseline justify-between">
+        <h2 className="flex items-center gap-2 text-[15px] font-semibold"><Zap size={16} className="text-accent" />{tr("Energia")}</h2>
+        <span className="text-[12px] text-muted">{tr("Conta enquanto o CleanCode está aberto, mesmo na bandeja.")}</span>
       </div>
-      {!hist || !hist.days.length ? (
-        <p className="text-[12.5px] leading-relaxed text-muted">{tr("O CleanCode ainda não registrou o consumo. Ele conta a energia enquanto está aberto, mesmo na bandeja. No Windows, isso precisa do monitoramento avançado do Monitor de hardware.")}</p>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-[1fr_1fr_2fr]">
-          <div><div className="text-[11.5px] text-muted">{tr("Hoje")}</div><div className="text-[20px] font-semibold tabular-nums">{whText(hist.todayWh)}</div><div className="text-[11.5px] text-muted">{cost(hist.todayWh) ?? '—'}</div></div>
-          <div><div className="text-[11.5px] text-muted">{tr("Este mês")}</div><div className="text-[20px] font-semibold tabular-nums">{whText(hist.monthWh)}</div><div className="text-[11.5px] text-muted">{cost(hist.monthWh) ?? '—'}</div></div>
-          <div className="min-w-0">
-            <div className="mb-1 text-[11.5px] text-muted">{tr("Meta do mês")}</div>
+      <Shell onOpen={() => openEnergyTab(go)} icon={<Zap size={20} />} title={tr("Consumo de energia")}
+        sub={p > 0 ? tr("Preço do kWh: {0}", money(p)) : tr("Informe o preço do kWh no painel de energia para ver o custo.")} action={tr("Abrir o painel de energia")}>
+        {!hist || !hist.days.length ? (
+          <p className="text-[12.5px] leading-relaxed text-muted">{tr("O CleanCode ainda não registrou o consumo. Ele conta a energia enquanto está aberto, mesmo na bandeja. No Windows, isso precisa do monitoramento avançado do Monitor de hardware.")}</p>
+        ) : (<>
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+            {tile(tr("Agora"), hist.now !== undefined ? `${num(hist.now)} W` : '—', [hist.now !== undefined && p > 0 ? tr("{0} por hora neste ritmo", money((hist.now / 1000) * p)) : tr("Consumo medido das peças")])}
+            {tile(tr("Hoje"), whText(hist.todayWh), [cost(hist.todayWh), today?.peak ? tr("Pico de {0} W", num(today.peak)) : undefined])}
+            {tile(tr("Ontem"), yest ? whText(yest.wh) : '—', [yest ? cost(yest.wh) : tr("Sem registro"), yest ? tr("Em {0} de registro", dur(yest.s)) : undefined])}
+            {tile(tr("Este mês"), whText(hist.monthWh), [cost(hist.monthWh), hist.monthDays ? tr("Média de {0} por dia", whText(hist.monthWh / hist.monthDays)) : undefined])}
+          </div>
+          <div className="rounded-lg border border-[var(--line)] bg-[color-mix(in_srgb,var(--surface-2)_70%,transparent)] px-3 py-2.5">
+            <div className="mb-1.5 text-[11.5px] text-muted">{tr("Meta do mês")}</div>
             {p > 0 && b > 0 ? <BudgetBar hist={hist} price={p} budget={b} /> : (
               <p className="text-[12px] leading-snug text-muted">{tr("Informe o preço do kWh e uma meta de gasto no painel de energia. Assim, você acompanha o custo e recebe um aviso antes de passar da meta.")}</p>
             )}
           </div>
-        </div>
-      )}
+        </>)}
+      </Shell>
     </div>
   );
 }

@@ -79,19 +79,23 @@ const realSpin = (rpm: number) => spinner(rpm, Infinity, 1, Math.PI * 2);
 export function techBackground(g: CanvasRenderingContext2D, W: number, H: number, t: number, rgb: string, cx: number, cy: number) {
   const edge = (x: number) => Math.max(0, Math.min(1, x / (W * 0.12), (W - x) / (W * 0.12)));
   g.save(); g.globalCompositeOperation = 'lighter';
-  // 1. malha de pontos em ondas, com as fileiras de trás menores e mais apagadas
-  const rows = 14, step = 11;
+  // 1. malha de pontos em ondas, com as fileiras de trás menores e mais apagadas. Os pontos são agrupados em 16 tons de
+  // transparência e cada grupo é pintado de uma vez: antes, eram cerca de 1.700 pinturas por quadro, uma por ponto, e o
+  // fundo deixava a rolagem da tela travada
+  const rows = 14, step = 11, LV = 16;
+  const paths: Path2D[] = Array.from({ length: LV }, () => new Path2D());
   for (let j = 0; j < rows; j++) {
-    const depth = 0.35 + (0.65 * j) / (rows - 1), y0 = H * 0.06 + j * ((H * 0.98) / rows);
+    const depth = 0.35 + (0.65 * j) / (rows - 1), y0 = H * 0.06 + j * ((H * 0.98) / rows), dx = Math.sin(t * 0.3 + j) * 6;
     for (let x = 0; x <= W; x += step) {
       const wv = Math.sin(x * 0.011 + t * 0.9 + j * 0.55) * 9 + Math.sin(x * 0.027 - t * 1.4 + j * 1.3) * 4;
       const lift = (wv + 13) / 26;
       const a = Math.min(0.95, edge(x) * depth * (0.35 + 0.75 * lift));
       if (a < 0.02) continue;
-      g.fillStyle = `rgba(${rgb},${a.toFixed(3)})`;
-      g.beginPath(); g.arc(x + Math.sin(t * 0.3 + j) * 6, y0 + wv * depth, 0.5 + 1.1 * lift * depth, 0, Math.PI * 2); g.fill();
+      const p = paths[Math.min(LV - 1, Math.round(a * (LV - 1)))], px = x + dx, py = y0 + wv * depth, r = 0.5 + 1.1 * lift * depth;
+      p.moveTo(px + r, py); p.arc(px, py, r, 0, Math.PI * 2);
     }
   }
+  for (let k = 1; k < LV; k++) { g.fillStyle = `rgba(${rgb},${(k / (LV - 1)).toFixed(3)})`; g.fill(paths[k]); }
   g.restore();
 }
 // cor de destaque do tema em "r,g,b", lida do próprio elemento
@@ -137,10 +141,11 @@ export function GpuHero({ card, rpm, height = 190, whole = false, align = 'cente
       const frame = (now: number) => {
         if (!alive) return;
         raf = requestAnimationFrame(frame);
-        const dt = Math.min(0.1, (now - last) / 1000); last = now;
-        const { angle, spread } = spin(rpmRef.current, dt);
+        last = now;
         const dd = visible && !paused() ? due(gate, now) : 0;
         if (!dd) return;
+        // o giro anda pelo tempo desde o último desenho (ver due em lib/pause.ts)
+        const { angle, spread } = spin(rpmRef.current, dd);
         const dpr = Math.min(2, devicePixelRatio), W = cv.clientWidth, H = cv.clientHeight;
         if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
         g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);

@@ -21,25 +21,36 @@ function bladePath(g: CanvasRenderingContext2D, rh: number, rt: number) {
   g.closePath();
 }
 
-/** Desenha uma ventoinha com o canto de cima à esquerda em (x, y) e lado S. on: 0 (apagada) a 1 (acesa). */
-export function drawFan(g: CanvasRenderingContext2D, x: number, y: number, S: number, angle: number, spread: number, on: number, rgb: string, t: number, leds: 'sides' | 'topBottom' = 'sides', frame: [string, string] = ['#f1f3f5', '#d2d6db']) {
-  const cx = x + S / 2, cy = y + S / 2, R = S * 0.435, rh = S * 0.155, rt = S * 0.425;
-  g.save();
+// ---------- camadas guardadas ----------
+// Redesenhar a moldura, os LEDs e as nove pás (doze vezes, para o borrão) a cada quadro pesava demais: no Airflow, as três
+// ventoinhas grandes ocupavam a linha de execução da tela e a rolagem perdia quadros. Agora, as partes paradas (moldura,
+// furos, LEDs e abertura) e o conjunto das pás viram imagens guardadas, refeitas só quando o tamanho, a cor ou o brilho
+// dos LEDs mudam. A cada quadro, o app só cola a imagem da moldura e gira a imagem das pás, o que a placa de vídeo faz rápido.
+type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+const PAD = 0.06; // margem para o brilho dos LEDs, que passa um pouco da moldura
+const layers = new Map<string, OffscreenCanvas>();
+function layer(key: string, size: number, paint: (c: OffscreenCanvasRenderingContext2D) => void) {
+  let c = layers.get(key);
+  if (!c) { if (layers.size > 80) layers.clear(); c = new OffscreenCanvas(size, size); paint(c.getContext('2d')!); layers.set(key, c); }
+  return c;
+}
+/** Moldura, furos, faixas de LED e abertura, com o canto de cima à esquerda em (0, 0). */
+function paintBase(g: Ctx, S: number, on: number, rgb: string, leds: 'sides' | 'topBottom', frame: [string, string]) {
+  const cx = S / 2, cy = S / 2, R = S * 0.435, rh = S * 0.155;
   // moldura
-  const fr = g.createLinearGradient(x, y, x + S, y + S); fr.addColorStop(0, frame[0]); fr.addColorStop(1, frame[1]);
-  g.fillStyle = fr; g.beginPath(); g.roundRect(x, y, S, S, S * 0.035); g.fill();
+  const fr = g.createLinearGradient(0, 0, S, S); fr.addColorStop(0, frame[0]); fr.addColorStop(1, frame[1]);
+  g.fillStyle = fr; g.beginPath(); g.roundRect(0, 0, S, S, S * 0.035); g.fill();
   g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = Math.max(1, S * 0.004); g.stroke();
   // furos dos parafusos
   g.fillStyle = '#2a2d31';
-  for (const [px, py] of [[0.075, 0.075], [0.925, 0.075], [0.075, 0.925], [0.925, 0.925]]) { g.beginPath(); g.roundRect(x + px * S - S * 0.022, y + py * S - S * 0.018, S * 0.044, S * 0.036, S * 0.01); g.fill(); }
+  for (const [px, py] of [[0.075, 0.075], [0.925, 0.075], [0.075, 0.925], [0.925, 0.925]]) { g.beginPath(); g.roundRect(px * S - S * 0.022, py * S - S * 0.018, S * 0.044, S * 0.036, S * 0.01); g.fill(); }
   // faixas de LED em dois lados opostos, ligadas às diagonais dos cantos. Nos outros dois lados (onde uma ventoinha
   // encosta na outra) não existe LED. sides: esquerda e direita (ventoinha em pé); topBottom: em cima e embaixo (deitada)
   const runs: [number, number][][] = leds === 'sides'
     ? [[[0.25, 0.035], [0.035, 0.25], [0.035, 0.75], [0.25, 0.965]], [[0.75, 0.035], [0.965, 0.25], [0.965, 0.75], [0.75, 0.965]]]
     : [[[0.035, 0.25], [0.25, 0.035], [0.75, 0.035], [0.965, 0.25]], [[0.035, 0.75], [0.25, 0.965], [0.75, 0.965], [0.965, 0.75]]];
-  g.beginPath(); for (const run of runs) run.forEach(([a, b], i) => (i ? g.lineTo(x + a * S, y + b * S) : g.moveTo(x + a * S, y + b * S)));
-  g.lineCap = 'round';
-  g.lineJoin = 'round'; g.lineWidth = S * 0.013;
+  g.beginPath(); for (const run of runs) run.forEach(([a, b], i) => (i ? g.lineTo(a * S, b * S) : g.moveTo(a * S, b * S)));
+  g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = S * 0.013;
   g.strokeStyle = 'rgba(150,156,164,.55)'; g.shadowBlur = 0; g.stroke();
   if (on > 0.01) { g.strokeStyle = lit(on, '', rgb); g.shadowColor = `rgba(${rgb},${on})`; g.shadowBlur = S * 0.05; g.stroke(); }
   g.shadowBlur = 0;
@@ -54,20 +65,35 @@ export function drawFan(g: CanvasRenderingContext2D, x: number, y: number, S: nu
     g.fillStyle = glow; g.fill();
   }
   g.strokeStyle = 'rgba(0,0,0,.2)'; g.lineWidth = S * 0.006; g.stroke();
-  // pás translúcidas, com borrão de movimento (cada cópia é um instante do giro durante o quadro)
-  g.save(); g.translate(cx, cy);
-  g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.clip();
-  for (let k = 1; k <= SAMPLES; k++) {
-    g.save(); g.globalAlpha = 1 / k; g.rotate(angle + (spread * (k - 1)) / SAMPLES);
-    for (let b = 0; b < BLADES; b++) {
-      g.save(); g.rotate((b / BLADES) * Math.PI * 2); bladePath(g, rh, rt);
-      g.fillStyle = on > 0.01 ? `rgba(${mix('255,255,255', rgb, on * 0.6)},0.82)` : 'rgba(250,251,252,.92)';
-      g.fill(); g.strokeStyle = 'rgba(0,0,0,.10)'; g.lineWidth = Math.max(0.6, S * 0.003); g.stroke();
-      g.restore();
-    }
+}
+/** As nove pás translúcidas, com o centro em (S/2, S/2). */
+function paintRotor(g: Ctx, S: number, on: number, rgb: string) {
+  const rh = S * 0.155, rt = S * 0.425;
+  g.translate(S / 2, S / 2);
+  for (let b = 0; b < BLADES; b++) {
+    g.save(); g.rotate((b / BLADES) * Math.PI * 2); bladePath(g as CanvasRenderingContext2D, rh, rt);
+    g.fillStyle = on > 0.01 ? `rgba(${mix('255,255,255', rgb, on * 0.6)},0.82)` : 'rgba(250,251,252,.92)';
+    g.fill(); g.strokeStyle = 'rgba(0,0,0,.10)'; g.lineWidth = Math.max(0.6, S * 0.003); g.stroke();
     g.restore();
   }
-  g.restore();
+}
+
+/** Desenha uma ventoinha com o canto de cima à esquerda em (x, y) e lado S. on: 0 (apagada) a 1 (acesa). */
+export function drawFan(g: CanvasRenderingContext2D, x: number, y: number, S: number, angle: number, spread: number, on: number, rgb: string, t: number, leds: 'sides' | 'topBottom' = 'sides', frame: [string, string] = ['#f1f3f5', '#d2d6db']) {
+  const cx = x + S / 2, cy = y + S / 2, rh = S * 0.155;
+  // as imagens guardadas têm o tamanho real em pixels da tela (com a escala do monitor) e 21 níveis de brilho dos LEDs
+  const sc = Math.abs(g.getTransform().a) || 1, onQ = Math.round(on * 20) / 20;
+  const full = S * (1 + 2 * PAD), bp = Math.max(8, Math.round(full * sc)), rp = Math.max(8, Math.round(S * sc));
+  const base = layer(`b|${bp}|${leds}|${frame.join(',')}|${rgb}|${onQ}`, bp, (c) => { c.scale(bp / full, bp / full); c.translate(S * PAD, S * PAD); paintBase(c, S, onQ, rgb, leds, frame); });
+  const rotor = layer(`r|${rp}|${rgb}|${onQ}`, rp, (c) => { c.scale(rp / S, rp / S); paintRotor(c, S, onQ, rgb); });
+  g.save();
+  g.drawImage(base, x - S * PAD, y - S * PAD, full, full);
+  // pás, com borrão de movimento (cada cópia é um instante do giro durante o quadro)
+  g.translate(cx, cy);
+  for (let k = 1; k <= SAMPLES; k++) {
+    g.save(); g.globalAlpha = 1 / k; g.rotate(angle + (spread * (k - 1)) / SAMPLES); g.drawImage(rotor, -S / 2, -S / 2, S, S); g.restore();
+  }
+  g.translate(-cx, -cy);
   // miolo: preto (apagado) ou túnel de espelho infinito (aceso)
   g.beginPath(); g.arc(cx, cy, rh, 0, Math.PI * 2); g.fillStyle = '#0b0c0e'; g.fill();
   g.strokeStyle = '#9aa0a8'; g.lineWidth = S * 0.012; g.stroke();
@@ -98,9 +124,11 @@ function useFanCanvas(rpm: number | undefined, draw: (g: CanvasRenderingContext2
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
       const dt = Math.min(0.1, (now - last) / 1000); last = now;
-      const { angle, spread } = spin(rpmRef.current, dt);
       on += ((rpmRef.current > 50 ? 1 : 0) - on) * Math.min(1, dt * 3);
-      if (!visible || paused() || !due(gate, now)) return;
+      if (!visible || paused()) return;
+      // o giro anda pelo tempo desde o último desenho (ver due em lib/pause.ts)
+      const dd = due(gate, now); if (!dd) return;
+      const { angle, spread } = spin(rpmRef.current, dd);
       const dpr = Math.min(2, devicePixelRatio), W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return;
       if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
       g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);

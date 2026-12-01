@@ -5,6 +5,21 @@ export interface Release { version: string; date: string; headline: string; grou
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.4.53', date: '2026-12-01', headline: 'Airflow mais fluido, editor das fans reorganizado e um card de energia mais completo',
+    groups: [
+      { title: 'Airflow Control', icon: 'panel', items: [
+        'As fans e a bomba agora giram de forma contínua. Antes, num monitor rápido, as pás pareciam paradas ou andando para trás aos trancos.',
+        'As animações das fans e da bomba agora rodam a 60 quadros por segundo ou mais. Num monitor de 144 Hz, elas ficavam em 48.',
+        'A rolagem da tela do Airflow Control ficou mais leve, porque o desenho das fans e do fundo animado gasta bem menos do computador.',
+        'Os ajustes finos agora ficam sempre à mostra, ao lado do gráfico ou da velocidade fixa, um embaixo do outro. A quantidade de fans e a corrente da etiqueta ficam no fim dessa coluna.',
+        'O gráfico da curva agora ocupa toda a altura do bloco dele, alinhado com a coluna dos ajustes finos. As explicações sobre o controle e sobre as fans que não obedecem ficam logo abaixo do gráfico.',
+      ] },
+      { title: 'Energia', icon: 'sparkles', items: [
+        'O card de energia da Visão geral ficou com o mesmo visual dos cards do hardware e mostra o consumo de agora, o gasto de hoje com o pico do dia, o de ontem e o do mês, com a média por dia.',
+      ] },
+    ],
+  },
+  {
     version: '1.4.52', date: '2026-12-01', headline: 'Painel de energia, meta de gasto por mês e um Monitor de hardware mais completo',
     groups: [
       { title: 'Painel de energia', icon: 'sparkles', items: [

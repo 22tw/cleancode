@@ -180,8 +180,8 @@ export default function FansPage() {
             {showEmpty && hidden.length > 0 && <p className="-mt-2 text-[12px] text-muted">{tr("As saídas com 0 RPM estão sem fan ligada.")}</p>}
             {sel && <SelectedGpu key={`foto-${sel.id}-${draft[sel.id]?.pump ? 'bomba' : 'fan'}`} fan={sel} cfg={draft[sel.id]} />}
             {sel && <Editor key={sel.id} fan={sel} cfg={draft[sel.id]} temps={state.temps} onChange={(p) => change(sel.id, p)} live={ref} />}
-            <HowItWorks />
-            <FanHelp general />
+            {/* com uma fan escolhida (e controlável), a ajuda fica dentro do editor, embaixo do gráfico */}
+            {(!sel || sel.locked) && <><HowItWorks /><FanHelp general /></>}
             <GpuCredit hw={controls.find((f) => f.kind === 'gpu')?.hw} />
           </>
         )}
@@ -248,38 +248,38 @@ function HeroStat({ icon, label, value }: { icon: React.ReactNode; label: string
 // ---------- ajustes finos da curva ----------
 // Os valores padrão repetem o comportamento de sempre: a velocidade sobe na hora, desce até 3 pontos por segundo, e a curva
 // recalcula a cada mudança de temperatura.
-function FineTune({ tune, onChange }: { tune?: FanTune; onChange: (t: FanTune) => void }) {
-  const [open, setOpen] = useState(false);
+/** Coluna à direita do controle: os ajustes finos, um embaixo do outro, e por último a quantidade de fans da saída. */
+function FanSide({ fan, cfg, mode, onChange }: { fan: FanControlInfo; cfg?: FanConfig; mode: Mode; onChange: (p: Partial<FanConfig>) => void }) {
+  const tune = cfg?.tune;
   const t = { up: tune?.up ?? 100, down: tune?.down ?? 3, hyst: tune?.hyst ?? 0, resp: tune?.resp ?? 0 };
-  const rows: { key: keyof FanTune; label: string; min: number; max: number; step: number; show: (v: number) => string; help: string }[] = [
+  const rows: { key: keyof FanTune; label: string; min: number; max: number; step: number; show: (v: number) => string; help: string; curveOnly?: boolean }[] = [
     { key: 'up', label: tr("Subida máxima"), min: 1, max: 100, step: 1, show: (v) => (v >= 100 ? tr("na hora") : tr("{0} pontos por segundo", v)), help: tr("Quanto a velocidade pode subir a cada segundo. Valores baixos evitam que a fan acelere de repente.") },
     { key: 'down', label: tr("Descida máxima"), min: 1, max: 30, step: 1, show: (v) => tr("{0} pontos por segundo", v), help: tr("Quanto a velocidade pode descer a cada segundo. Valores baixos deixam a fan desacelerar devagar.") },
-    { key: 'hyst', label: tr("Histerese"), min: 0, max: 10, step: 0.5, show: (v) => (v ? tr("{0} °C", v) : tr("desligada")), help: tr("A curva só muda a velocidade quando a temperatura sobe ou desce pelo menos esses graus. Isso evita que a fan fique acelerando e desacelerando por variações pequenas.") },
-    { key: 'resp', label: tr("Tempo de resposta"), min: 0, max: 15, step: 1, show: (v) => (v ? tr("{0} segundos", v) : tr("na hora")), help: tr("A mudança de velocidade só vale quando dura esses segundos. Picos curtos de temperatura não mexem na fan.") },
+    { key: 'hyst', label: tr("Histerese"), min: 0, max: 10, step: 0.5, show: (v) => (v ? tr("{0} °C", v) : tr("desligada")), help: tr("A curva só muda a velocidade quando a temperatura sobe ou desce pelo menos esses graus. Isso evita que a fan fique acelerando e desacelerando por variações pequenas."), curveOnly: true },
+    { key: 'resp', label: tr("Tempo de resposta"), min: 0, max: 15, step: 1, show: (v) => (v ? tr("{0} segundos", v) : tr("na hora")), help: tr("A mudança de velocidade só vale quando dura esses segundos. Picos curtos de temperatura não mexem na fan."), curveOnly: true },
   ];
+  const set = (k: keyof FanTune, v: number) => onChange({ tune: { ...t, [k]: v } });
   return (
-    <div className="rounded-xl border border-[var(--line)]">
-      <button className="flex w-full items-center gap-2 px-3 py-2 text-left text-[12.5px] font-semibold" onClick={() => setOpen((v) => !v)}>
+    <div className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
+      <div className="flex items-center gap-2 text-[12.5px] font-semibold">
         <Sparkles size={14} className="text-[var(--accent)]" />{tr("Ajustes finos")}
-        <span className="text-[11.5px] font-normal text-muted">{tr("Subida, descida, histerese e tempo de resposta.")}</span>
-        <ChevronDown size={15} className={cx('ml-auto text-faint transition-transform', open && 'rotate-180')} />
-      </button>
-      {open && (
-        <div className="grid gap-x-6 gap-y-3 px-3 pb-3 sm:grid-cols-2">
-          {rows.map((r) => (
-            <div key={r.key}>
-              <div className="flex items-baseline justify-between text-[12px]"><span className="font-medium">{r.label}</span><span className="tabular-nums text-[var(--accent)]">{r.show(t[r.key] as number)}</span></div>
-              <input type="range" min={r.min} max={r.max} step={r.step} value={t[r.key] as number} onChange={(e) => onChange({ ...t, [r.key]: Number(e.target.value) })} className="mt-1 w-full accent-[var(--accent)]" />
-              <div className="text-[11px] leading-snug text-muted">{r.help}</div>
-            </div>
-          ))}
-          <div className="sm:col-span-2"><button className="text-[11.5px] font-semibold text-[var(--accent)] hover:underline" onClick={() => onChange({})}>{tr("Voltar ao padrão")}</button></div>
-        </div>
-      )}
+        {tune && Object.keys(tune).length > 0 && <button className="ml-auto text-[11.5px] font-semibold text-[var(--accent)] hover:underline" onClick={() => onChange({ tune: {} })}>{tr("Voltar ao padrão")}</button>}
+      </div>
+      {mode === 'auto' && <p className="text-[11.5px] leading-snug text-muted">{tr("Os ajustes finos valem para a velocidade fixa e para a curva. No modo automático, quem decide é a placa-mãe.")}</p>}
+      {rows.map((r) => {
+        const off = mode === 'auto' || (r.curveOnly && mode !== 'curve');
+        return (
+          <div key={r.key} className={cx(off && 'opacity-45')} title={r.help}>
+            <div className="flex items-baseline justify-between gap-2 text-[12px]"><span className="font-medium">{r.label}</span><span className="tabular-nums text-[var(--accent)]">{r.show(t[r.key] as number)}</span></div>
+            <input type="range" disabled={off} min={r.min} max={r.max} step={r.step} value={t[r.key] as number} onChange={(e) => set(r.key, Number(e.target.value))} className="mt-1 w-full accent-[var(--accent)]" />
+            <div className="text-[10.5px] leading-snug text-muted">{off && mode === 'fixed' ? tr("Vale só para a curva.") : r.help}</div>
+          </div>
+        );
+      })}
+      {fan.kind !== 'gpu' && <div className="border-t border-[var(--line)] pt-3"><FanCountFields fan={fan} cfg={cfg} onChange={onChange} /></div>}
     </div>
   );
 }
-
 // ---------- outros programas que brigam pelas ventoinhas ----------
 // Uma linha por programa, só quando o leitor viu a briga (ver fanRivals.ts). O botão para o serviço de ventoinhas do
 // programa (o Windows pede a permissão de administrador) ou devolve o controle a ele.
@@ -415,7 +415,7 @@ function FanCountFields({ fan, cfg, onChange }: { fan: FanControlInfo; cfg?: Fan
   const saveAmps = () => { const v = parseFloat(amps.replace(',', '.')); onChange({ amps: isFinite(v) && v > 0 && v < 5 ? v : undefined }); };
   const p = fanPower(fan, cfg);
   return (
-    <div className="mt-3 flex flex-wrap items-end gap-x-5 gap-y-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2.5 text-[12.5px]">
+    <div className="space-y-2.5 text-[12.5px]">
       <div>
         <div className="mb-1 text-[11.5px] text-muted">{cfg?.pump ? tr("Bombas nesta saída") : tr("Fans nesta saída")}</div>
         <div className="flex items-center gap-1">
@@ -429,7 +429,7 @@ function FanCountFields({ fan, cfg, onChange }: { fan: FanControlInfo; cfg?: Fan
         <input inputMode="decimal" value={amps} onChange={(e) => setAmps(e.target.value)} onBlur={saveAmps} onKeyDown={(e) => { if (e.key === 'Enter') saveAmps(); }} placeholder="0,20"
           className="h-7 w-24 rounded-md border border-[var(--line)] bg-[var(--bg)] px-2 text-[13px] tabular-nums outline-none focus:border-[var(--accent)]" />
       </label>
-      <div className="min-w-[200px] flex-1 text-[11.5px] leading-snug text-muted">
+      <div className="text-[11px] leading-snug text-muted">
         {p && fan.rpm ? tr("Consumo estimado agora: {0}.", wattsText(fan, cfg)) + ' ' : ''}
         {cfg?.amps ? tr("A etiqueta informa {0} W por fan, no giro máximo.", (12 * cfg.amps).toLocaleString(LOCALE, { maximumFractionDigits: 2 })) : tr("A corrente aparece na etiqueta da fan, como \"12V 0.20A\". Sem ela, o CleanCode usa uma faixa típica.")}
         {!p?.calibrated && fan.rpm ? ' ' + tr("Faça o teste desta saída para a estimativa seguir o giro real.") : ''}
@@ -587,7 +587,6 @@ function Editor({ fan, cfg, temps, onChange, live }: { fan: FanControlInfo; cfg?
             <Button variant="outline" icon={testing ? <Loader2 size={14} className="animate-spin" /> : <FlaskConical size={14} />} disabled={testing} onClick={runTest}>{tr("Testar")}</Button>
           </div>}
         </div>
-        {fan.kind !== 'gpu' && <FanCountFields fan={fan} cfg={cfg} onChange={onChange} />}
 
         {locked ? (
           <div className="mt-4 flex items-start gap-3 rounded-xl border border-[var(--line)] p-4 text-[13px]" style={{ background: `linear-gradient(135deg, color-mix(in srgb, ${ACC2} 12%, var(--surface)), var(--surface) 70%)` }}>
@@ -603,14 +602,16 @@ function Editor({ fan, cfg, temps, onChange, live }: { fan: FanControlInfo; cfg?
             O conjunto ocupa a largura de três cartões da grade de cima */}
         {/* com arte em cima, na tela larga, o bloco sobe até ficar a 80 pixels dos botões ao lado da imagem */}
         <div className={cx('mt-4 grid gap-2.5', card && 'min-[1500px]:-mt-1')} style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(270px, 1fr))' }}>
-        <div className="col-span-3 min-w-0">
+        <div className="col-span-full min-w-0">
         <div className="flex w-fit gap-1 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-1">
           {(['auto', 'fixed', 'curve'] as Mode[]).map((m) => (
             <button key={m} onClick={() => setMode(m)} className={cx('rounded-lg px-4 py-1.5 text-[12.5px] font-semibold transition-all', mode === m ? 'text-[var(--on-accent)] shadow-sm' : 'text-muted hover:text-[var(--fg)]')}
               style={mode === m ? { background: `linear-gradient(135deg, var(--accent), ${ACC2})` } : undefined}>{MODE_LABEL[m]}</button>
           ))}
         </div>
-        <div className="mt-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
+        {/* o bloco do controle e os ajustes finos lado a lado, com o topo alinhado e a mesma altura; a ajuda fica embaixo do controle */}
+        <div className="mt-3 grid items-stretch gap-3 xl:grid-cols-[minmax(0,1fr)_400px]">
+        <div className="flex min-w-0 flex-col rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
         <div className="flex items-start gap-2 text-[12.5px]" style={{ color: s.tone === 'idle' ? undefined : TONE[s.tone] }}>
           <span className="mt-[5px] h-2 w-2 shrink-0 rounded-full" style={{ background: TONE[s.tone] }} />
           <span className={s.tone === 'idle' || s.tone === 'ok' ? 'text-muted' : ''}>{s.long}</span>
@@ -633,7 +634,7 @@ function Editor({ fan, cfg, temps, onChange, live }: { fan: FanControlInfo; cfg?
         )}
 
         {mode === 'curve' && (
-          <div className="mt-4 space-y-3">
+          <div className="mt-4 flex min-h-0 flex-1 flex-col gap-3">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
               <span className="text-[12.5px] text-muted">{tr("Temperatura que guia a curva")}</span>
               <Select className="min-w-[260px] flex-1" value={source || ''} onChange={(v) => onChange({ source: v })} options={temps.map((t) => ({ value: t.id, label: `${t.name}, ${t.hw}: ${fmt(t.value)} °C` }))} />
@@ -650,7 +651,6 @@ function Editor({ fan, cfg, temps, onChange, live }: { fan: FanControlInfo; cfg?
               </div>
             </div>
             <div className="text-[11.5px] text-muted">{tr("Arraste os pontos. Clique duas vezes para criar um ponto e use o botão direito para apagar.")}</div>
-            <FineTune tune={cfg?.tune} onChange={(t) => onChange({ tune: t })} />
           </div>
         )}
         {(mode === 'fixed' || mode === 'curve') && cfg?.calib?.result === 'ok' && !!cfg.calib.startPct && (
@@ -659,6 +659,9 @@ function Editor({ fan, cfg, temps, onChange, live }: { fan: FanControlInfo; cfg?
             <span><span className="font-semibold">{tr("Usar a calibração do teste")}</span><br /><span className="text-muted">{tr("O teste mediu que esta fan só volta a girar a partir de {0}%. Com esta opção ligada, o CleanCode nunca pede menos que isso, a não ser 0%. Assim, a fan não fica parada sem querer.", cfg.calib.startPct)}</span></span>
           </label>
         )}
+        </div>
+        <FanSide fan={fan} cfg={cfg} mode={mode} onChange={onChange} />
+        <div className="min-w-0 space-y-2.5"><HowItWorks /><FanHelp general /></div>
         </div>
         </div>
         </div>
@@ -699,12 +702,22 @@ function GradientSlider({ value, min, onChange }: { value: number; min: number; 
 
 // ---------- editor da curva (temperatura no eixo horizontal, velocidade no vertical) ----------
 // proporção larga e baixa: o gráfico ocupa a largura de três cartões sem ficar alto
-const W = 900, H = 230, PL = 36, PR = 24, PT = 14, PB = 26;
-const sx = (t: number) => PL + ((t - T_MIN) / (T_MAX - T_MIN)) * (W - PL - PR);
-const sy = (p: number) => PT + (1 - p / 100) * (H - PT - PB);
+// O gráfico mede o espaço disponível e se desenha nesse tamanho, em pixels de verdade. Assim, ele ocupa o bloco inteiro,
+// ao lado da coluna dos ajustes finos, e os pontos e os textos ficam sempre no mesmo tamanho, sem esticar.
+const PL = 36, PR = 20, PT = 18, PB = 26;
 function CurveEditor({ points, temp, floor, onChange }: { points: Points; temp?: number; floor: number; onChange: (p: Points) => void }) {
   const gid = useId().replace(/:/g, '');
   const svg = useRef<SVGSVGElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 900, h: 320 });
+  useEffect(() => {
+    const el = box.current; if (!el) return;
+    const ro = new ResizeObserver(() => { const w = Math.round(el.clientWidth), h = Math.round(el.clientHeight); if (w > 0 && h > 0) setSize((o) => (o.w === w && o.h === Math.max(180, h) ? o : { w, h: Math.max(180, h) })); });
+    ro.observe(el); return () => ro.disconnect();
+  }, []);
+  const W = size.w, H = size.h;
+  const sx = (t: number) => PL + ((t - T_MIN) / (T_MAX - T_MIN)) * (W - PL - PR);
+  const sy = (p: number) => PT + (1 - p / 100) * (H - PT - PB);
   const [local, setLocalState] = useState<Points>(points);
   // a última posição fica também numa referência: o fim do arrasto pode chegar antes de a tela redesenhar o último movimento
   const localRef = useRef<Points>(points);
@@ -740,12 +753,13 @@ function CurveEditor({ points, temp, floor, onChange }: { points: Points; temp?:
   const line = useMemo(() => {
     const pts = [[T_MIN, local[0][1]] as [number, number], ...local, [T_MAX, local[local.length - 1][1]] as [number, number]];
     return pts.map(([t, p], k) => `${k ? 'L' : 'M'}${sx(t).toFixed(1)},${sy(p).toFixed(1)}`).join(' ');
-  }, [local]);
+  }, [local, W, H]); // eslint-disable-line react-hooks/exhaustive-deps
   const area = `${line} L${sx(T_MAX)},${sy(0)} L${sx(T_MIN)},${sy(0)} Z`;
   const now = temp !== undefined ? Math.max(T_MIN, Math.min(T_MAX, temp)) : undefined;
   return (
-    <div className="rounded-xl border border-[var(--line)] p-2" style={{ background: 'linear-gradient(180deg, color-mix(in srgb, var(--accent) 5%, var(--surface)), var(--surface))' }}>
-      <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className="w-full touch-none select-none" onPointerMove={move} onPointerUp={end} onPointerLeave={end} onDoubleClick={add} role="img" aria-label={tr("Curva de velocidade pela temperatura")}>
+    <div className="flex min-h-[260px] flex-1 flex-col rounded-xl border border-[var(--line)] p-3" style={{ background: 'linear-gradient(180deg, color-mix(in srgb, var(--accent) 5%, var(--surface)), var(--surface))' }}>
+      <div ref={box} className="relative min-h-0 flex-1">
+      <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className="absolute inset-0 h-full w-full touch-none select-none" onPointerMove={move} onPointerUp={end} onPointerLeave={end} onDoubleClick={add} role="img" aria-label={tr("Curva de velocidade pela temperatura")}>
         <defs>
           <linearGradient id={`${gid}-area`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--accent)" stopOpacity=".38" /><stop offset="1" stopColor="var(--accent)" stopOpacity="0" /></linearGradient>
           <linearGradient id={`${gid}-line`} x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor={ACC2} /><stop offset="1" stopColor="var(--accent)" /></linearGradient>
@@ -777,7 +791,8 @@ function CurveEditor({ points, temp, floor, onChange }: { points: Points; temp?:
           </g>
         ))}
       </svg>
-      <div className="flex items-center justify-end gap-1.5 px-1 pb-0.5">
+      </div>
+      <div className="flex items-center justify-end gap-1.5 pt-1">
         <Button size="sm" variant="ghost" icon={<Plus size={13} />} disabled={local.length >= 8} onClick={() => {
           // novo ponto no meio do maior intervalo entre dois pontos
           const pts = localRef.current; let best = 0;

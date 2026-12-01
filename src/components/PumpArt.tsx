@@ -153,8 +153,10 @@ export function PumpArt({ rpm, compact, height = 300, size = 56 }: { rpm?: numbe
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
       const dt = Math.min(0.1, (now - last) / 1000); last = now;
-      const { angle, spread } = spin(rpmRef.current, dt);
-      if (!visible || paused() || !due(gate, now)) return;
+      if (!visible || paused()) return;
+      // o giro anda pelo tempo desde o último desenho (ver due em lib/pause.ts)
+      const dd = due(gate, now); if (!dd) return;
+      const { angle, spread } = spin(rpmRef.current, dd);
       const W = el.clientWidth, H = el.clientHeight; if (!W || !H) return;
       const sz = renderer.getSize(new THREE.Vector2());
       if (sz.x !== W || sz.y !== H) renderer.setSize(W, H, false);

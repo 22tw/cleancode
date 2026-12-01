@@ -147,7 +147,8 @@ function AirflowCard({ fans, cfg, lines, onOpen }: { fans: FanState | null; cfg?
 }
 
 // ---------- peças ----------
-function Shell({ icon, title, sub, action, onOpen, children }: { icon: React.ReactNode; title: string; sub: string; action: string; onOpen: () => void; children: React.ReactNode }) {
+/** Contêiner dos cards da Visão geral (também usado pelo card de energia, em hwDash.tsx). */
+export function Shell({ icon, title, sub, action, onOpen, children }: { icon: React.ReactNode; title: string; sub: string; action: string; onOpen: () => void; children: React.ReactNode }) {
   return (
     <div role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); }}
       className="group relative flex cursor-pointer flex-col gap-3.5 overflow-hidden rounded-xl border border-line p-4 transition-all duration-300 hover:-translate-y-0.5 hover:border-accent hover:shadow-lg"
