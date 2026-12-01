@@ -74,7 +74,7 @@ const CTX_PROBE = 'HKCU\\Software\\Classes\\Directory\\shell\\CleanCode';
 const updateTexts = (version: string) => Buffer.from(JSON.stringify({
   done: t("Atualizado"), fail: t("Não deu certo"), noteDone: t("Tudo pronto. O CleanCode {0} está instalado e vai reiniciar agora.", version),
   footDone: t("Reiniciando"), failSub: t("O CleanCode vai abrir na versão atual."), canceled: t("A instalação foi cancelada."),
-  code: t("O instalador terminou com o código {0}."),
+  code: t("O instalador terminou com o código {0}."), copy: t("Copiando a versão nova"),
 }), 'utf8').toString('base64');
 
 // ---------- janela de instalação: o mesmo desenho do popup de atualização do app ----------
@@ -109,8 +109,11 @@ function updateXaml(ui: UpdateUi, steps: string[]) {
   WindowStyle='None' AllowsTransparency='True' Background='Transparent' Width='${W + UPD_M * 2}' SizeToContent='Height' ResizeMode='NoResize'
   WindowStartupLocation='${ui.rect ? 'Manual' : 'CenterScreen'}' Topmost='True' ShowInTaskbar='True' Title='CleanCode'
   FontFamily='Segoe UI Variable Text, Segoe UI' UseLayoutRounding='True'>
-  <Border Margin='${UPD_M}' CornerRadius='16' Background='${C.surface}' BorderBrush='${C.line}' BorderThickness='1'>
+  <Grid Margin='${UPD_M}'>
+  <Border CornerRadius='16' Background='${C.surface}' CacheMode='BitmapCache'>
     <Border.Effect><DropShadowEffect BlurRadius='28' ShadowDepth='8' Direction='270' Opacity='0.5'/></Border.Effect>
+  </Border>
+  <Border CornerRadius='16' Background='${C.surface}' BorderBrush='${C.line}' BorderThickness='1'>
     <Grid>
       <Border CornerRadius='16,16,0,0' Height='160' VerticalAlignment='Top'>
         <Border.Background><RadialGradientBrush Center='0.5,0' GradientOrigin='0.5,0' RadiusX='0.7' RadiusY='1'><GradientStop Color='${glow}' Offset='0'/><GradientStop Color='#00000000' Offset='0.7'/></RadialGradientBrush></Border.Background>
@@ -118,11 +121,15 @@ function updateXaml(ui: UpdateUi, steps: string[]) {
       <StackPanel>
         <Grid Margin='28,28,28,16'>
           <Grid.ColumnDefinitions><ColumnDefinition Width='56'/><ColumnDefinition Width='*'/></Grid.ColumnDefinitions>
-          <Border Width='56' Height='56' CornerRadius='16'>
-            <Border.Background><LinearGradientBrush StartPoint='0,0' EndPoint='1,1'><GradientStop Color='${C.accent}' Offset='0'/><GradientStop Color='${deep}' Offset='1'/></LinearGradientBrush></Border.Background>
-            <Border.Effect><DropShadowEffect Color='${C.accent}' BlurRadius='26' ShadowDepth='6' Direction='270' Opacity='0.45'/></Border.Effect>
-            <Grid>${spin('HSpin', 26, C.onAccent, false)}${check('HCheck', 28, C.onAccent, 2.6)}${cross('HFail', 24, C.onAccent)}</Grid>
-          </Border>
+          <Grid Width='56' Height='56'>
+            <Border CornerRadius='16' Background='${C.accent}' CacheMode='BitmapCache'>
+              <Border.Effect><DropShadowEffect Color='${C.accent}' BlurRadius='26' ShadowDepth='6' Direction='270' Opacity='0.45'/></Border.Effect>
+            </Border>
+            <Border CornerRadius='16'>
+              <Border.Background><LinearGradientBrush StartPoint='0,0' EndPoint='1,1'><GradientStop Color='${C.accent}' Offset='0'/><GradientStop Color='${deep}' Offset='1'/></LinearGradientBrush></Border.Background>
+              <Grid>${spin('HSpin', 26, C.onAccent, false)}${check('HCheck', 28, C.onAccent, 2.6)}${cross('HFail', 24, C.onAccent)}</Grid>
+            </Border>
+          </Grid>
           <StackPanel Grid.Column='1' Margin='16,0,0,0' VerticalAlignment='Center'>
             <TextBlock x:Name='Tag' FontSize='11.5' FontWeight='SemiBold' Foreground='${C.accent}' Text='${xmlq(t("Instalando").toUpperCase())}'/>
             <TextBlock FontSize='21' FontWeight='SemiBold' Foreground='${C.fg}' TextTrimming='CharacterEllipsis' Text='${xmlq('CleanCode ' + ui.version)}'/>
@@ -144,6 +151,7 @@ function updateXaml(ui: UpdateUi, steps: string[]) {
       </StackPanel>
     </Grid>
   </Border>
+  </Grid>
 </Window>`;
 }
 
@@ -185,10 +193,13 @@ function Ready { try { New-Item -ItemType File -Force -Path $ReadyFile | Out-Nul
 Log ('início: versão ' + $Version + ', app ' + $Exe)
 $T = $null; try { $T = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($Texts)) | ConvertFrom-Json } catch {}
 function L([string]$k, [string]$d) { if ($T -and $T.$k) { [string]$T.$k } else { $d } }
+# nomes dos programas da pasta do app, lidos uma vez: assim, a busca pelos processos do app é rápida
+$script:exeNames = @(); try { $script:exeNames = @(Get-ChildItem -LiteralPath $AppDir -Recurse -Filter *.exe -File -ErrorAction SilentlyContinue | ForEach-Object { $_.BaseName } | Sort-Object -Unique) } catch {}
+if ($script:exeNames.Count -eq 0) { $script:exeNames = @([IO.Path]::GetFileNameWithoutExtension($Exe)) }
 function AppProcs {
   # processos que rodam da pasta do app (o CleanCode, os processos auxiliares do Electron e o helper de sensores)
   $r = @()
-  foreach ($p in (Get-Process -ErrorAction SilentlyContinue)) {
+  foreach ($p in (Get-Process -Name $script:exeNames -ErrorAction SilentlyContinue)) {
     if ($p.Id -eq $PID) { continue }
     $path = $null; try { $path = $p.Path } catch {}
     if ($path -and $path.StartsWith($AppDir, [StringComparison]::OrdinalIgnoreCase)) { $r += $p }
@@ -196,6 +207,21 @@ function AppProcs {
   return $r
 }
 $script:started = $false
+# mede o tamanho da pasta do app em segundo plano (fora da linha de execução da janela)
+$sync = [hashtable]::Synchronized(@{ run = $true; size = -1 })
+function StartMeter {
+  $rs = [runspacefactory]::CreateRunspace(); $rs.Open(); $rs.SessionStateProxy.SetVariable('sync', $sync); $rs.SessionStateProxy.SetVariable('dir', $AppDir)
+  $ps = [powershell]::Create(); $ps.Runspace = $rs
+  [void]$ps.AddScript({ while ($sync.run) { $t = 0; $whole = $true; try { foreach ($fp in [IO.Directory]::EnumerateFiles($dir, '*', [IO.SearchOption]::AllDirectories)) { try { $t += (New-Object IO.FileInfo($fp)).Length } catch {} } } catch { $whole = (-not [IO.Directory]::Exists($dir)) }; if ($whole) { $sync.size = $t }; Start-Sleep -Milliseconds 500 } })
+  [void]$ps.BeginInvoke()
+}
+# abre o CleanCode em segundo plano: o Windows Defender confere o programa novo antes de deixar abrir, e isso levava
+# vários segundos com a janela parada
+function StartAsync([string]$file, [string]$argText) {
+  $ps = [powershell]::Create()
+  [void]$ps.AddScript({ param($exeFile, $exeArgs) Start-Process -FilePath $exeFile -ArgumentList $exeArgs }).AddArgument($file).AddArgument($argText)
+  return @{ ps = $ps; h = $ps.BeginInvoke() }
+}
 try {
   Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
   # a janela vem pronta do app (updateXaml): o mesmo desenho do popup, com as cores do tema e os textos traduzidos
@@ -234,23 +260,26 @@ try {
   $win.Add_ContentRendered({ Ready; Log 'janela aberta' })
   $win.Add_MouseLeftButtonDown({ try { $win.DragMove() } catch {} })
   $script:phase = 'wait'; $script:proc = $null; $script:t0 = Get-Date; $script:closeAt = $null; $script:killed = $false
+  $script:base = 0; $script:minSize = [long]::MaxValue; $script:copying = $false; $script:reopen = $null; $script:reopenAt = $null; $script:ok = $false
+  $copyText = (L 'copy' 'Copiando a versão nova')
+  function Bar([double]$k) { $fill.RenderTransform.BeginAnimation([Windows.Media.TranslateTransform]::XProperty, $null); $fill.RenderTransform.X = 0; $fill.Width = [Math]::Max(6.0, $barW * [Math]::Min(1.0, $k)) }
   $finish = {
     param($ok, $msg)
-    $fill.RenderTransform.BeginAnimation([Windows.Media.TranslateTransform]::XProperty, $null)
-    $fill.RenderTransform.X = 0; $fill.Width = $barW
+    $sync.run = $false
+    Bar 1
     Show (& $F 'HSpin') $false
+    $script:ok = $ok
     if ($ok) {
-      SetStep 2 2; SetStep 3 1; Show (& $F 'HCheck') $true
+      SetStep 2 2; SetStep 3 2; (& $F 'T3').Text = $copyText; SetStep 4 1; Show (& $F 'HCheck') $true
       (& $F 'Tag').Text = (L 'done' 'Atualizado').ToUpper(); (& $F 'Note').Text = (L 'noteDone' 'Tudo pronto.')
       $foot = & $F 'Foot'; $foot.Text = (L 'footDone' 'Reiniciando'); $foot.Foreground = $accentB; $foot.FontWeight = 'Medium'
       Show (& $F 'FootSpin') $true; Spin (& $F 'FootSpin') 0.9
     } else {
-      SetStep 2 3; SetStep 3 1; Show (& $F 'HFail') $true; $fill.Background = $dangerB
+      SetStep $(if ($script:copying) { 3 } else { 2 }) 3; SetStep 4 1; Show (& $F 'HFail') $true; $fill.Background = $dangerB
       (& $F 'Tag').Text = (L 'fail' 'Não deu certo').ToUpper(); (& $F 'Tag').Foreground = $dangerB
       (& $F 'Note').Text = $msg + ' ' + (L 'failSub' 'O CleanCode vai abrir na versão atual.')
     }
-    try { Start-Process -FilePath $Exe -ArgumentList '--updated'; Log 'app reaberto'; SetStep 3 2 } catch { Log ('falha ao reabrir: ' + $_.Exception.Message) }
-    $script:closeAt = (Get-Date).AddSeconds($(if ($ok) { 2.5 } else { 7 }))
+    try { $script:reopen = StartAsync $Exe '--updated'; $script:reopenAt = Get-Date; Log 'reabrindo o app' } catch { Log ('falha ao reabrir: ' + $_.Exception.Message) }
     $script:phase = 'done'
   }
   $timer = New-Object Windows.Threading.DispatcherTimer
@@ -264,22 +293,37 @@ try {
         if ($left.Count -gt 0 -and $elapsed -gt 25 -and -not $script:killed) { Log ('encerrando ' + $left.Count + ' processo(s) que sobraram'); $left | Stop-Process -Force -ErrorAction SilentlyContinue; $script:killed = $true; return }
         if ($left.Count -eq 0 -or $elapsed -gt 40) {
           SetStep 1 2; SetStep 2 1
+          $script:base = [long]$sync.size; StartMeter
           Log ('rodando o instalador: ' + $InstArgs)
           $script:proc = Start-Process -FilePath $Installer -ArgumentList $InstArgs -PassThru
           $null = $script:proc.Handle  # sem isso, o ExitCode do Start-Process volta vazio
           $script:phase = 'install'; $script:started = $true
         }
       } elseif ($script:phase -eq 'install') {
+        # etapas reais pelo tamanho da pasta: primeiro o instalador apaga a versão anterior, depois copia a nova
+        $sz = [long]$sync.size
+        if ($sz -ge 0 -and $script:base -gt 0) {
+          if ($sz -lt $script:minSize) { $script:minSize = $sz }
+          if (-not $script:copying -and $sz -gt $script:minSize + [Math]::Max(1MB, $script:base * 0.03)) { $script:copying = $true; SetStep 2 2; SetStep 3 1; Log 'copiando a versão nova' }
+          if ($script:copying) { $k = ($sz - $script:minSize) / [double][Math]::Max(1, $script:base - $script:minSize); $k = [Math]::Min(0.99, [Math]::Max(0.0, $k)); Bar $k; (& $F 'T3').Text = $copyText + ' (' + [int]($k * 100) + '%)' }
+        }
         if ($script:proc.HasExited) {
           $code = $script:proc.ExitCode
           Log ('instalador terminou com o código ' + $code)
           if ($code -eq 0) { & $finish $true '' } else { & $finish $false ((L 'code' 'O instalador terminou com o código {0}.') -f $code) }
         }
-      } elseif ($script:phase -eq 'done' -and (Get-Date) -ge $script:closeAt) {
-        $timer.Stop(); $win.Close()
+      } elseif ($script:phase -eq 'done') {
+        if (-not $script:closeAt) {
+          $waited = ((Get-Date) - $script:reopenAt).TotalSeconds
+          if (-not $script:reopen -or $script:reopen.h.IsCompleted -or $waited -gt 30) {
+            if ($script:reopen -and $script:reopen.h.IsCompleted) { Log 'app reaberto'; SetStep 4 2 } else { Log 'o app demorou para abrir; fechando a janela' }
+            $script:closeAt = (Get-Date).AddSeconds($(if ($script:ok) { 1.2 } else { 6 }))
+          }
+        } elseif ((Get-Date) -ge $script:closeAt) { $timer.Stop(); $win.Close() }
       }
     } catch { Log ('erro: ' + $_.Exception.Message); if (-not $script:started) { & $finish $false (L 'canceled' 'A instalação foi cancelada.') } }
   })
+  try { $t0s = 0; foreach ($fp in [IO.Directory]::EnumerateFiles($AppDir, '*', [IO.SearchOption]::AllDirectories)) { try { $t0s += (New-Object IO.FileInfo($fp)).Length } catch {} }; $sync.size = $t0s } catch {}
   $timer.Start()
   [void]$win.ShowDialog()
   Log 'janela fechada'
@@ -381,7 +425,7 @@ const win32: SystemApi = {
   },
 
   /** Roda o instalador NSIS em modo silencioso e encerra o app; o NSIS reabre o CleanCode ao terminar. */
-  updateSteps: [t("Preparando o instalador"), t("Instalando"), t("Reabrindo o CleanCode")],
+  updateSteps: [t("Fechando o CleanCode"), t("Removendo a versão anterior"), t("Copiando a versão nova"), t("Reabrindo o CleanCode")],
   // os arquivos do app ficam em uso enquanto ele roda: o app fecha e uma janelinha própria (WPF, no mesmo estilo)
   // assume no centro da tela, roda o instalador, mostra o resultado e reabre o CleanCode só quando termina
   async installUpdateLive(file, onStep, ui) {

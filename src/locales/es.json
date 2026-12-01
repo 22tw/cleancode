@@ -3612,5 +3612,8 @@
   "Favoritar": "Añadir a favoritas",
   "Tirar dos favoritos": "Quitar de favoritas",
   "Passe o mouse numa transição e clique na estrela para favoritar. As favoritas aparecem no topo da lista.": "Pasa el ratón sobre una transición y haz clic en la estrella para añadirla a favoritas. Las favoritas aparecen al principio de la lista.",
-  "Favoritos": "Favoritos"
+  "Favoritos": "Favoritos",
+  "Fechando o CleanCode": "Cerrando CleanCode",
+  "Removendo a versão anterior": "Quitando la versión anterior",
+  "Copiando a versão nova": "Copiando la versión nueva"
 }

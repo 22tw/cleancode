@@ -3759,5 +3759,8 @@
  "Favoritar": "Add to favorites",
  "Tirar dos favoritos": "Remove from favorites",
  "Passe o mouse numa transição e clique na estrela para favoritar. As favoritas aparecem no topo da lista.": "Hover over a transition and click the star to add it to your favorites. Favorites appear at the top of the list.",
- "Favoritos": "Favorites"
+ "Favoritos": "Favorites",
+ "Fechando o CleanCode": "Closing CleanCode",
+ "Removendo a versão anterior": "Removing the previous version",
+ "Copiando a versão nova": "Copying the new version"
 }
