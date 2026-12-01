@@ -6,6 +6,8 @@
 //   segundo da tela. Entre dois quadros-chave, o valor muda aos poucos, com a suavização escolhida.
 // O mesmo modelo serve o editor (src/pages/PumpScreen.tsx) e a janela escondida que envia os quadros (RenderHost.tsx).
 import { t as tr } from '../lib/i18n';
+import { MORE_TRANS, MORE_GROUP_LABEL, TRANS_GROUP_ORDER, type MoreTrans, type TransGroup } from './transCatalog';
+export { TRANS_GROUP_ORDER, type TransGroup };
 
 export type ElType = 'text' | 'sensor' | 'ring' | 'bar' | 'graph' | 'image' | 'clock' | 'rect' | 'icon' | 'model3d';
 export type Align = 'left' | 'center' | 'right';
@@ -57,7 +59,7 @@ export interface Model3DEl extends ElBase { type: 'model3d'; model: string; colo
 export type El = TextEl | SensorEl | RingEl | BarEl | GraphEl | ImageEl | ClockEl | RectEl | IconEl | Model3DEl;
 
 export type TransType = 'none' | 'fade' | 'slideLeft' | 'slideRight' | 'slideUp' | 'slideDown' | 'push' | 'zoom' | 'wipe' | 'circle' | 'blur'
-  | 'cubeLeft' | 'cubeUp' | 'flipX' | 'flipY' | 'doors3d' | 'carousel' | 'fold' | 'tiltZoom' | 'pageTurn' | 'tilesFlip' | 'tunnel' | 'rotateZoom' | 'dissolve' | 'burn' | 'pixelate' | 'lumaWipe' | 'ink' | 'glitch' | 'rgbSplit' | 'ripple' | 'swirl' | 'lightLeak' | 'dipBlack' | 'zoomBlur' | 'crossZoom' | 'heart' | 'star' | 'diamond' | 'hexagons' | 'clockWipe' | 'blinds' | 'checker' | 'stripes' | 'split' | 'curtain' | 'shatter' | 'bars' | 'spiral' | 'morph';
+  | 'cubeLeft' | 'cubeUp' | 'flipX' | 'flipY' | 'doors3d' | 'carousel' | 'fold' | 'tiltZoom' | 'pageTurn' | 'tilesFlip' | 'tunnel' | 'rotateZoom' | 'dissolve' | 'burn' | 'pixelate' | 'lumaWipe' | 'ink' | 'glitch' | 'rgbSplit' | 'ripple' | 'swirl' | 'lightLeak' | 'dipBlack' | 'zoomBlur' | 'crossZoom' | 'heart' | 'star' | 'diamond' | 'hexagons' | 'clockWipe' | 'blinds' | 'checker' | 'stripes' | 'split' | 'curtain' | 'shatter' | 'bars' | 'spiral' | 'morph' | MoreTrans;
 export interface Transition { type: TransType; ms: number }
 export interface Background {
   color: string; color2: string; media: string; fit: 'cover' | 'contain' | 'fill'; dim: number;
@@ -101,13 +103,14 @@ export const TRANS_LABEL: Record<TransType, string> = {
   slideUp: tr("Deslizar para cima"), slideDown: tr("Deslizar para baixo"), push: tr("Empurrar"), zoom: tr("Zoom"),
   wipe: tr("Cortina"), circle: tr("Círculo"), blur: tr("Desfoque"),
   cubeLeft: tr("Cubo 3D para a esquerda"), cubeUp: tr("Cubo 3D para cima"), flipX: tr("Virar a carta"), flipY: tr("Virar a carta na vertical"), doors3d: tr("Portas que se abrem"), carousel: tr("Carrossel 3D"), fold: tr("Dobrar ao meio"), tiltZoom: tr("Inclinar para o fundo"), pageTurn: tr("Virar a página"), tilesFlip: tr("Mosaico que vira"), tunnel: tr("Túnel"), rotateZoom: tr("Giro com zoom"), dissolve: tr("Dissolver em grãos"), burn: tr("Queimar"), pixelate: tr("Pixelar"), lumaWipe: tr("Revelar pelo brilho"), ink: tr("Tinta se espalhando"), glitch: tr("Falha digital"), rgbSplit: tr("Separação de cores"), ripple: tr("Ondulação líquida"), swirl: tr("Redemoinho"), lightLeak: tr("Clarão de luz"), dipBlack: tr("Mergulho no preto"), zoomBlur: tr("Zoom com rastro"), crossZoom: tr("Zoom cruzado"), heart: tr("Coração"), star: tr("Estrela"), diamond: tr("Losango"), hexagons: tr("Colmeia"), clockWipe: tr("Ponteiro de relógio"), blinds: tr("Persianas"), checker: tr("Xadrez"), stripes: tr("Faixas diagonais"), split: tr("Abrir ao meio"), curtain: tr("Cortina de teatro"), shatter: tr("Vidro quebrando"), bars: tr("Barras alternadas"), spiral: tr("Espiral"), morph: tr("Metamorfose"),
+  ...(Object.fromEntries(Object.entries(MORE_TRANS).map(([k, v]) => [k, v[1]])) as Record<MoreTrans, string>),
 };
-/** Grupos do seletor de transições: básicas, em 3D, de mescla, de formas e a metamorfose (que liga elemento com elemento). */
-export type TransGroup = 'basic' | '3d' | 'blend' | 'shape' | 'morph';
-export const TRANS_GROUP_LABEL: Record<TransGroup, string> = { basic: tr("Básicas"), '3d': tr("Em 3D"), blend: tr("Mescla"), shape: tr("Formas"), morph: tr("Metamorfose") };
+/** Grupos do seletor de transições (a ordem fica em transCatalog.ts). A metamorfose liga elemento com elemento. */
+export const TRANS_GROUP_LABEL: Record<TransGroup, string> = { basic: tr("Básicas"), '3d': tr("Em 3D"), blend: tr("Mescla"), shape: tr("Formas"), morph: tr("Metamorfose"), ...MORE_GROUP_LABEL };
 export const TRANS_GROUP: Record<TransType, TransGroup> = {
   none: 'basic', fade: 'basic', slideLeft: 'basic', slideRight: 'basic', slideUp: 'basic', slideDown: 'basic', push: 'basic', zoom: 'basic', wipe: 'basic', circle: 'basic', blur: 'basic',
-  cubeLeft: '3d', cubeUp: '3d', flipX: '3d', flipY: '3d', doors3d: '3d', carousel: '3d', fold: '3d', tiltZoom: '3d', pageTurn: '3d', tilesFlip: '3d', tunnel: '3d', rotateZoom: '3d', dissolve: 'blend', burn: 'blend', pixelate: 'blend', lumaWipe: 'blend', ink: 'blend', glitch: 'blend', rgbSplit: 'blend', ripple: 'blend', swirl: 'blend', lightLeak: 'blend', dipBlack: 'blend', zoomBlur: 'blend', crossZoom: 'blend', heart: 'shape', star: 'shape', diamond: 'shape', hexagons: 'shape', clockWipe: 'shape', blinds: 'shape', checker: 'shape', stripes: 'shape', split: 'shape', curtain: 'shape', shatter: 'shape', bars: 'shape', spiral: 'shape', morph: 'morph',
+  cubeLeft: '3d', cubeUp: '3d', flipX: '3d', flipY: '3d', doors3d: '3d', carousel: '3d', fold: '3d', tiltZoom: '3d', pageTurn: '3d', tilesFlip: 'mosaic', tunnel: '3d', rotateZoom: '3d', dissolve: 'blend', burn: 'elements', pixelate: 'mosaic', lumaWipe: 'blend', ink: 'elements', glitch: 'glitch', rgbSplit: 'glitch', ripple: 'distort', swirl: 'distort', lightLeak: 'light', dipBlack: 'light', zoomBlur: 'blurs', crossZoom: 'blend', heart: 'shape', star: 'shape', diamond: 'shape', hexagons: 'shape', clockWipe: 'shape', blinds: 'shape', checker: 'shape', stripes: 'shape', split: 'shape', curtain: 'shape', shatter: 'shape', bars: 'shape', spiral: 'shape', morph: 'morph',
+  ...(Object.fromEntries(Object.entries(MORE_TRANS).map(([k, v]) => [k, v[0]])) as Record<MoreTrans, TransGroup>),
 };
 export const TRANS_ALL: TransType[] = Object.keys(TRANS_LABEL) as TransType[];
 export const EASE_LABEL: Record<Ease, string> = {
@@ -304,8 +307,7 @@ export function fitProject(p: Project, width: number, height: number): Project {
 }
 
 const TYPES: ElType[] = ['text', 'sensor', 'ring', 'bar', 'graph', 'image', 'clock', 'rect', 'icon', 'model3d'];
-const TRANS: TransType[] = ['none', 'fade', 'slideLeft', 'slideRight', 'slideUp', 'slideDown', 'push', 'zoom', 'wipe', 'circle', 'blur', 'cubeLeft', 'cubeUp', 'flipX', 'flipY', 'doors3d', 'carousel', 'fold', 'tiltZoom', 'pageTurn', 'tilesFlip', 'tunnel', 'rotateZoom', 'dissolve', 'burn', 'pixelate', 'lumaWipe', 'ink', 'glitch', 'rgbSplit', 'ripple', 'swirl', 'lightLeak', 'dipBlack', 'zoomBlur', 'crossZoom', 'heart', 'star', 'diamond', 'hexagons', 'clockWipe', 'blinds', 'checker', 'stripes', 'split', 'curtain', 'shatter', 'bars', 'spiral', 'morph'];
-const normTrans = (t: any): Transition | null => (t && TRANS.includes(t.type) ? { type: t.type, ms: Math.max(0, Math.min(5000, +t.ms || 0)) } : null);
+const normTrans = (t: any): Transition | null => (t && Object.prototype.hasOwnProperty.call(TRANS_LABEL, t.type) ? { type: t.type, ms: Math.max(0, Math.min(5000, +t.ms || 0)) } : null);
 function normEls(list: any[]): El[] {
   return (list || []).filter((e: any) => e && TYPES.includes(e.type)).map((e: any) => {
     const el = { ...makeEl(e.type, 0, 0), ...e, id: String(e.id || uid()) };

@@ -5,6 +5,14 @@ export interface Release { version: string; date: string; headline: string; grou
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.4.50', date: '2026-11-30', headline: 'Correções internas',
+    groups: [
+      { title: 'Correções', icon: 'wrench', items: [
+        'Esta versão traz correções internas. Nada muda no jeito de usar o CleanCode.',
+      ] },
+    ],
+  },
+  {
     version: '1.4.49', date: '2026-11-30', headline: 'O CleanCode abre como administrador, logo no login e sem pedir permissão',
     groups: [
       { title: 'Inicialização com o Windows', icon: 'wrench', items: [

@@ -11,7 +11,7 @@ import {
   Type, Gauge, CircleGauge, BarChart3, LineChart, Image as ImageIcon, Clock, Square, Eye, EyeOff, Lock, Unlock, Trash2,
   Copy, Undo2, Redo2, LayoutTemplate, Download, Upload, Power, Search, ChevronDown, Layers, Plus, MonitorSmartphone,
   AlignHorizontalJustifyCenter, AlignVerticalJustifyCenter, ArrowUpToLine, ArrowDownToLine, RotateCw, Info, Loader2,
-  Play, Pause, SkipBack, Diamond, Sparkles, Repeat, Film, Timer, Wand2, X, Palette, FileType2,
+  Play, Pause, SkipBack, Diamond, Sparkles, Star, Repeat, Film, Timer, Wand2, X, Palette, FileType2,
   AlignHorizontalJustifyStart, AlignHorizontalJustifyEnd, AlignVerticalJustifyStart, AlignVerticalJustifyEnd,
   AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter, ArrowUp, ArrowDown, BringToFront, SendToBack, Keyboard,
   Bold, Italic, Underline, Strikethrough, CaseUpper, CaseLower, CaseSensitive, AlignLeft, AlignCenter, AlignRight, GripVertical, TypeOutline, Pencil, Box, PanelTop, PanelBottom, PanelLeft, PanelRight,
@@ -22,7 +22,7 @@ import { useApp } from '../lib/store';
 import { Button, Modal, Toggle, cx, openContextMenu, MenuItem } from '../components/ui';
 import { t as tr, LOCALE } from '../lib/i18n';
 import {
-  El, ElType, Project, Scene, TYPE_LABEL, TRANS_LABEL, TRANS_ALL, TRANS_GROUP, TRANS_GROUP_LABEL, type TransGroup, EASE_LABEL, FONTS, PRESETS, makeEl, makeScene, normalize, templates,
+  El, ElType, Project, Scene, TYPE_LABEL, TRANS_LABEL, TRANS_ALL, TRANS_GROUP, TRANS_GROUP_LABEL, TRANS_GROUP_ORDER, type TransGroup, EASE_LABEL, FONTS, PRESETS, makeEl, makeScene, normalize, templates,
   fitProject, uid, Align, Ease, LoopMode, TransType, Transition, Key, poseAt, setKey, shiftKeys, applyPreset, sortKeys, sceneDuration, sceneTransition, defaultBg,
 } from '../lcd/model';
 import type { Pose } from '../lcd/model';
@@ -589,18 +589,21 @@ function Library({ project, width, onAdd, onPickImage, onApplyBg, currentBg }: {
   const all = useMemo(() => widgets(), []);
   const cols = width >= 330 ? 3 : 2;
   const tileW = Math.floor((width - 24 - (cols - 1) * 6) / cols);
-  const toggle = (c: WidgetCat) => setOpen((o) => { const n = o.includes(c) ? o.filter((x) => x !== c) : [...o, c]; localStorage.setItem('cc.lcd.open', JSON.stringify(n)); return n; });
+  const toggle = (c: WidgetCat | 'fav') => setOpen((o) => { const n = o.includes(c as WidgetCat) ? o.filter((x) => x !== c) : [...o, c as WidgetCat]; localStorage.setItem('cc.lcd.open', JSON.stringify(n)); return n; });
+  const { favs, toggle: toggleFav } = useFavs(LIB_FAV);
+  const favList = favs.map((id) => all.find((w) => w.id === id)).filter((w): w is (typeof all)[number] => !!w);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
-        {CATS.map((cat) => {
-          const list = all.filter((w) => w.cat === cat);
-          const isOpen = open.includes(cat);
+        {(favList.length ? ['fav' as const, ...CATS] : CATS).map((cat) => {
+          const list = cat === 'fav' ? favList : all.filter((w) => w.cat === cat);
+          const isOpen = cat === 'fav' ? !open.includes('fav' as WidgetCat) : open.includes(cat);
           return (
             <div key={cat} className="border-b border-line last:border-b-0">
               <button type="button" onClick={() => toggle(cat)} className="flex w-full items-center gap-2 py-2.5 text-left text-[12.5px] font-medium text-fg hover:text-accent">
                 <ChevronDown size={14} className={cx('shrink-0 text-faint transition-transform', !isOpen && '-rotate-90')} />
-                <span className="flex-1">{CAT_LABEL[cat]}</span>
+                {cat === 'fav' && <Star size={13} className="shrink-0 text-amber-300" fill="currentColor" />}
+                <span className="flex-1">{cat === 'fav' ? tr("Favoritos") : CAT_LABEL[cat]}</span>
                 <span className="rounded-full bg-surface-2 px-1.5 text-[10.5px] tabular-nums text-faint">{list.length + (cat === 'basic' ? 1 : 0)}</span>
               </button>
               {isOpen && (
@@ -612,25 +615,32 @@ function Library({ project, width, onAdd, onPickImage, onApplyBg, currentBg }: {
                     </button>
                   )}
                   {list.map((w) => {
+                    const star = <FavStar fav={favs.includes(w.id)} onClick={() => toggleFav(w.id)} group="lib" />;
                     if (w.bg) {
                       const active = currentBg === w.bg;
                       return (
-                        <button key={w.id} type="button" onClick={() => onApplyBg(w.bg!)} title={tr("Clique para usar este fundo animado na tela aberta.")}
-                          className={cx('group flex flex-col overflow-hidden rounded-xl border bg-black/40 text-left transition hover:-translate-y-px', active ? 'border-accent shadow-[0_0_0_2px_var(--accent-soft)]' : 'border-line hover:border-accent/60')}>
-                          <BgThumb id={w.bg} width={tileW} project={project} />
-                          <span className="border-t border-line/60 bg-surface/80 px-2 py-1.5 text-[11px] leading-tight text-muted group-hover:text-fg">{w.name}</span>
-                        </button>
+                        <div key={w.id} className="group/lib relative flex">
+                          <button type="button" onClick={() => onApplyBg(w.bg!)} title={tr("Clique para usar este fundo animado na tela aberta.")}
+                            className={cx('group flex w-full flex-col overflow-hidden rounded-xl border bg-black/40 text-left transition hover:-translate-y-px', active ? 'border-accent shadow-[0_0_0_2px_var(--accent-soft)]' : 'border-line hover:border-accent/60')}>
+                            <BgThumb id={w.bg} width={tileW} project={project} />
+                            <span className="border-t border-line/60 bg-surface/80 px-2 py-1.5 text-[11px] leading-tight text-muted group-hover:text-fg">{w.name}</span>
+                          </button>
+                          {star}
+                        </div>
                       );
                     }
                     const name = w.name || TYPE_LABEL[w.make(0, 0)[0].type];
                     return (
-                      <button key={w.id} type="button" draggable title={tr("Clique para adicionar no centro ou arraste até a tela.")}
-                        onDragStart={(e) => { e.dataTransfer.setData(DND_WIDGET, w.id); e.dataTransfer.effectAllowed = 'copy'; }}
-                        onClick={() => onAdd(w.make(project.width / 2, project.height / 2))}
-                        className="group flex flex-col overflow-hidden rounded-xl border border-line bg-black/40 text-left transition hover:-translate-y-px hover:border-accent/60 active:translate-y-0">
-                        <div className="bg-[radial-gradient(ellipse_at_50%_30%,rgba(255,255,255,0.06),transparent_70%)]"><WidgetThumb project={project} widget={w} width={tileW} /></div>
-                        <span className="border-t border-line/60 bg-surface/80 px-2 py-1.5 text-[11px] leading-tight text-muted group-hover:text-fg">{name}</span>
-                      </button>
+                      <div key={w.id} className="group/lib relative flex">
+                        <button type="button" draggable title={tr("Clique para adicionar no centro ou arraste até a tela.")}
+                          onDragStart={(e) => { e.dataTransfer.setData(DND_WIDGET, w.id); e.dataTransfer.effectAllowed = 'copy'; }}
+                          onClick={() => onAdd(w.make(project.width / 2, project.height / 2))}
+                          className="group flex w-full flex-col overflow-hidden rounded-xl border border-line bg-black/40 text-left transition hover:-translate-y-px hover:border-accent/60 active:translate-y-0">
+                          <div className="bg-[radial-gradient(ellipse_at_50%_30%,rgba(255,255,255,0.06),transparent_70%)]"><WidgetThumb project={project} widget={w} width={tileW} /></div>
+                          <span className="border-t border-line/60 bg-surface/80 px-2 py-1.5 text-[11px] leading-tight text-muted group-hover:text-fg">{name}</span>
+                        </button>
+                        {star}
+                      </div>
                     );
                   })}
                 </div>
@@ -716,7 +726,29 @@ function TemplateGallery({ dev, onPick }: { dev: { width: number; height: number
 }
 
 /** Prévia animada da transição (passe o mouse para ver o movimento). */
-function TransTile({ type, active, onClick }: { type: TransType; active: boolean; onClick: () => void }) {
+/** Favoritos (transições e itens da biblioteca): ficam guardados neste computador e aparecem num grupo no topo da lista.
+ *  Todas as listas com a mesma chave se atualizam juntas; por isso, favoritar na aba Tela também muda a aba Projeto. */
+const readFavs = (key: string): string[] => { try { const v = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; } };
+function useFavs(key: string) {
+  const [favs, setFavs] = useState<string[]>(() => readFavs(key));
+  useEffect(() => { const on = (e: Event) => { if ((e as CustomEvent).detail === key) setFavs(readFavs(key)); }; window.addEventListener('cc-fav', on); return () => window.removeEventListener('cc-fav', on); }, [key]);
+  const toggle = (id: string) => {
+    const cur = readFavs(key), next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+    localStorage.setItem(key, JSON.stringify(next)); window.dispatchEvent(new CustomEvent('cc-fav', { detail: key }));
+  };
+  return { favs, toggle };
+}
+const TRANS_FAV = 'cc.lcd.transFav', LIB_FAV = 'cc.lcd.libFav';
+/** Estrela de favoritar, por cima de um quadradinho (aparece ao passar o mouse, ou sempre, se já for favorito). */
+function FavStar({ fav, onClick, group }: { fav: boolean; onClick: () => void; group: 'tile' | 'lib' }) {
+  return (
+    <button type="button" onClick={(e) => { e.stopPropagation(); onClick(); }} title={fav ? tr("Tirar dos favoritos") : tr("Favoritar")} aria-pressed={fav}
+      className={cx('absolute right-1.5 top-1.5 z-10 grid h-5 w-5 place-items-center rounded-full bg-black/55 transition', fav ? 'text-amber-300 opacity-100' : 'text-white/80 opacity-0 hover:text-amber-200 focus-visible:opacity-100', !fav && (group === 'tile' ? 'group-hover/tile:opacity-100' : 'group-hover/lib:opacity-100'))}>
+      <Star size={11} fill={fav ? 'currentColor' : 'none'} strokeWidth={2.2} />
+    </button>
+  );
+}
+function TransTile({ type, active, onClick, fav, onFav }: { type: TransType; active: boolean; onClick: () => void; fav: boolean; onFav: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [hover, setHover] = useState(false);
   useEffect(() => {
@@ -733,25 +765,72 @@ function TransTile({ type, active, onClick }: { type: TransType; active: boolean
     return () => cancelAnimationFrame(raf);
   }, [type, hover]);
   return (
-    <button type="button" onClick={onClick} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)} title={TRANS_LABEL[type]}
-      className={cx('flex flex-col items-center gap-1 rounded-lg border p-1 text-[10.5px] leading-tight transition', active ? 'border-accent bg-accent-soft text-fg' : 'border-line text-muted hover:border-line-strong hover:text-fg')}>
-      <canvas ref={ref} style={{ width: 72, height: 46 }} className="rounded-md" />
-      <span className="flex min-h-[26px] w-full items-center justify-center text-center leading-tight">{TRANS_LABEL[type]}</span>
-    </button>
+    <div className="group/tile relative" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
+      <button type="button" onClick={onClick} title={TRANS_LABEL[type]}
+        className={cx('flex w-full flex-col items-center gap-1 rounded-lg border p-1 text-[10.5px] leading-tight transition', active ? 'border-accent bg-accent-soft text-fg' : 'border-line text-muted hover:border-line-strong hover:text-fg')}>
+        <canvas ref={ref} style={{ width: 72, height: 46 }} className="rounded-md" />
+        <span className="flex min-h-[26px] w-full items-center justify-center text-center leading-tight">{TRANS_LABEL[type]}</span>
+      </button>
+      <FavStar fav={fav} onClick={onFav} group="tile" />
+    </div>
   );
 }
+/** Tira acentos e maiúsculas, para a busca achar "camera" em "Câmera". */
+const plain = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/** Seletor de transições: cada grupo abre e fecha (accordion), e a busca procura pelo nome em todos os grupos. */
 function TransPicker({ value, onChange }: { value: Transition; onChange: (t: Transition, commit?: boolean) => void }) {
+  const [open, setOpen] = useState<TransGroup | 'fav' | null>(() => (readFavs(TRANS_FAV).length ? 'fav' : TRANS_GROUP[value.type] ?? 'basic'));
+  const [q, setQ] = useState('');
+  const nq = plain(q.trim());
+  const pick = (tp: TransType) => onChange({ ...value, type: tp, ms: tp === 'none' ? 0 : value.ms || (TRANS_GROUP[tp] === 'basic' ? 600 : 900) });
+  const { favs: favIds, toggle } = useFavs(TRANS_FAV);
+  const favs = favIds.filter((x): x is TransType => x in TRANS_LABEL);
+  const match = (tp: TransType) => !nq || plain(TRANS_LABEL[tp]).includes(nq);
+  // as favoritas aparecem primeiro, num grupo próprio, além de continuarem no grupo delas
+  const groups: { grp: TransGroup | 'fav'; items: TransType[] }[] = [
+    { grp: 'fav' as const, items: favs.filter(match) },
+    ...TRANS_GROUP_ORDER.map((grp) => ({ grp, items: TRANS_TYPES.filter((tp) => TRANS_GROUP[tp] === grp && match(tp)) })),
+  ].filter((x) => x.items.length);
   return (
     <div className="space-y-2.5">
-      {(['basic', '3d', 'blend', 'shape', 'morph'] as TransGroup[]).map((grp) => (
-        <div key={grp}>
-          <div className="mb-1 text-[10.5px] font-semibold uppercase tracking-wide text-faint">{TRANS_GROUP_LABEL[grp]}</div>
-          {grp === 'morph' && <p className="mb-1.5 text-[11px] leading-snug text-faint">{tr("Cada elemento da tela anterior voa até o elemento parecido da tela nova, como uma metamorfose.")}</p>}
-          <div className="grid grid-cols-3 gap-1.5">
-            {TRANS_TYPES.filter((tp) => TRANS_GROUP[tp] === grp).map((tp) => <TransTile key={tp} type={tp} active={value.type === tp} onClick={() => onChange({ ...value, type: tp, ms: tp === 'none' ? 0 : value.ms || (grp === 'basic' ? 600 : 900) })} />)}
-          </div>
-        </div>
-      ))}
+      <div className="flex items-center gap-2 rounded-lg border border-line bg-surface-2/50 px-2.5 py-1.5">
+        <Search size={14} className="shrink-0 text-faint" />
+        <input className="w-full bg-transparent text-[12.5px] outline-none" placeholder={tr("Procurar transição")} value={q} onChange={(e) => setQ(e.target.value)} />
+        {q && <button type="button" className="shrink-0 text-faint hover:text-fg" onClick={() => setQ('')} title={tr("Apagar a busca")}><X size={13} /></button>}
+      </div>
+      {groups.length === 0 && <p className="px-1 text-[12px] text-faint">{tr("Nenhuma transição tem esse nome. Tente outra palavra.")}</p>}
+      {!favs.length && !nq && <p className="px-1 text-[11px] leading-snug text-faint">{tr("Passe o mouse numa transição e clique na estrela para favoritar. As favoritas aparecem no topo da lista.")}</p>}
+      <div className="overflow-hidden rounded-lg border border-line">
+        {groups.map(({ grp, items }) => {
+          const isOpen = !!nq || open === grp;
+          const hasActive = items.includes(value.type);
+          return (
+            <div key={grp} className="border-b border-line last:border-b-0">
+              <button type="button" onClick={() => !nq && setOpen(isOpen ? null : grp)} aria-expanded={isOpen}
+                className={cx('flex w-full items-center gap-2 px-2.5 py-2 text-left text-[12px] font-semibold transition hover:bg-hover', isOpen ? 'text-fg' : 'text-muted')}>
+                <ChevronDown size={14} className={cx('shrink-0 text-faint transition-transform', !isOpen && '-rotate-90')} />
+                {grp === 'fav' && <Star size={13} className="shrink-0 text-amber-300" fill="currentColor" />}
+                <span className="flex-1">{grp === 'fav' ? tr("Favoritas") : TRANS_GROUP_LABEL[grp]}</span>
+                {hasActive && <span className="h-1.5 w-1.5 rounded-full bg-accent" />}
+                <span className="text-[11px] font-normal tabular-nums text-faint">{items.length}</span>
+              </button>
+              {isOpen && (
+                <div className="px-2 pb-2.5">
+                  {grp === 'morph' && (
+                    <p className="mb-1.5 text-[11px] leading-snug text-faint">
+                      {tr("Cada elemento da tela anterior voa até o elemento parecido da tela nova, como uma metamorfose.")}{' '}
+                      {tr("As variações mudam o jeito do voo: com elástico, em cascata, girando, com rastro e outras. As miniaturas abaixo mostram só uma ideia do movimento.")}
+                    </p>
+                  )}
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {items.map((tp) => <TransTile key={tp} type={tp} active={value.type === tp} onClick={() => pick(tp)} fav={favs.includes(tp)} onFav={() => toggle(tp)} />)}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
       {value.type !== 'none' && (
         <Field label={tr("Duração da transição: {0} segundo", fmtSec(value.ms / 1000))}>
           <Slider value={value.ms} min={150} max={3000} step={50} onChange={(v) => onChange({ ...value, ms: v })} />

@@ -10,6 +10,7 @@ import { drawBackground, bgById } from './backgrounds';
 import { drawIcon, iconById } from './icons';
 import { drawModel3D } from './models3d';
 import { drawTransition } from './transitions';
+import { drawMore } from './transitionsMore';
 import type { IconEl, Model3DEl } from './model';
 
 const fontOf = (s: Pick<TextStyle, 'font' | 'size' | 'weight' | 'italic'>, size = s.size) => `${s.italic ? 'italic ' : ''}${s.weight} ${size}px "${s.font}", "Inter Variable", "Segoe UI", sans-serif`;
@@ -450,18 +451,35 @@ function drawSceneBg(ctx: CanvasRenderingContext2D, p: Project, sc: Scene, clock
   }
 }
 
+/** Variações da metamorfose: o jeito do voo de cada elemento. */
+export type MorphOpt = { ease?: (x: number) => number; arc?: number; spin?: number; stagger?: 'list' | 'x'; trail?: boolean; pop?: number; camera?: number; glow?: boolean; blur?: boolean };
+const backOutM = (x: number) => { const c = 1.70158; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+const elasticOutM = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : Math.pow(2, -10 * x) * Math.sin((x * 10 - 0.75) * ((Math.PI * 2) / 3)) + 1);
+export const MORPH: Record<string, MorphOpt> = {
+  morph: {}, morphDirect: { ease: (x) => x * x * (3 - 2 * x), arc: 0 }, morphElastic: { ease: elasticOutM }, morphBack: { ease: backOutM },
+  morphCascade: { stagger: 'list' }, morphSpin: { spin: 1 }, morphArc: { arc: 4 }, morphTrail: { trail: true }, morphPop: { pop: 0.35 },
+  morphWave: { stagger: 'x' }, morphCamera: { camera: 0.12 }, morphGlow: { glow: true }, morphBlur: { blur: true },
+};
+export const isMorph = (t: string) => Object.prototype.hasOwnProperty.call(MORPH, t);
+const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
+
 /**
  * Metamorfose: cada elemento da tela que sai procura um parecido na tela que entra (mesmo tipo e, se der, o mesmo sensor) e
  * voa até o lugar e o tamanho dele, trocando de aparência no caminho. Os que não têm par somem encolhendo, e os novos
- * surgem crescendo. O fundo de uma tela se mistura com o da outra.
+ * surgem crescendo. O fundo de uma tela se mistura com o da outra. As variações (MORPH) mudam a curva do movimento, a
+ * altura do arco, o giro, a ordem de saída, o rastro, o pulo, o movimento da câmera, o brilho e o desfoque.
  */
-function drawMorph(ctx: CanvasRenderingContext2D, p: Project, sa: Scene, sb: Scene, ta: number, tb: number, clock: number, prog: number) {
-  const W = p.width, H = p.height, e = easeIO(prog);
+function drawMorph(ctx: CanvasRenderingContext2D, p: Project, sa: Scene, sb: Scene, ta: number, tb: number, clock: number, prog: number, opt: MorphOpt = {}) {
+  const W = p.width, H = p.height, e = easeIO(prog), ease = opt.ease || easeIO, arcK = opt.arc ?? 1, wave = Math.sin(prog * Math.PI);
   const A = buffer('ma', W, H), B = buffer('mb', W, H);
   const ac = A.getContext('2d') as unknown as CanvasRenderingContext2D, bc = B.getContext('2d') as unknown as CanvasRenderingContext2D;
   ac.clearRect(0, 0, W, H); bc.clearRect(0, 0, W, H);
   drawSceneBg(ac, p, sa, clock); drawSceneBg(bc, p, sb, clock);
   ctx.drawImage(A, 0, 0); ctx.globalAlpha = e; ctx.drawImage(B, 0, 0); ctx.globalAlpha = 1;
+  ctx.save();
+  if (opt.camera) { const k = 1 + opt.camera * wave; ctx.translate(W / 2, H / 2); ctx.scale(k, k); ctx.translate(-W / 2, -H / 2); }
+  if (opt.blur) ctx.filter = `blur(${(wave * Math.max(W, H) * 0.012).toFixed(1)}px)`;
+  if (opt.glow) ctx.filter = `drop-shadow(0 0 ${(wave * Math.max(W, H) * 0.025).toFixed(1)}px rgba(255,255,255,0.85))`;
   type It = { el: El; pose: PoseT };
   const list = (sc: Scene, t: number): It[] => sc.elements.filter((x) => !x.hidden).map((el) => ({ el, pose: poseAt(el, t) })).filter((x) => x.pose.opacity > 0.001);
   const la = list(sa, ta), lb = list(sb, tb);
@@ -483,7 +501,13 @@ function drawMorph(ctx: CanvasRenderingContext2D, p: Project, sa: Scene, sb: Sce
       if (best >= 0) { used.add(best); pairs.set(j, best); }
     });
   }
-  const lerp = (x: number, y: number) => x + (y - x) * e;
+  // em cascata (pela ordem da lista) ou em onda (da esquerda para a direita), cada elemento sai um pouco depois do outro
+  const localP = (j: number, x: number) => {
+    if (!opt.stagger) return prog;
+    const d = opt.stagger === 'list' ? (lb.length > 1 ? j / (lb.length - 1) : 0) : clamp01(x / W);
+    return clamp01((prog - d * 0.4) / 0.6);
+  };
+  const L = (x: number, y: number, k: number) => x + (y - x) * k;
   // os que saem sem par: encolhem e somem
   la.forEach((a, i) => {
     if (used.has(i)) return;
@@ -494,17 +518,28 @@ function drawMorph(ctx: CanvasRenderingContext2D, p: Project, sa: Scene, sb: Sce
   lb.forEach((b, j) => {
     const i = pairs.get(j);
     if (i === undefined) {
-      const k = 0.5 + 0.5 * e, w = b.el.w * k, h = b.el.h * k;
-      drawPosed(ctx, b.el, b.pose, clock, e, { x: b.pose.x + (b.el.w - w) / 2, y: b.pose.y + (b.el.h - h) / 2, w, h });
+      const lp = clamp01(ease(localP(j, b.pose.x))), k = 0.5 + 0.5 * lp, w = b.el.w * k, h = b.el.h * k;
+      drawPosed(ctx, b.el, b.pose, clock, lp, { x: b.pose.x + (b.el.w - w) / 2, y: b.pose.y + (b.el.h - h) / 2, w, h });
       return;
     }
-    const a = la[i];
-    const box = { x: lerp(a.pose.x, b.pose.x), y: lerp(a.pose.y, b.pose.y), w: lerp(a.el.w, b.el.w), h: lerp(a.el.h, b.el.h) };
-    // um arco leve no caminho: o elemento sobe um pouco no meio da viagem
-    box.y -= Math.sin(prog * Math.PI) * Math.min(18, Math.hypot(a.pose.x - b.pose.x, a.pose.y - b.pose.y) * 0.15);
-    drawPosed(ctx, a.el, a.pose, clock, 1 - e, box);
-    drawPosed(ctx, b.el, b.pose, clock, e, box);
+    const a = la[i], dist = Math.hypot(a.pose.x - b.pose.x, a.pose.y - b.pose.y), lp = localP(j, a.pose.x);
+    const fly = (t: number, ghost: number) => {
+      const k = ease(t), ka = clamp01(k);
+      const box = { x: L(a.pose.x, b.pose.x, k), y: L(a.pose.y, b.pose.y, k), w: Math.max(1, L(a.el.w, b.el.w, k)), h: Math.max(1, L(a.el.h, b.el.h, k)) };
+      // um arco leve no caminho: o elemento sobe um pouco no meio da viagem
+      box.y -= Math.sin(t * Math.PI) * Math.min(18 * arcK, dist * 0.15 * arcK);
+      const s = 1 + (opt.pop || 0) * Math.sin(t * Math.PI);
+      if (s !== 1) { box.x -= (box.w * (s - 1)) / 2; box.y -= (box.h * (s - 1)) / 2; box.w *= s; box.h *= s; }
+      ctx.save();
+      if (opt.spin) { const cx = box.x + box.w / 2, cy = box.y + box.h / 2; ctx.translate(cx, cy); ctx.rotate(t * Math.PI * 2 * opt.spin); ctx.translate(-cx, -cy); }
+      drawPosed(ctx, a.el, a.pose, clock, (1 - ka) * ghost, box);
+      drawPosed(ctx, b.el, b.pose, clock, ka * ghost, box);
+      ctx.restore();
+    };
+    if (opt.trail && lp > 0 && lp < 1) { fly(clamp01(lp - 0.16), 0.18); fly(clamp01(lp - 0.08), 0.35); }
+    fly(lp, 1);
   });
+  ctx.restore();
 }
 
 /** Onde a rotação está no instante dado (em segundos desde o começo): qual tela, o segundo dentro dela e a transição. */
@@ -532,7 +567,7 @@ const easeIO = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2
 function composite(ctx: CanvasRenderingContext2D, a: OffscreenCanvas, b: OffscreenCanvas, tr: Transition, p: number, W: number, H: number) {
   const e = easeIO(p);
   ctx.save();
-  switch (tr.type) {
+  switch (isMorph(tr.type) ? 'morph' : tr.type) {
     case 'fade': ctx.drawImage(a, 0, 0); ctx.globalAlpha = e; ctx.drawImage(b, 0, 0); break;
     case 'slideLeft': ctx.drawImage(a, 0, 0); ctx.drawImage(b, W * (1 - e), 0); break;
     case 'slideRight': ctx.drawImage(a, 0, 0); ctx.drawImage(b, -W * (1 - e), 0); break;
@@ -567,7 +602,7 @@ function composite(ctx: CanvasRenderingContext2D, a: OffscreenCanvas, b: Offscre
       ctx.drawImage(a, 0, 0);
       const k = 0.3 + 0.7 * e; ctx.globalAlpha = e; ctx.translate(W / 2, H / 2); ctx.scale(k, k); ctx.drawImage(b, -W / 2, -H / 2); break;
     }
-    default: if (!drawTransition(ctx, a, b, tr.type, p, W, H)) ctx.drawImage(p < 1 && tr.type === 'none' && p === 0 ? a : b, 0, 0);
+    default: if (!drawTransition(ctx, a, b, tr.type, p, W, H) && !drawMore(ctx, a, b, tr.type, p, W, H)) ctx.drawImage(p < 1 && tr.type === 'none' && p === 0 ? a : b, 0, 0);
   }
   ctx.restore();
 }
@@ -578,7 +613,7 @@ export function drawProject(ctx: CanvasRenderingContext2D, p: Project, ms: numbe
   const at = timelineAt(p, ms / 1000);
   const cur = p.scenes[at.index];
   if (at.prev < 0) { drawScene(ctx, p, cur, at.t, ms); return at; }
-  if (at.transition.type === 'morph') { ctx.save(); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); drawMorph(ctx, p, p.scenes[at.prev], cur, at.prevT, at.t, ms, at.progress); ctx.restore(); return at; }
+  if (isMorph(at.transition.type)) { ctx.save(); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); drawMorph(ctx, p, p.scenes[at.prev], cur, at.prevT, at.t, ms, at.progress, MORPH[at.transition.type]); ctx.restore(); return at; }
   const a = buffer('a', W, H), b = buffer('b', W, H);
   const actx = a.getContext('2d') as unknown as CanvasRenderingContext2D, bctx = b.getContext('2d') as unknown as CanvasRenderingContext2D;
   actx.clearRect(0, 0, W, H); bctx.clearRect(0, 0, W, H);

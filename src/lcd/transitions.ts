@@ -10,24 +10,24 @@ import type { TransType } from './model';
 
 type Img = OffscreenCanvas;
 type G = CanvasRenderingContext2D;
-const TAU = Math.PI * 2;
-const c01 = (x: number) => Math.max(0, Math.min(1, x));
-const easeIO = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
-const easeOut = (x: number) => 1 - Math.pow(1 - x, 3);
-const smooth = (a: number, b: number, x: number) => { const t = c01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+export const TAU = Math.PI * 2;
+export const c01 = (x: number) => Math.max(0, Math.min(1, x));
+export const easeIO = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+export const easeOut = (x: number) => 1 - Math.pow(1 - x, 3);
+export const smooth = (a: number, b: number, x: number) => { const t = c01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
 const bufs: Record<string, OffscreenCanvas> = {};
-function buf(name: string, w: number, h: number) {
+export function buf(name: string, w: number, h: number) {
   let c = bufs[name];
   if (!c || c.width !== w || c.height !== h) { c = new OffscreenCanvas(w, h); bufs[name] = c; }
   return c;
 }
-const g2 = (c: OffscreenCanvas) => c.getContext('2d', { willReadFrequently: true }) as unknown as G;
-function rng(seed: number) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+export const g2 = (c: OffscreenCanvas) => c.getContext('2d', { willReadFrequently: true }) as unknown as G;
+export function rng(seed: number) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 /** Ruído em manchas (valor de 0 a 1 por pixel), calculado uma vez por tamanho. */
 const noiseCache: Record<string, Float32Array> = {};
-function noise(W: number, H: number) {
+export function noise(W: number, H: number) {
   const key = W + 'x' + H; if (noiseCache[key]) return noiseCache[key];
   const r = rng(7), out = new Float32Array(W * H);
   const layer = (cell: number, amp: number) => {
@@ -44,7 +44,7 @@ function noise(W: number, H: number) {
 }
 
 /** Junta a e b pixel a pixel. mix(i) devolve quanto de b entra no pixel i (0 a 1); glow pinta a borda. */
-function pixels(g: G, a: Img, b: Img, W: number, H: number, mix: (i: number) => number, glow?: (i: number) => [number, number, number, number] | null) {
+export function pixels(g: G, a: Img, b: Img, W: number, H: number, mix: (i: number) => number, glow?: (i: number) => [number, number, number, number] | null) {
   const da = g2(a).getImageData(0, 0, W, H).data, db = g2(b).getImageData(0, 0, W, H).data;
   const out = buf('px', W, H), oc = g2(out), id = oc.createImageData(W, H), d = id.data;
   for (let i = 0, n = W * H; i < n; i++) {
@@ -56,14 +56,14 @@ function pixels(g: G, a: Img, b: Img, W: number, H: number, mix: (i: number) => 
   g.drawImage(out, 0, 0);
 }
 /** Mistura simples de a para b num canvas à parte (base para as deformações). */
-function blend(a: Img, b: Img, W: number, H: number, k: number) {
+export function blend(a: Img, b: Img, W: number, H: number, k: number) {
   const t = buf('blend', W, H), c = g2(t);
   c.globalAlpha = 1; c.clearRect(0, 0, W, H); c.drawImage(a, 0, 0); c.globalAlpha = k; c.drawImage(b, 0, 0); c.globalAlpha = 1;
   return t;
 }
 
 /** Face em perspectiva no eixo X: a imagem (ou o trecho sx..sx+sw) vai de x0 a x1; hl e hr são a altura relativa das bordas. */
-function faceX(g: G, img: Img, x0: number, x1: number, hl: number, hr: number, shade = 0, sx = 0, sw = img.width) {
+export function faceX(g: G, img: Img, x0: number, x1: number, hl: number, hr: number, shade = 0, sx = 0, sw = img.width) {
   const H = img.height, wd = x1 - x0; if (wd < 0.5) return;
   const n = Math.max(8, Math.min(64, Math.round(wd / 4))), dw = wd / n;
   for (let i = 0; i < n; i++) {
@@ -76,7 +76,7 @@ function faceX(g: G, img: Img, x0: number, x1: number, hl: number, hr: number, s
   }
 }
 /** Face em perspectiva no eixo Y: de y0 a y1, com wt e wb como a largura relativa das bordas de cima e de baixo. */
-function faceY(g: G, img: Img, y0: number, y1: number, wt: number, wb: number, shade = 0, sy = 0, sh = img.height) {
+export function faceY(g: G, img: Img, y0: number, y1: number, wt: number, wb: number, shade = 0, sy = 0, sh = img.height) {
   const W = img.width, ht = y1 - y0; if (ht < 0.5) return;
   const n = Math.max(8, Math.min(64, Math.round(ht / 4))), dh = ht / n;
   for (let i = 0; i < n; i++) {
@@ -92,19 +92,19 @@ function edgeGlow(g: G, draw: () => void, alpha: number) {
   if (alpha <= 0.01) return;
   g.save(); g.strokeStyle = `rgba(255,255,255,${alpha.toFixed(3)})`; g.lineWidth = 2; g.shadowColor = 'rgba(255,255,255,0.8)'; g.shadowBlur = 8; draw(); g.stroke(); g.restore();
 }
-function clipDraw(g: G, img: Img, path: () => void) { g.save(); g.beginPath(); path(); g.clip(); g.drawImage(img, 0, 0); g.restore(); }
+export function clipDraw(g: G, img: Img, path: () => void) { g.save(); g.beginPath(); path(); g.clip(); g.drawImage(img, 0, 0); g.restore(); }
 
 // ---------- formas (caminhos de tamanho 1, centrados em 0) ----------
-function heartPath(g: G, cx: number, cy: number, s: number) {
+export function heartPath(g: G, cx: number, cy: number, s: number) {
   g.moveTo(cx, cy + s * 0.35);
   g.bezierCurveTo(cx - s * 1.1, cy - s * 0.25, cx - s * 0.5, cy - s * 0.95, cx, cy - s * 0.42);
   g.bezierCurveTo(cx + s * 0.5, cy - s * 0.95, cx + s * 1.1, cy - s * 0.25, cx, cy + s * 0.35);
 }
-function starPath(g: G, cx: number, cy: number, s: number, rot: number) {
+export function starPath(g: G, cx: number, cy: number, s: number, rot: number) {
   for (let i = 0; i < 10; i++) { const r = i % 2 ? s * 0.45 : s, a = rot - Math.PI / 2 + (i * Math.PI) / 5; i ? g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r) : g.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
   g.closePath();
 }
-function hexPath(g: G, cx: number, cy: number, r: number) {
+export function hexPath(g: G, cx: number, cy: number, r: number) {
   for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + (i * Math.PI) / 3; i ? g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r) : g.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
   g.closePath();
 }
