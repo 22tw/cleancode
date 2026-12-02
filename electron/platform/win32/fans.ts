@@ -39,10 +39,64 @@ function interpAt(pts: [number, number][], t: number) {
 }
 /** Pontos que o programa dos sensores recebe. Com o Zero RPM da curva ligado, a fan fica em 0% até zeroUntil e, um grau
  *  acima, já pula para a velocidade da curva (sem rampa entre o parado e o girando). */
-function curvePoints(c: FanConfig): [number, number][] {
+// ---------- limite do Zero RPM nas placas AMD ----------
+// Nas placas AMD, quem para a fan é o driver, e ele só para abaixo de uma temperatura gravada na própria placa. Acima
+// dela, o Zero RPM deixa a fan na velocidade mínima. O ADLX não informa esse limite, e cada fabricante escolhe o seu (em
+// geral, entre 50 °C e 60 °C). Por isso, o app aprende o limite de cada placa medindo:
+// - fan parada com o Zero RPM valendo (0% pedido pelo CleanCode, ou a placa no automático) numa temperatura T: o limite
+//   é pelo menos T;
+// - fan que estava parada e voltou a girar sozinha com o 0% ainda pedido numa temperatura T: o driver ligou a fan ali,
+//   então o limite é T - 1.
+// Sem medição, vale 55 °C, o limite que o AMD Software mostra numa RX 6800 XT. As medições ficam em fan-zero.json.
+const AMD_ZERO_DEFAULT = 55, ZERO_LO = 40, ZERO_HI = 70;
+const ZERO_FILE = path.join(app.getPath('userData'), 'fan-zero.json');
+let zeroSeen: Record<string, { stopped?: number; started?: number }> | null = null;
+const zeroPrev = new Map<string, { rpm: number; zeroReq: boolean }>();
+function zeroData() {
+  if (!zeroSeen) { try { zeroSeen = JSON.parse(fs.readFileSync(ZERO_FILE, 'utf8')); } catch { zeroSeen = {}; } }
+  return zeroSeen!;
+}
+/** Limite do Zero RPM de uma placa AMD, em °C (undefined nas outras fans). */
+export function amdZeroMax(id: string): number | undefined {
+  if (!id.startsWith('/gpu-amd/')) return undefined;
+  const m = zeroData()[id] || {};
+  const v = typeof m.started === 'number' ? m.started - 1 : Math.max(AMD_ZERO_DEFAULT, m.stopped ?? 0);
+  return Math.round(Math.max(ZERO_LO, Math.min(ZERO_HI, v)));
+}
+/** Confere cada placa AMD numa leitura dos sensores e guarda o que aprendeu sobre o limite do Zero RPM. */
+function learnZero(s: Lhm.LhmSnapshot) {
+  const status = new Map((s.fans || []).map((f) => [f.id, f]));
+  const all: Lhm.LhmSensor[] = [];
+  const walk = (h: Lhm.LhmHardware) => { all.push(...(h.sensors || [])); (h.sub || []).forEach(walk); };
+  (s.hardware || []).forEach(walk);
+  let changed = false;
+  for (const ctl of all.filter((x) => x.type === 'Control' && x.id?.startsWith('/gpu-amd/'))) {
+    const id = ctl.id as string, base = id.split('/control/')[0];
+    const fan = all.find((y) => y.type === 'Fan' && y.id?.startsWith(base + '/') && y.name === ctl.name);
+    const temp = all.find((y) => y.id === base + '/temperature/0');
+    if (typeof fan?.value !== 'number' || typeof temp?.value !== 'number') continue;
+    const st = status.get(id);
+    // o Zero RPM vale quando o CleanCode pede 0% ou quando ele não controla a placa (o automático da AMD)
+    const zeroReq = !st || (st.mode !== 'emergency' && st.pct === 0);
+    const prev = zeroPrev.get(id);
+    zeroPrev.set(id, { rpm: fan.value, zeroReq });
+    if (!zeroReq) continue;
+    const m = (zeroData()[id] ||= {}), t = Math.round(temp.value);
+    // a medição mais nova vale: se ela contradiz uma anterior (por exemplo, depois de uma troca de driver), a anterior sai
+    if (fan.value === 0 && ((m.stopped ?? 0) < t || (m.started !== undefined && t >= m.started))) {
+      m.stopped = Math.max(m.stopped ?? 0, t); if (m.started !== undefined && t >= m.started) delete m.started; changed = true;
+    }
+    // parada na leitura anterior e girando agora, com o 0% pedido nas duas: o driver ligou a fan nesta temperatura
+    if (prev && prev.zeroReq && prev.rpm === 0 && fan.value > 200 && t >= ZERO_LO && m.started !== t) {
+      m.started = t; if ((m.stopped ?? 0) >= t) m.stopped = t - 1; changed = true;
+    }
+  }
+  if (changed) { try { fs.writeFileSync(ZERO_FILE, JSON.stringify(zeroSeen)); } catch { /* tenta de novo na próxima leitura */ } }
+}
+function curvePoints(id: string, c: FanConfig): [number, number][] {
   const pts = [...(c.points || [])].sort((a, b) => a[0] - b[0]) as [number, number][];
   if (!c.zeroRpm || typeof c.zeroUntil !== 'number' || !pts.length) return pts;
-  const z = Math.round(c.zeroUntil);
+  const z = Math.round(Math.min(amdZeroMax(id) ?? 85, c.zeroUntil));
   return [[z, 0], [z + 1, Math.max(1, interpAt(pts, z + 1))], ...pts.filter(([t]) => t > z + 1)];
 }
 function lines(until: number): string {
@@ -67,7 +121,7 @@ function lines(until: number): string {
     if (tests.has(id) || !c || c.mode === 'auto' || gpuLocked(id)) continue;
     if (c.mode === 'fixed' && typeof c.value === 'number') out.push(`fixed\t${id}\t${num(floor(id, c.value))}${extras(c)}`);
     // com o Zero RPM da curva, o 0% continua 0% (só a bomba do water cooler nunca fica abaixo do mínimo dela)
-    else if (c.mode === 'curve' && c.source && c.points?.length) out.push(`curve\t${id}\t${c.source}\t${curvePoints(c).map(([t, p]) => `${num(t)}:${num(p > 0 || c.pump ? floor(id, p) : 0)}`).join(',')}${extras(c)}`);
+    else if (c.mode === 'curve' && c.source && c.points?.length) out.push(`curve\t${id}\t${c.source}\t${curvePoints(id, c).map(([t, p]) => `${num(t)}:${num(p > 0 || c.pump ? floor(id, p) : 0)}`).join(',')}${extras(c)}`);
   }
   return out.join('\n') + '\n';
 }
@@ -83,7 +137,7 @@ function write(until: number) {
 const wanted = () => !paused && (tests.size > 0 || Object.values(config).some((c) => c && c.mode !== 'auto'));
 function pump() {
   // atualiza se o caminho ADLX está disponível (o pedido das placas AMD só sai quando ele funciona)
-  Lhm.snapshot().then((s) => { if (s) adlxOk = !!s.adlx; }).catch(() => {});
+  Lhm.snapshot().then((s) => { if (s) { adlxOk = !!s.adlx; learnZero(s); } }).catch(() => {});
   if (wanted()) { write(Date.now() + LIFE); return; }
   write(0);
   if (timer) { clearInterval(timer); timer = null; }
@@ -125,7 +179,7 @@ const TEMP_KIND: Record<string, string> = { Cpu: 'cpu', GpuAmd: 'gpu', GpuNvidia
 /** Ventoinhas que aceitam controle, temperaturas que podem guiar uma curva e o que a tarefa aplicou em cada uma. */
 export async function state(): Promise<FanState> {
   const s = await Lhm.snapshot().catch(() => null);
-  if (s) adlxOk = !!s.adlx;
+  if (s) { adlxOk = !!s.adlx; learnZero(s); }
   const active = await Lhm.advancedActive().catch(() => false);
   const controls: FanControlInfo[] = [], temps: FanTempSource[] = [], speeds: { id: string; name: string; hw: string; value: number }[] = [];
   const status = new Map((s?.fans || []).map((f) => [f.id, f]));
@@ -137,7 +191,7 @@ export async function state(): Promise<FanState> {
         const fan = sensors.find((y) => y.type === 'Fan' && y.name === x.name);
         controls.push({
           id: x.id, name: x.name, hw: top === h ? h.name : `${top.name} (${h.name})`, kind: KIND[h.type] || KIND[top.type] || 'other',
-          pct: x.value ?? undefined, rpm: fan?.value ?? undefined, status: status.get(x.id), locked: gpuLocked(x.id) || undefined,
+          pct: x.value ?? undefined, rpm: fan?.value ?? undefined, status: status.get(x.id), locked: gpuLocked(x.id) || undefined, zeroMax: amdZeroMax(x.id),
         });
       } else if (x.type === 'Fan' && typeof x.value === 'number') {
         speeds.push({ id: x.id, name: x.name, hw: top === h ? h.name : `${top.name} (${h.name})`, value: x.value });

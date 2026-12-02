@@ -285,6 +285,8 @@ export interface FanConfig { mode: 'auto' | 'fixed' | 'curve'; value?: number; s
   zeroRpm?: boolean; zeroUntil?: number }
 export interface FanControlInfo {
   id: string; name: string; hw: string; kind: 'board' | 'gpu' | 'cooler' | 'other'; pct?: number; rpm?: number; locked?: boolean;
+  /** placas AMD: até que temperatura o driver consegue parar a fan com o Zero RPM (medido pelo app; ver fans.ts) */
+  zeroMax?: number;
   /** o que a tarefa de administrador aplicou: modo, porcentagem e erro (notfound, nosource ou error: mensagem) */
   status?: { mode: 'fixed' | 'curve' | 'emergency'; pct: number | null; read?: number | null; error: string | null };
 }

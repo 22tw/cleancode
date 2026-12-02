@@ -9,6 +9,16 @@ export const releasedFor = (r: Release, platform: string) => !r.platforms || r.p
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.4.64', date: '2026-12-02', headline: 'As fans respondem mais rápido, e o Zero RPM respeita o limite da placa AMD', platforms: ['win'],
+    groups: [
+      { title: 'Airflow Control', icon: 'chip', items: [
+        'As fans mudam de velocidade mais rápido depois que você muda a velocidade fixa ou a curva. A tela também mostra a velocidade nova mais cedo.',
+        'Nas placas de vídeo AMD, a barreira do Zero RPM não passa mais do limite da placa. Acima desse limite, o driver da AMD não consegue parar a fan, e ela girava na velocidade mínima.',
+        'O CleanCode descobre o limite do Zero RPM de cada placa AMD medindo a temperatura em que a fan para e volta a girar. Até ter uma medição, ele usa 55 °C. O gráfico mostra esse limite com uma linha.',
+      ] },
+    ],
+  },
+  {
     version: '1.4.63', date: '2026-12-02', headline: 'A janela de atualização não trava mais, e a fan da placa de vídeo volta ao normal', platforms: ['win'],
     groups: [
       { title: 'Atualizações', icon: 'download', items: [

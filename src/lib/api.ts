@@ -59,7 +59,7 @@ export interface FanConfig { mode: 'auto' | 'fixed' | 'curve'; value?: number; s
   count?: number; amps?: number;
   /** Zero RPM da curva: abaixo de zeroUntil (°C), a fan fica parada (0%). Acima, ela segue a curva. */
   zeroRpm?: boolean; zeroUntil?: number }
-export interface FanControlInfo { id: string; name: string; hw: string; kind: 'board' | 'gpu' | 'cooler' | 'other'; pct?: number; rpm?: number; locked?: boolean; status?: { mode: 'fixed' | 'curve' | 'emergency'; pct: number | null; read?: number | null; error: string | null } }
+export interface FanControlInfo { id: string; name: string; hw: string; kind: 'board' | 'gpu' | 'cooler' | 'other'; pct?: number; rpm?: number; locked?: boolean; zeroMax?: number; status?: { mode: 'fixed' | 'curve' | 'emergency'; pct: number | null; read?: number | null; error: string | null } }
 export interface FanTempSource { id: string; name: string; hw: string; kind: string; value: number }
 /** Outro programa que briga pelas ventoinhas (ver electron/platform/win32/fanRivals.ts). */
 export interface FanRival { id: string; name: string; kind: 'board' | 'usb' | 'gpu'; canTakeOver: boolean; takenOver?: boolean }

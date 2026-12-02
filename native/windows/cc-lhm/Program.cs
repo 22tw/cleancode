@@ -963,6 +963,36 @@ static class Program
         catch { return 1000; }
     }
 
+    // Pedido novo das fans: o app grava fans.txt quando a pessoa muda uma velocidade. Sem isso, o pedido esperava a próxima
+    // volta da leitura (até 1,5 segundo). O app renova o mesmo pedido a cada 3 segundos só para trocar a validade (a linha
+    // "until"), e essa renovação não acorda a leitura.
+    static readonly AutoResetEvent FansWake = new AutoResetEvent(false);
+    static FileSystemWatcher fansWatcher;
+    static string fansLast = "";
+    static void WatchFanRequests()
+    {
+        try
+        {
+            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CleanCode");
+            Directory.CreateDirectory(dir);
+            fansWatcher = new FileSystemWatcher(dir, "fans.txt") { NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size };
+            FileSystemEventHandler on = (s, e) =>
+            {
+                try
+                {
+                    var body = string.Join("|", File.ReadAllLines(Path.Combine(dir, "fans.txt")).Where((l) => !l.StartsWith("until")));
+                    if (body == fansLast) return;
+                    fansLast = body; FansWake.Set();
+                }
+                catch { /* o app está trocando o arquivo: o próximo aviso lê de novo */ }
+            };
+            fansWatcher.Changed += on; fansWatcher.Created += on;
+            fansWatcher.Renamed += (s, e) => on(s, e);
+            fansWatcher.EnableRaisingEvents = true;
+        }
+        catch (Exception e) { Log("não deu para vigiar o pedido das fans: " + e.Message); }
+    }
+
     static bool AppRunning()
     {
         try { return Process.GetProcessesByName("CleanCode").Length > 0; } catch { return true; }
@@ -1053,6 +1083,7 @@ static class Program
         {
             AppDomain.CurrentDomain.ProcessExit += (s, e) => Fans.RestoreAll("o helper está fechando");
             AppDomain.CurrentDomain.UnhandledException += (s, e) => Fans.RestoreAll("erro inesperado no helper");
+            WatchFanRequests();
         }
         var lastLoop = DateTime.UtcNow;
         do
@@ -1093,7 +1124,8 @@ static class Program
             {
                 try { stdout.WriteLine(json); } catch { break; } // o app fechou a saída
             }
-            if (!once) Thread.Sleep(ReadInterval());
+            // espera a próxima leitura, mas acorda antes quando o pedido das fans muda: a velocidade nova entra na hora
+            if (!once) FansWake.WaitOne(ReadInterval());
             // modo tarefa: encerra quando o CleanCode não está mais aberto (duas checagens seguidas),
             // com uma folga no início para o app abrir depois do logon
             if (outFile != null && started.Elapsed.TotalSeconds > 30)

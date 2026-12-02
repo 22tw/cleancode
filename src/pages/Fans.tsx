@@ -30,6 +30,10 @@ const PRESETS: { id: string; label: string; points: Points }[] = [
   { id: 'performance', label: tr("Desempenho"), points: [[30, 45], [50, 60], [65, 85], [80, 100]] },
 ];
 const T_MIN = 20, T_MAX = 100;
+/** Até onde a barreira do Zero RPM pode ir. Nas placas AMD, quem para a fan é o driver, e ele só para abaixo de uma
+ *  temperatura da própria placa: acima dela, a fan gira na velocidade mínima mesmo com o Zero RPM ligado. O processo
+ *  principal mede esse limite em cada placa (zeroMax; ver fans.ts). Nas outras fans, o limite é 85 °C. */
+const zeroMaxOf = (fan: FanControlInfo) => fan.zeroMax ?? (fan.id.startsWith('/gpu-amd/') ? 55 : 85);
 // segunda cor dos degradês: a cor de destaque girada no círculo de cores (a mesma técnica do Monitor de hardware)
 // segunda cor dos degradês: a própria cor de destaque, um pouco mais clara (mesmo tom e mesma saturação)
 // (com uma cor de destaque cinza ou branca, o degradê fica no mesmo tom, em vez de virar rosa)
@@ -60,7 +64,8 @@ function useFans(active: boolean) {
     let alive = true, t: ReturnType<typeof setTimeout>;
     const tick = async () => {
       try { const s = await cc.fanState(); if (alive && s) { ref.current = s; setState(s); } } catch { /* próxima */ }
-      if (alive) t = setTimeout(tick, 1500);
+      // a cada 0,75 s: a velocidade nova aparece logo depois que o programa dos sensores grava a leitura
+      if (alive) t = setTimeout(tick, 750);
     };
     tick();
     return () => { alive = false; clearTimeout(t); };
@@ -122,7 +127,7 @@ export default function FansPage() {
     const next = { ...draftRef.current, [id]: { ...(draftRef.current[id] || { mode: 'auto' }), ...patch } as FanConfig };
     draftRef.current = next; setDraft(next);
     clearTimeout(save.current);
-    save.current = setTimeout(() => setSettings({ fans: next }), 350);
+    save.current = setTimeout(() => setSettings({ fans: next }), 150);
   };
   const openActivation = () => { go('hardware'); setTimeout(() => window.dispatchEvent(new Event(OPEN_ADVANCED)), 400); };
 
@@ -536,7 +541,8 @@ function Editor({ fan, cfg, temps, onChange, live }: { fan: FanControlInfo; cfg?
   const temp = temps.find((t) => t.id === source)?.value;
   // Zero RPM da curva: abaixo da barreira, a fan fica parada
   const zeroOn = !!cfg?.zeroRpm && !pump;
-  const zeroAt = Math.round(cfg?.zeroUntil ?? 45);
+  const zeroMax = zeroMaxOf(fan);
+  const zeroAt = Math.min(zeroMax, Math.round(cfg?.zeroUntil ?? 45));
   const want = (t: number) => (zeroOn && t <= zeroAt ? 0 : Math.max(floor, interp(points, t)));
   const [fine, setFine] = useState(() => localStorage.getItem('cc.fans.fine') === '1');
   const toggleFine = () => setFine((v) => { localStorage.setItem('cc.fans.fine', v ? '0' : '1'); return !v; });
@@ -651,7 +657,7 @@ function Editor({ fan, cfg, temps, onChange, live }: { fan: FanControlInfo; cfg?
               <Select className="min-w-[260px] flex-1" value={source || ''} onChange={(v) => onChange({ source: v })} options={temps.map((t) => ({ value: t.id, label: `${t.name}, ${t.hw}: ${fmt(t.value)} °C` }))} />
             </div>
             <CurveEditor points={points} temp={temp} floor={floor} onChange={(pts) => onChange({ points: pts, source })}
-              zero={zeroOn ? zeroAt : null} onZero={(t) => onChange({ zeroUntil: t })} />
+              zero={zeroOn ? zeroAt : null} zeroMax={zeroMax} onZero={(t) => onChange({ zeroUntil: t })} />
             {/* ajuste fino: cada ponto da curva com a velocidade e a temperatura em números, como no AMD Software */}
             <div className="rounded-xl border border-[var(--line)]">
               <button type="button" onClick={toggleFine} className="flex w-full items-center justify-center gap-1.5 py-2 text-[12px] font-medium text-muted hover:text-[var(--fg)]">
@@ -727,7 +733,7 @@ function GradientSlider({ value, min, onChange }: { value: number; min: number; 
 // O gráfico mede o espaço disponível e se desenha nesse tamanho, em pixels de verdade. Assim, ele ocupa o bloco inteiro,
 // ao lado da coluna dos ajustes finos, e os pontos e os textos ficam sempre no mesmo tamanho, sem esticar.
 const PL = 36, PR = 20, PT = 18, PB = 26;
-function CurveEditor({ points, temp, floor, onChange, zero = null, onZero }: { points: Points; temp?: number; floor: number; onChange: (p: Points) => void; zero?: number | null; onZero?: (t: number) => void }) {
+function CurveEditor({ points, temp, floor, onChange, zero = null, zeroMax = 85, onZero }: { points: Points; temp?: number; floor: number; onChange: (p: Points) => void; zero?: number | null; zeroMax?: number; onZero?: (t: number) => void }) {
   const gid = useId().replace(/:/g, '');
   const svg = useRef<SVGSVGElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -773,7 +779,7 @@ function CurveEditor({ points, temp, floor, onChange, zero = null, onZero }: { p
   const move = (e: React.PointerEvent) => {
     // o Ctrl pode ter sido solto com a janela sem foco: o movimento do mouse confere de novo
     if (e.ctrlKey !== ctrl) setCtrl(e.ctrlKey);
-    if (zdrag.current && svg.current) { const [tx] = toData(e); setZLocal(Math.round(Math.max(T_MIN + 1, Math.min(85, tx)))); return; }
+    if (zdrag.current && svg.current) { const [tx] = toData(e); setZLocal(Math.round(Math.max(T_MIN + 1, Math.min(zeroMax, tx)))); return; }
     const i = drag.current; if (i === null || !svg.current) return;
     const [tx, py] = toData(e); const cur = localRef.current;
     const lo = i > 0 ? cur[i - 1][0] + 1 : T_MIN, hi = i < cur.length - 1 ? cur[i + 1][0] - 1 : T_MAX;
@@ -877,6 +883,13 @@ function CurveEditor({ points, temp, floor, onChange, zero = null, onZero }: { p
             <line x1={PL} x2={sx(zLocal)} y1={sy(0)} y2={sy(0)} stroke="var(--faint)" strokeWidth={2.6} />
             <text x={(PL + sx(zLocal)) / 2} y={sy(50)} textAnchor="middle" fontSize="13" fontWeight={600} fill="var(--muted)">{tr("Zero RPM")}</text>
             <line x1={sx(zLocal)} x2={sx(zLocal)} y1={PT} y2={H - PB} stroke="var(--muted)" strokeWidth={1.5} strokeDasharray="5 4" />
+            {/* limite da placa: a barreira não passa daqui (nas placas AMD, o driver só para a fan abaixo dele) */}
+            {zeroMax < 85 && (
+              <g pointerEvents="none">
+                <line x1={sx(zeroMax)} x2={sx(zeroMax)} y1={PT + 22} y2={H - PB} stroke="var(--faint)" strokeWidth={1} strokeDasharray="2 4" />
+                <text x={sx(zeroMax) + 5} y={H - PB - 8} fontSize="10" fill="var(--faint)">{tr("Limite da placa: {0} °C", zeroMax)}</text>
+              </g>
+            )}
             <g className="cursor-ew-resize" onPointerDown={(e) => { zdrag.current = true; try { (e.target as Element).setPointerCapture?.(e.pointerId); } catch { /* sem captura */ } }}>
               <rect x={sx(zLocal) - 10} y={PT} width={20} height={H - PT - PB} fill="transparent" />
               <rect x={sx(zLocal) - 17} y={PT - 2} width={34} height={17} rx={8.5} fill="var(--surface-2)" stroke="var(--line)" />
