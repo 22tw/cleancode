@@ -9,6 +9,19 @@ export const releasedFor = (r: Release, platform: string) => !r.platforms || r.p
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.4.63', date: '2026-12-02', headline: 'A janela de atualização não trava mais, e a fan da placa de vídeo volta ao normal', platforms: ['win'],
+    groups: [
+      { title: 'Atualizações', icon: 'download', items: [
+        'A janela que instala a atualização não para mais de responder na etapa "Fechando o CleanCode". Antes, ela travava por alguns segundos enquanto o Windows conferia o instalador.',
+      ] },
+      { title: 'Airflow Control', icon: 'chip', items: [
+        'Quando o CleanCode solta a fan de uma placa de vídeo AMD, ela volta para a curva que tinha antes. Antes, a fan podia ficar girando sem parar, porque essa curva se perdia quando o CleanCode reiniciava.',
+        'A opção "Usar a calibração do teste" agora fica no bloco Ajustes finos, ao lado do gráfico das fans.',
+        'A tela das fans ficou mais limpa, porque saíram alguns textos de ajuda que ocupavam espaço.',
+      ] },
+    ],
+  },
+  {
     version: '1.4.62', date: '2026-12-02', headline: 'O editor da curva das fans ficou mais fácil de usar', platforms: ['win'],
     groups: [
       { title: 'Airflow Control', icon: 'chip', items: [

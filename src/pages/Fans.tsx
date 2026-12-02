@@ -276,6 +276,12 @@ function FanSide({ fan, cfg, mode, onChange }: { fan: FanControlInfo; cfg?: FanC
           </div>
         );
       })}
+      {(mode === 'fixed' || mode === 'curve') && cfg?.calib?.result === 'ok' && !!cfg.calib.startPct && (
+        <label className="flex cursor-pointer items-start gap-2 border-t border-[var(--line)] pt-3 text-[12px]">
+          <input type="checkbox" className="mt-0.5 accent-[var(--accent)]" checked={cfg.useCalib !== false} onChange={(e) => onChange({ useCalib: e.target.checked })} />
+          <span><span className="font-medium">{tr("Usar a calibração do teste")}</span><br /><span className="text-[10.5px] leading-snug text-muted">{tr("O teste mediu que esta fan só volta a girar a partir de {0}%. Com esta opção ligada, o CleanCode nunca pede menos que isso, a não ser 0%. Assim, a fan não fica parada sem querer.", cfg.calib.startPct)}</span></span>
+        </label>
+      )}
       {fan.kind !== 'gpu' && <div className="border-t border-[var(--line)] pt-3"><FanCountFields fan={fan} cfg={cfg} onChange={onChange} /></div>}
     </div>
   );
@@ -625,8 +631,6 @@ function Editor({ fan, cfg, temps, onChange, live }: { fan: FanControlInfo; cfg?
         </div>
         {!locked && (fan.status?.error === 'norpm' || fan.status?.error === 'refused') && <div className="mt-2"><FanHelp compact /></div>}
         {pump && <div className="mt-1 text-[12px] text-muted">{tr("Como bomba do water cooler, esta saída nunca fica abaixo de {0}%.", PUMP_MIN)}</div>}
-        {/* placa AMD: o 0% liga o Zero RPM do driver */}
-        {fan.id.startsWith("/gpu-amd/") && mode !== "auto" && <div className="mt-1 text-[12px] text-muted">{tr("Em 0%, o CleanCode liga o Zero RPM do driver da AMD. A fan para enquanto a placa está abaixo do limite de temperatura que a própria placa define. Acima desse limite, a fan gira na velocidade mínima, e o CleanCode não consegue mudar esse limite.")}</div>}
 
         {mode === 'fixed' && (
           <div className="mt-4">
@@ -675,14 +679,7 @@ function Editor({ fan, cfg, temps, onChange, live }: { fan: FanControlInfo; cfg?
                 {temp !== undefined ? tr("Agora: {0} °C. A curva pede {1}%.", fmt(temp), fmt(want(temp))) : tr("A temperatura escolhida está sem leitura agora.")}
               </div>
             </div>
-            <div className="text-[11.5px] text-muted">{tr("Clique num ponto para escolher e arraste para mover. Para criar um ponto, clique na linha. Para apagar um ponto, segure o Ctrl e clique nele: com o Ctrl segurado, os pontos ficam vermelhos.")}</div>
           </div>
-        )}
-        {(mode === 'fixed' || mode === 'curve') && cfg?.calib?.result === 'ok' && !!cfg.calib.startPct && (
-          <label className="mt-3 flex cursor-pointer items-start gap-2 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-3 py-2 text-[12px]">
-            <input type="checkbox" className="mt-0.5 accent-[var(--accent)]" checked={cfg.useCalib !== false} onChange={(e) => onChange({ useCalib: e.target.checked })} />
-            <span><span className="font-semibold">{tr("Usar a calibração do teste")}</span><br /><span className="text-muted">{tr("O teste mediu que esta fan só volta a girar a partir de {0}%. Com esta opção ligada, o CleanCode nunca pede menos que isso, a não ser 0%. Assim, a fan não fica parada sem querer.", cfg.calib.startPct)}</span></span>
-          </label>
         )}
         </div>
         <FanSide fan={fan} cfg={cfg} mode={mode} onChange={onChange} />
@@ -914,7 +911,6 @@ function CurveEditor({ points, temp, floor, onChange, zero = null, onZero }: { p
       </svg>
       </div>
       <div className="flex items-center justify-end gap-1.5 pt-1">
-        {sel === null && <span className="mr-auto text-[11.5px] text-faint">{tr("Clique num ponto para escolher. Depois, use os botões para adicionar um ponto depois dele ou para remover o ponto.")}</span>}
         <Button size="sm" variant="ghost" icon={<Plus size={13} />} disabled={sel === null || local.length >= 8} onClick={addAfterSel}
           title={sel === null ? tr("Escolha um ponto primeiro. O ponto novo fica no meio entre ele e o próximo.") : tr("Adiciona um ponto no meio entre o ponto escolhido e o próximo.")}>{tr("Adicionar ponto")}</Button>
         <Button size="sm" variant="ghost" icon={<Minus size={13} />} disabled={sel === null || local.length <= 2} onClick={() => { if (sel !== null) remove(sel); }}

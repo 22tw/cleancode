@@ -470,9 +470,23 @@ static class Program
             if (g == null) return "a placa não aceita o controle pelo ADLX";
             if (!g.Touched)
             {
-                g.Original = ReadStates(g.Fan);
-                if (g.Original == null) return "não deu para ler a curva da placa";
-                if (g.HasZeroRpm) Fn<FnGetBool>(g.Fan, Fan_GetZeroRPM)(g.Fan, out g.OriginalZeroRpm);
+                if (!LoadOriginal(g, Gpus.IndexOf(g)))
+                {
+                    g.Original = ReadStates(g.Fan);
+                    if (g.Original == null) return "não deu para ler a curva da placa";
+                    if (g.HasZeroRpm) Fn<FnGetBool>(g.Fan, Fan_GetZeroRPM)(g.Fan, out g.OriginalZeroRpm);
+                    // todos os pontos na mesma velocidade: é a curva que o próprio CleanCode deixou numa vez anterior (o helper
+                    // fechou antes de devolver a curva). As curvas da AMD sobem com a temperatura. Nesse caso, a volta ao
+                    // automático usa uma curva que sobe da velocidade mínima até 100%, com o Zero RPM ligado.
+                    if (g.Original.Count > 1 && g.Original.All((s) => s[0] == g.Original[0][0]))
+                    {
+                        int lo0 = g.Speed.Min, n = g.Original.Count;
+                        g.Original = g.Original.Select((s, i) => new[] { lo0 + (100 - lo0) * i / (n - 1), s[1] }).ToList();
+                        g.OriginalZeroRpm = 1;
+                        Program.Log("placa AMD " + Gpus.IndexOf(g) + ": a curva atual tem todos os pontos iguais (sobra do CleanCode); a volta ao automático vai usar uma curva que sobe até 100%");
+                    }
+                    SaveOriginal(g, Gpus.IndexOf(g));
+                }
                 g.Touched = true;
             }
             int lo = g.Speed.Min, hi = g.Speed.Max > lo ? g.Speed.Max : 100, step = g.Speed.Step > 0 ? g.Speed.Step : 1;
@@ -503,7 +517,40 @@ static class Program
             var err = WriteStates(g.Fan, (i, s) => i < orig.Count ? orig[i] : s);
             if (g.HasZeroRpm) Fn<FnSetBool>(g.Fan, Fan_SetZeroRPM)(g.Fan, g.OriginalZeroRpm);
             g.Touched = false;
+            // a curva voltou: o arquivo só serve enquanto o CleanCode está no controle
+            if (err == null) try { File.Delete(OriginalFile(Gpus.IndexOf(g))); } catch { /* fica para a próxima volta */ }
             return err;
+        }
+
+        // A curva de antes fica num arquivo enquanto o CleanCode controla a placa. Assim, se o helper fechar sem devolver a
+        // curva (numa atualização ou num reinício do app), a próxima cópia devolve a curva certa, e não a que o CleanCode
+        // deixou. Formato: "zero=0|1" na primeira linha e "velocidade:temperatura" por ponto na segunda.
+        static string OriginalFile(int index) => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "CleanCode", "adlx-curva-" + index + ".txt");
+        static bool LoadOriginal(Gpu g, int index)
+        {
+            try
+            {
+                var f = OriginalFile(index);
+                if (!File.Exists(f)) return false;
+                var lines = File.ReadAllLines(f);
+                if (lines.Length < 2 || !lines[0].StartsWith("zero=")) return false;
+                var pts = lines[1].Split(',').Select((p) => p.Split(':')).Select((p) => new[] { int.Parse(p[0], CultureInfo.InvariantCulture), int.Parse(p[1], CultureInfo.InvariantCulture) }).ToList();
+                if (pts.Count == 0) return false;
+                g.Original = pts; g.OriginalZeroRpm = (byte)(lines[0] == "zero=1" ? 1 : 0);
+                Program.Log("placa AMD " + index + ": usando a curva guardada de antes do CleanCode assumir");
+                return true;
+            }
+            catch { return false; }
+        }
+        static void SaveOriginal(Gpu g, int index)
+        {
+            try
+            {
+                var f = OriginalFile(index);
+                Directory.CreateDirectory(Path.GetDirectoryName(f));
+                File.WriteAllText(f, "zero=" + g.OriginalZeroRpm + "\n" + string.Join(",", g.Original.Select((s) => s[0] + ":" + s[1])) + "\n");
+            }
+            catch (Exception e) { Program.Log("placa AMD " + index + ": não deu para guardar a curva (" + e.Message + ")"); }
         }
 
         internal static void Shutdown()

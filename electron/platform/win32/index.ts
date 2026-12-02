@@ -299,6 +299,24 @@ function StartAsync([string]$file, [string]$argText) {
   [void]$ps.AddScript({ param($exeFile, $exeArgs) Start-Process -FilePath $exeFile -ArgumentList $exeArgs }).AddArgument($file).AddArgument($argText)
   return @{ ps = $ps; h = $ps.BeginInvoke() }
 }
+# roda o instalador em segundo plano pelo mesmo motivo: enquanto o Windows Defender confere o instalador, a janela
+# continua respondendo. Quando o instalador termina, o código de saída fica em $sync.instCode
+function StartInstaller([string]$file, [string]$argText) {
+  $sync.instDone = $false; $sync.instCode = $null; $sync.instErr = $null
+  $rs = [runspacefactory]::CreateRunspace(); $rs.Open(); $rs.SessionStateProxy.SetVariable('sync', $sync)
+  $ps = [powershell]::Create(); $ps.Runspace = $rs
+  [void]$ps.AddScript({
+    param($exeFile, $exeArgs)
+    try {
+      $p = Start-Process -FilePath $exeFile -ArgumentList $exeArgs -PassThru
+      $null = $p.Handle  # sem isso, o ExitCode do Start-Process volta vazio
+      $p.WaitForExit()
+      $sync.instCode = $p.ExitCode
+    } catch { $sync.instErr = $_.Exception.Message }
+    $sync.instDone = $true
+  }).AddArgument($file).AddArgument($argText)
+  return @{ ps = $ps; h = $ps.BeginInvoke() }
+}
 try {
   Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
   # a janela vem pronta do app (updateXaml): o mesmo desenho do popup, com as cores do tema e os textos traduzidos
@@ -372,8 +390,7 @@ try {
           SetStep 1 2; SetStep 2 1
           $script:base = [long]$sync.size; StartMeter
           Log ('rodando o instalador: ' + $InstArgs)
-          $script:proc = Start-Process -FilePath $Installer -ArgumentList $InstArgs -PassThru
-          $null = $script:proc.Handle  # sem isso, o ExitCode do Start-Process volta vazio
+          $script:proc = StartInstaller $Installer $InstArgs
           $script:phase = 'install'; $script:started = $true
         }
       } elseif ($script:phase -eq 'install') {
@@ -384,8 +401,9 @@ try {
           if (-not $script:copying -and $sz -gt $script:minSize + [Math]::Max(1MB, $script:base * 0.03)) { $script:copying = $true; SetStep 2 2; SetStep 3 1; Log 'copiando a versão nova' }
           if ($script:copying) { $k = ($sz - $script:minSize) / [double][Math]::Max(1, $script:base - $script:minSize); $k = [Math]::Min(0.99, [Math]::Max(0.0, $k)); Bar $k; (& $F 'T3').Text = $copyText + ' (' + [int]($k * 100) + '%)' }
         }
-        if ($script:proc.HasExited) {
-          $code = $script:proc.ExitCode
+        if ($sync.instDone) {
+          if ($sync.instErr) { Log ('falha ao rodar o instalador: ' + $sync.instErr); & $finish $false ([string]$sync.instErr); return }
+          $code = $sync.instCode
           Log ('instalador terminou com o código ' + $code)
           if ($code -eq 0) { & $finish $true '' } else { & $finish $false ((L 'code' 'O instalador terminou com o código {0}.') -f $code) }
         }
