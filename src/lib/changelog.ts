@@ -9,6 +9,18 @@ export const releasedFor = (r: Release, platform: string) => !r.platforms || r.p
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.4.62', date: '2026-12-02', headline: 'O editor da curva das fans ficou mais fácil de usar', platforms: ['win'],
+    groups: [
+      { title: 'Airflow Control', icon: 'chip', items: [
+        'Para criar um ponto na curva das fans, clique na linha. Ao passar o mouse pela linha, um ponto mais transparente mostra onde ele vai ficar.',
+        'Clicar num ponto escolhe esse ponto. Para mover o ponto, clique nele e arraste.',
+        'Para apagar um ponto, segure o Ctrl e clique nele. Com o Ctrl segurado, os pontos ficam vermelhos. Você também pode escolher o ponto e apertar Delete.',
+        'Os botões Adicionar ponto e Remover ponto agora agem no ponto escolhido. O ponto novo fica no meio entre o ponto escolhido e o próximo.',
+        'Quando nenhum ponto da curva fica acima de 0%, os dois pontos que sobram vão para as pontas do gráfico.',
+      ] },
+    ],
+  },
+  {
     version: '1.4.61', date: '2026-12-02', headline: 'A curva das fans ganhou o Zero RPM e o ajuste fino dos pontos', platforms: ['win'],
     groups: [
       { title: 'Airflow Control', icon: 'chip', items: [

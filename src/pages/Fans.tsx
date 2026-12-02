@@ -675,7 +675,7 @@ function Editor({ fan, cfg, temps, onChange, live }: { fan: FanControlInfo; cfg?
                 {temp !== undefined ? tr("Agora: {0} °C. A curva pede {1}%.", fmt(temp), fmt(want(temp))) : tr("A temperatura escolhida está sem leitura agora.")}
               </div>
             </div>
-            <div className="text-[11.5px] text-muted">{tr("Arraste os pontos. Clique duas vezes para criar um ponto e use o botão direito para apagar.")}</div>
+            <div className="text-[11.5px] text-muted">{tr("Clique num ponto para escolher e arraste para mover. Para criar um ponto, clique na linha. Para apagar um ponto, segure o Ctrl e clique nele: com o Ctrl segurado, os pontos ficam vermelhos.")}</div>
           </div>
         )}
         {(mode === 'fixed' || mode === 'curve') && cfg?.calib?.result === 'ok' && !!cfg.calib.startPct && (
@@ -749,8 +749,22 @@ function CurveEditor({ points, temp, floor, onChange, zero = null, onZero }: { p
   const setLocal = (f: (p: Points) => Points) => { localRef.current = f(localRef.current); setLocalState(localRef.current); };
   const drag = useRef<number | null>(null);
   const [hover, setHover] = useState<number | null>(null);
+  // ponto escolhido (clique num ponto): é nele que os botões Adicionar e Remover agem
+  const [sel, setSel] = useState<number | null>(null);
+  // arrasto em andamento: o ponteiro vira a mão de arrastar, e a prévia e o clique na linha ficam desligados
+  const [dragging, setDragging] = useState(false);
+  const draggedAt = useRef(0);
   // barreira do Zero RPM: arrastada para os lados, de 1 em 1 grau
   const zdrag = useRef(false);
+  // com o Ctrl segurado, os pontos ficam vermelhos, e um clique num ponto apaga esse ponto
+  const [ctrl, setCtrl] = useState(false);
+  useEffect(() => {
+    // ao soltar a própria tecla Ctrl, o evento ainda pode dizer que ela está apertada
+    const on = (e: KeyboardEvent) => setCtrl(e.type === 'keyup' && e.key === 'Control' ? false : e.ctrlKey);
+    const off = () => setCtrl(false);
+    window.addEventListener('keydown', on); window.addEventListener('keyup', on); window.addEventListener('blur', off);
+    return () => { window.removeEventListener('keydown', on); window.removeEventListener('keyup', on); window.removeEventListener('blur', off); };
+  }, []);
   const [zLocal, setZLocal] = useState<number | null>(zero);
   useEffect(() => { if (!zdrag.current) setZLocal(zero); }, [zero]);
   useEffect(() => { if (drag.current === null) { localRef.current = points; setLocalState(points); } }, [points]);
@@ -760,6 +774,8 @@ function CurveEditor({ points, temp, floor, onChange, zero = null, onZero }: { p
     return [T_MIN + ((x - PL) / (W - PL - PR)) * (T_MAX - T_MIN), (1 - (y - PT) / (H - PT - PB)) * 100];
   };
   const move = (e: React.PointerEvent) => {
+    // o Ctrl pode ter sido solto com a janela sem foco: o movimento do mouse confere de novo
+    if (e.ctrlKey !== ctrl) setCtrl(e.ctrlKey);
     if (zdrag.current && svg.current) { const [tx] = toData(e); setZLocal(Math.round(Math.max(T_MIN + 1, Math.min(85, tx)))); return; }
     const i = drag.current; if (i === null || !svg.current) return;
     const [tx, py] = toData(e); const cur = localRef.current;
@@ -769,7 +785,7 @@ function CurveEditor({ points, temp, floor, onChange, zero = null, onZero }: { p
   };
   const end = () => {
     if (zdrag.current) { zdrag.current = false; if (zLocal !== null) onZero?.(zLocal); }
-    if (drag.current !== null) { drag.current = null; onChange(localRef.current); }
+    if (drag.current !== null) { drag.current = null; setDragging(false); draggedAt.current = Date.now(); onChange(localRef.current); }
   };
   const add = (e: React.MouseEvent) => {
     if (!svg.current || localRef.current.length >= 8) return;
@@ -778,11 +794,50 @@ function CurveEditor({ points, temp, floor, onChange, zero = null, onZero }: { p
     const next = [...localRef.current, [t, Math.round(Math.max(floor, Math.min(100, py)))] as [number, number]].sort((a, b) => a[0] - b[0]) as Points;
     localRef.current = next; setLocalState(next); onChange(next);
   };
+  // prévia do ponto: com o mouse em cima da linha, um ponto mais transparente mostra onde o clique cria o ponto
+  const [ghost, setGhost] = useState<number | null>(null);
+  const ghostAt = (e: React.PointerEvent) => {
+    if (!svg.current || e.ctrlKey || drag.current !== null || localRef.current.length >= 8) { setGhost(null); return; }
+    const t = Math.round(Math.max(T_MIN, Math.min(T_MAX, toData(e)[0])));
+    setGhost(localRef.current.some(([q]) => Math.abs(q - t) < 2) ? null : t);
+  };
+  /** Clique na linha da curva: cria um ponto em cima da linha, na temperatura do clique. */
+  const addOnLine = (e: React.MouseEvent) => {
+    if (e.ctrlKey || !svg.current || localRef.current.length >= 8 || drag.current !== null || Date.now() - draggedAt.current < 300) return;
+    const [tx] = toData(e); const t = Math.round(Math.max(T_MIN, Math.min(T_MAX, tx)));
+    if (localRef.current.some(([q]) => Math.abs(q - t) < 2)) return;
+    const p = Math.round(Math.max(floor, Math.min(100, interp(localRef.current, t))));
+    const next = [...localRef.current, [t, p] as [number, number]].sort((a, b) => a[0] - b[0]) as Points;
+    localRef.current = next; setLocalState(next); onChange(next); setGhost(null); setSel(next.findIndex(([q]) => q === t));
+  };
   const remove = (i: number) => {
     if (localRef.current.length <= 2) return;
-    const next = localRef.current.filter((_, k) => k !== i) as Points;
-    localRef.current = next; setLocalState(next); onChange(next);
+    let next = localRef.current.filter((_, k) => k !== i) as Points;
+    // nenhum ponto com velocidade: os dois pontos ficam nas pontas do gráfico, no mínimo (0%, ou o mínimo da bomba)
+    if (next.every(([, p]) => p <= floor)) next = [[T_MIN, floor], [T_MAX, floor]] as Points;
+    localRef.current = next; setLocalState(next); onChange(next); setSel(null);
   };
+  /** Botão Adicionar: um ponto no meio entre o ponto escolhido e o próximo (no último ponto, entre o anterior e ele). */
+  const addAfterSel = () => {
+    const pts = localRef.current;
+    if (sel === null || pts.length >= 8 || pts.length < 2) return;
+    const i = sel < pts.length - 1 ? sel : sel - 1;
+    const a = pts[i], b = pts[i + 1];
+    if (b[0] - a[0] < 2) return;
+    const t = Math.round((a[0] + b[0]) / 2), next = [...pts.slice(0, i + 1), [t, Math.round((a[1] + b[1]) / 2)] as [number, number], ...pts.slice(i + 1)] as Points;
+    localRef.current = next; setLocalState(next); onChange(next); setSel(i + 1);
+  };
+  // Delete ou Backspace apaga o ponto escolhido
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (sel === null || (e.key !== 'Delete' && e.key !== 'Backspace')) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      e.preventDefault(); remove(sel);
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  });
   const line = useMemo(() => {
     const pts = [[T_MIN, local[0][1]] as [number, number], ...local, [T_MAX, local[local.length - 1][1]] as [number, number]];
     return pts.map(([t, p], k) => `${k ? 'L' : 'M'}${sx(t).toFixed(1)},${sy(p).toFixed(1)}`).join(' ');
@@ -792,12 +847,14 @@ function CurveEditor({ points, temp, floor, onChange, zero = null, onZero }: { p
   return (
     <div className="flex min-h-[260px] flex-1 flex-col rounded-xl border border-[var(--line)] p-3" style={{ background: 'linear-gradient(180deg, color-mix(in srgb, var(--accent) 5%, var(--surface)), var(--surface))' }}>
       <div ref={box} className="relative min-h-0 flex-1">
-      <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className="absolute inset-0 h-full w-full touch-none select-none" onPointerMove={move} onPointerUp={end} onPointerLeave={end} onDoubleClick={add} role="img" aria-label={tr("Curva de velocidade pela temperatura")}>
+      <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className={cx('absolute inset-0 h-full w-full touch-none select-none', dragging && 'cursor-grabbing')} onPointerMove={move} onPointerUp={end} onPointerLeave={end} role="img" aria-label={tr("Curva de velocidade pela temperatura")}>
         <defs>
           <linearGradient id={`${gid}-area`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--accent)" stopOpacity=".38" /><stop offset="1" stopColor="var(--accent)" stopOpacity="0" /></linearGradient>
           <linearGradient id={`${gid}-line`} x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor={ACC2} /><stop offset="1" stopColor="var(--accent)" /></linearGradient>
           <linearGradient id={`${gid}-hot`} x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="var(--danger)" stopOpacity="0" /><stop offset="1" stopColor="var(--danger)" stopOpacity=".14" /></linearGradient>
         </defs>
+        {/* clique no fundo do gráfico: nenhum ponto escolhido */}
+        <rect x={0} y={0} width={W} height={H} fill="transparent" onPointerDown={() => setSel(null)} />
         {/* faixa quente: a partir de 80 °C, e a linha da proteção em 90 °C */}
         <rect x={sx(80)} y={PT} width={sx(T_MAX) - sx(80)} height={H - PT - PB} fill={`url(#${gid}-hot)`} />
         <line x1={sx(90)} x2={sx(90)} y1={PT} y2={H - PB} stroke="var(--danger)" strokeOpacity=".5" strokeDasharray="2 4" />
@@ -807,6 +864,15 @@ function CurveEditor({ points, temp, floor, onChange, zero = null, onZero }: { p
         {[20, 30, 40, 50, 60, 70, 80, 90, 100].map((t) => <text key={t} x={sx(t)} y={H - 8} textAnchor="middle" fontSize="10" fill="var(--faint)">{t}°</text>)}
         <path d={area} fill={`url(#${gid}-area)`} />
         <path d={line} fill="none" stroke={`url(#${gid}-line)`} strokeWidth={2.6} strokeLinejoin="round" />
+        {/* faixa invisível sobre a linha: o ponteiro vira a mão, e um clique cria um ponto ali */}
+        <path d={line} fill="none" stroke="transparent" strokeWidth={14} strokeLinejoin="round" className={local.length < 8 && !ctrl && !dragging ? 'cursor-pointer' : ''} onClick={addOnLine}
+          onPointerMove={ghostAt} onPointerLeave={() => setGhost(null)} />
+        {ghost !== null && !ctrl && !dragging && (
+          <g pointerEvents="none">
+            <circle cx={sx(ghost)} cy={sy(Math.max(floor, interp(local, ghost)))} r={6.5} fill="var(--surface)" stroke="var(--accent)" strokeWidth={2.6} opacity={0.45} />
+            <text x={sx(ghost)} y={sy(Math.max(floor, interp(local, ghost))) - 13} textAnchor="middle" fontSize="10" fill="var(--muted)">{tr("{0} °C: {1}%", ghost, Math.round(Math.max(floor, interp(local, ghost))))}</text>
+          </g>
+        )}
         {/* Zero RPM: à esquerda da barreira a fan fica parada. A faixa cobre a curva, e a linha cinza mostra o 0% */}
         {zLocal !== null && (
           <g>
@@ -822,16 +888,24 @@ function CurveEditor({ points, temp, floor, onChange, zero = null, onZero }: { p
           </g>
         )}
         {now !== undefined && (
-          <g>
+          <g pointerEvents="none">
             <line x1={sx(now)} x2={sx(now)} y1={PT} y2={H - PB} stroke="var(--fg)" strokeOpacity={0.45} strokeDasharray="3 3" />
             <circle cx={sx(now)} cy={sy(zLocal !== null && now <= zLocal ? 0 : Math.max(floor, interp(local, now)))} r={5} fill="var(--fg)" stroke="var(--surface)" strokeWidth={2} />
           </g>
         )}
         {local.map(([t, p], i) => (
           <g key={i} onPointerEnter={() => setHover(i)} onPointerLeave={() => setHover((h) => (h === i ? null : h))}>
-            <circle cx={sx(t)} cy={sy(p)} r={13} fill="var(--accent)" opacity={hover === i ? 0.18 : 0} />
-            <circle cx={sx(t)} cy={sy(p)} r={6.5} fill="var(--surface)" stroke="var(--accent)" strokeWidth={2.6} className="cursor-grab active:cursor-grabbing"
-              onPointerDown={(e) => { drag.current = i; try { (e.target as Element).setPointerCapture?.(e.pointerId); } catch { /* sem captura: o arrasto continua pela área do gráfico */ } }}
+            <circle cx={sx(t)} cy={sy(p)} r={13} fill={ctrl ? 'var(--danger)' : 'var(--accent)'} opacity={sel === i && !ctrl ? 0.28 : hover === i ? 0.18 : 0} />
+            <circle cx={sx(t)} cy={sy(p)} r={6.5} fill={sel === i && !ctrl ? 'var(--accent)' : 'var(--surface)'} stroke={ctrl ? 'var(--danger)' : 'var(--accent)'} strokeWidth={2.6}
+              className={ctrl ? (local.length > 2 ? 'cursor-pointer' : 'cursor-not-allowed') : dragging ? 'cursor-grabbing' : 'cursor-pointer'}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                // Ctrl + clique apaga o ponto (a curva precisa de pelo menos 2 pontos)
+                if (e.ctrlKey) { e.preventDefault(); remove(i); return; }
+                // clique: escolhe o ponto. Segurando e movendo, o ponto é arrastado
+                setSel(i); setGhost(null);
+                drag.current = i; setDragging(true); try { (e.target as Element).setPointerCapture?.(e.pointerId); } catch { /* sem captura: o arrasto continua pela área do gráfico */ }
+              }}
               onContextMenu={(e) => { e.preventDefault(); remove(i); }} />
             {/* o valor fica sempre dentro do gráfico: abaixo do ponto quando ele está perto do topo, e alinhado para dentro perto das bordas */}
             {hover === i && <text x={sx(t)} y={sy(p) < 34 ? sy(p) + 26 : sy(p) - 14} textAnchor={sx(t) > W - PR - 50 ? "end" : sx(t) < PL + 50 ? "start" : "middle"} fontSize="10.5" fontWeight={600} fill="var(--fg)">{tr("{0} °C: {1}%", t, p)}</text>}
@@ -840,15 +914,11 @@ function CurveEditor({ points, temp, floor, onChange, zero = null, onZero }: { p
       </svg>
       </div>
       <div className="flex items-center justify-end gap-1.5 pt-1">
-        <Button size="sm" variant="ghost" icon={<Plus size={13} />} disabled={local.length >= 8} onClick={() => {
-          // novo ponto no meio do maior intervalo entre dois pontos
-          const pts = localRef.current; let best = 0;
-          for (let i = 1; i < pts.length - 1; i++) if (pts[i + 1][0] - pts[i][0] > pts[best + 1][0] - pts[best][0]) best = i;
-          const a = pts[best], b = pts[best + 1]; if (!b || b[0] - a[0] < 3) return;
-          const t = Math.round((a[0] + b[0]) / 2), next = [...pts.slice(0, best + 1), [t, Math.round((a[1] + b[1]) / 2)] as [number, number], ...pts.slice(best + 1)] as Points;
-          localRef.current = next; setLocalState(next); onChange(next);
-        }}>{tr("Adicionar ponto")}</Button>
-        <Button size="sm" variant="ghost" icon={<Minus size={13} />} disabled={local.length <= 2} onClick={() => remove(hover ?? local.length - 2)}>{tr("Remover ponto")}</Button>
+        {sel === null && <span className="mr-auto text-[11.5px] text-faint">{tr("Clique num ponto para escolher. Depois, use os botões para adicionar um ponto depois dele ou para remover o ponto.")}</span>}
+        <Button size="sm" variant="ghost" icon={<Plus size={13} />} disabled={sel === null || local.length >= 8} onClick={addAfterSel}
+          title={sel === null ? tr("Escolha um ponto primeiro. O ponto novo fica no meio entre ele e o próximo.") : tr("Adiciona um ponto no meio entre o ponto escolhido e o próximo.")}>{tr("Adicionar ponto")}</Button>
+        <Button size="sm" variant="ghost" icon={<Minus size={13} />} disabled={sel === null || local.length <= 2} onClick={() => { if (sel !== null) remove(sel); }}
+          title={sel === null ? tr("Escolha um ponto primeiro.") : tr("Remove o ponto escolhido. Você também pode apertar Delete.")}>{tr("Remover ponto")}</Button>
       </div>
     </div>
   );
