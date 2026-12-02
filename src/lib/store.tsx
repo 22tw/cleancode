@@ -16,8 +16,13 @@ export type Page =
   | 'overview' | 'explorer' | 'visual' | 'types' | 'age' | 'owners' | 'top' | 'duplicates' | 'search' | 'history'
   | 'discover' | 'uninstall' | 'cleanup' | 'performance' | 'protection' | 'activity' | 'smartcare' | 'clutter' | 'settings' | 'repairs' | 'browsers' | 'game' | 'hardware' | 'fans' | 'pumpscreen' | 'appdata' | 'dossier';
 
-/** Aba do topo: a análise ligada a ela (null até você escolher um disco) e a última tela de Análise de disco aberta nela. */
-export interface TabState { key: number; scanId: number | null; page: Page | null }
+/**
+ * Aba do topo: a análise aberta nela (null até você escolher um disco) e a última tela de Análise de disco aberta nela.
+ * subs guarda as abas internas do Explorador: cada uma é uma análise própria, e scanId é a que está aberta agora.
+ */
+export interface TabState { key: number; scanId: number | null; page: Page | null; subs?: number[] }
+/** Análises de uma aba do topo, na ordem das abas internas. */
+export const tabScans = (t: TabState): number[] => (t.subs?.length ? t.subs : t.scanId !== null ? [t.scanId] : []);
 /** Telas que mudam de aba para aba (o grupo Análise de disco). As outras são as mesmas em todas as abas. */
 export const DISK_PAGES = new Set<Page>(['explorer', 'visual', 'types', 'age', 'owners', 'top', 'duplicates', 'search', 'history']);
 
@@ -40,6 +45,10 @@ interface Ctx {
   scans: ScanState[]; active: ScanState | null; activeId: number | null; setActive: (id: number) => void;
   tabs: TabState[]; activeTab: number | null; activateTab: (key: number) => void; newTab: () => void; closeTab: (key: number) => void;
   startScan: (root: string, opts?: { here?: boolean }) => Promise<number>; closeScan: (id: number) => void; stopScan: () => void; refreshScan: () => void;
+  /** abre cada pasta numa aba interna do Explorador, dentro da aba do topo aberta (a primeira pasta fica na tela) */
+  openSubScans: (roots: string[]) => Promise<void>;
+  /** troca de aba interna do Explorador */
+  activateSub: (scanId: number) => void;
   select: (id: number, path?: string) => void; tick: number; bump: () => void;
   toast: (text: string, kind?: Toast['kind']) => void; toasts: Toast[];
   confirm: (o: ConfirmOpts) => Promise<{ ok: boolean; option?: string }>; confirmState: (ConfirmOpts & { resolve: (r: { ok: boolean; option?: string }) => void }) | null;
@@ -159,6 +168,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setPage('dossier');
   }, []);
   const [scans, setScans] = useState<ScanState[]>([]);
+  const scansRef = useRef<ScanState[]>(scans);
+  scansRef.current = scans;
   // abas do topo: cada uma tem a própria análise (ou nenhuma, até você escolher um disco na Visão geral) e lembra a última
   // tela de Análise de disco aberta. Visão geral, Manutenção e Hardware são as mesmas em todas as abas.
   const [tabs, setTabsState] = useState<TabState[]>([]);
@@ -271,7 +282,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const cur = tabsRef.current.find((t) => t.key === activeTabRef.current);
     if (cur && (cur.scanId === null || opts?.here)) {
       const old = cur.scanId;
-      setTabs(tabsRef.current.map((t) => (t.key === cur.key ? { ...t, scanId: id } : t)));
+      // numa aba interna, a análise nova toma o lugar da antiga na mesma posição
+      setTabs(tabsRef.current.map((t) => (t.key === cur.key ? { ...t, scanId: id, subs: t.subs?.map((x) => (x === old ? id : x)) } : t)));
       if (old !== null && old !== id) { cc.scanClose(old); setScans((ss) => ss.filter((s) => s.id !== old)); }
     } else {
       const key = tabSeq.current++;
@@ -284,6 +296,44 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => cc.on.openPath((p) => { startScan(p); }), [startScan]);
+
+  /**
+   * Abre cada pasta numa aba interna do Explorador, dentro da aba do topo aberta. Uma pasta que já está aberta numa aba
+   * interna é analisada de novo no mesmo lugar. A primeira pasta da lista fica na tela.
+   */
+  const openSubScans = useCallback(async (roots: string[]) => {
+    if (!roots.length) return;
+    const ids: number[] = [];
+    for (const root of roots) ids.push(await cc.scanStart(root));
+    setScans((ss) => [...ss, ...ids.map((id, i) => ({ id, root: roots[i], progress: null, done: false, selected: 0, selectedPath: roots[i] }))]);
+    const cur = tabsRef.current.find((t) => t.key === activeTabRef.current);
+    if (!cur) {
+      const key = tabSeq.current++;
+      setTabs([...tabsRef.current, { key, scanId: ids[0], page: null, subs: ids }]);
+      setActiveTab(key);
+    } else {
+      const have = tabScans(cur);
+      const roots0 = new Map(scansRef.current.filter((s) => have.includes(s.id)).map((s) => [s.root.toLowerCase(), s.id]));
+      const replaced: number[] = [];
+      let subs = [...have];
+      ids.forEach((id, i) => {
+        const old = roots0.get(roots[i].toLowerCase());
+        if (old !== undefined) { subs = subs.map((x) => (x === old ? id : x)); replaced.push(old); } else subs.push(id);
+      });
+      setTabs(tabsRef.current.map((t) => (t.key === cur.key ? { ...t, scanId: ids[0], subs } : t)));
+      for (const old of replaced) cc.scanClose(old);
+      if (replaced.length) setScans((ss) => ss.filter((s) => !replaced.includes(s.id)));
+    }
+    setPage('explorer');
+    setS((s) => (s ? { ...s, recent: [...roots, ...s.recent.filter((r) => !roots.some((x) => x.toLowerCase() === r.toLowerCase()))].slice(0, 12) } : s));
+  }, []);
+  // clique no aviso de disco: as pastas que mais cresceram, cada uma numa aba interna
+  useEffect(() => cc.on.openPaths((ps) => { openSubScans(ps); }), [openSubScans]);
+
+  /** Troca de aba interna do Explorador. */
+  const activateSub = useCallback((scanId: number) => {
+    setTabs(tabsRef.current.map((t) => (t.key === activeTabRef.current && tabScans(t).includes(scanId) ? { ...t, scanId } : t)));
+  }, []);
   // painel da barra de menus pede para abrir uma tela específica
   useEffect(() => cc.on.navigate((p) => setPage(p as Page)), []);
   // clique na notificação de app instalado: abre o dossiê dele
@@ -320,7 +370,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const closeTab = useCallback((key: number) => {
     const tab = tabsRef.current.find((t) => t.key === key);
     if (!tab) return;
-    if (tab.scanId !== null) { cc.scanClose(tab.scanId); setScans((ss) => ss.filter((s) => s.id !== tab.scanId)); }
+    // fecha também as análises das abas internas
+    const ids = tabScans(tab);
+    for (const id of ids) cc.scanClose(id);
+    if (ids.length) setScans((ss) => ss.filter((s) => !ids.includes(s.id)));
     const idx = tabsRef.current.indexOf(tab);
     const rest = tabsRef.current.filter((t) => t.key !== key);
     setTabs(rest);
@@ -330,16 +383,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (neighbor && DISK_PAGES.has(pageRef.current)) setPage(neighbor.scanId === null ? 'overview' : neighbor.page || pageRef.current);
     }
   }, []);
-  /** Fecha a aba que tem esta análise. */
+  /** Fecha a aba interna que tem esta análise. Se ela for a única da aba do topo, fecha a aba do topo. */
   const closeScan = useCallback((id: number) => {
-    const tab = tabsRef.current.find((t) => t.scanId === id);
-    if (tab) closeTab(tab.key);
+    const tab = tabsRef.current.find((t) => tabScans(t).includes(id));
+    if (tab && tabScans(tab).length > 1) {
+      const subs = tabScans(tab), i = subs.indexOf(id), rest = subs.filter((x) => x !== id);
+      // a aba interna vizinha fica na tela no lugar da que fechou
+      setTabs(tabsRef.current.map((t) => (t.key === tab.key ? { ...t, subs: rest, scanId: t.scanId === id ? rest[Math.min(i, rest.length - 1)] : t.scanId } : t)));
+      cc.scanClose(id); setScans((ss) => ss.filter((s) => s.id !== id));
+    } else if (tab) closeTab(tab.key);
     else { cc.scanClose(id); setScans((ss) => ss.filter((s) => s.id !== id)); }
   }, [closeTab]);
-  /** Abre a aba que tem esta análise (usado pela central de atividades). */
+  /** Abre a aba (e a aba interna) que tem esta análise (usado pela central de atividades). */
   const setActive = useCallback((id: number) => {
-    const tab = tabsRef.current.find((t) => t.scanId === id);
-    if (tab && tab.key !== activeTabRef.current) activateTab(tab.key);
+    const tab = tabsRef.current.find((t) => tabScans(t).includes(id));
+    if (!tab) return;
+    if (tab.key !== activeTabRef.current) activateTab(tab.key);
+    if (tab.scanId !== id) setTabs(tabsRef.current.map((t) => (t.key === tab.key ? { ...t, scanId: id } : t)));
   }, [activateTab]);
 
   const active = scans.find((s) => s.id === activeId) || null;
@@ -402,7 +462,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     update, installUpdate,
     tasks, findTask, startScanTask, cancelTask, updateTaskResult, clearFinishedTasks, startUninstall,
     settings, setSettings, dark, page, go: setPage, dossier, openDossier, navBack, navForward, canBack, canForward, registerNav, scans, active, activeId, setActive, tabs, activeTab, activateTab, newTab, closeTab,
-    startScan, closeScan, stopScan, refreshScan, select, tick: tickEff, bump: () => setTick((t) => t + 1),
+    startScan, closeScan, stopScan, refreshScan, openSubScans, activateSub, select, tick: tickEff, bump: () => setTick((t) => t + 1),
     toast, toasts, confirm, confirmState, info, setComparing, running, setRunning,
   };
   return <C.Provider value={value}>{children}</C.Provider>;

@@ -178,6 +178,7 @@ contextBridge.exposeInMainWorld('cc', {
     scanError: (cb: (d: any) => void) => on('scan:error', cb),
     task: (cb: (d: any) => void) => on('task:progress', cb),
     openPath: (cb: (d: any) => void) => on('open-path', cb),
+    openPaths: (cb: (d: any) => void) => on('open-paths', cb),
     navigate: (cb: (d: any) => void) => on('navigate', cb),
     nav: (cb: (d: any) => void) => on('nav', cb),
     storageProgress: (cb: (d: any) => void) => on('storage:progress', cb),

@@ -67,7 +67,9 @@
   .rows { margin-top:8px; font-size:12px; }
   .rows:empty { display:none; }
   .rows .h { color:var(--muted); margin-bottom:3px; }
-  .rows .r { display:flex; justify-content:space-between; gap:10px; padding:2px 0; border-top:1px solid var(--line); }
+  .rows .r { display:flex; justify-content:space-between; gap:10px; padding:2px 4px; margin:0 -4px; border-top:1px solid var(--line); border-radius:5px; }
+  .rows .r:hover { background:var(--chip); }
+  .rows .r:hover .n { text-decoration:underline; }
   .rows .r:first-of-type { border-top:0; }
   .rows .n { color:var(--fg); overflow-wrap:anywhere; min-width:0; }
   .rows .v { color:var(--red); font-weight:600; white-space:nowrap; font-variant-numeric:tabular-nums; }
@@ -142,12 +144,14 @@
   if (rows.length) {
     const box = document.getElementById('rows');
     const h = document.createElement('div'); h.className = 'h'; h.textContent = q.get('rowsTitle') || ''; box.appendChild(h);
-    for (const [name, size] of rows) {
+    rows.forEach(([name, size], i) => {
+      // cada linha abre só aquela pasta, numa aba interna do Explorador
       const r = document.createElement('div'); r.className = 'r';
+      r.addEventListener('click', (ev) => { ev.stopPropagation(); leave('r' + i); });
       const n = document.createElement('span'); n.className = 'n'; n.textContent = name;
       const v = document.createElement('span'); v.className = 'v'; v.textContent = size;
       r.append(n, v); box.appendChild(r);
-    }
+    });
   }
   set('detail', q.get('detail'));
   // botões: a1 faz o mesmo que clicar no aviso; a2 silencia avisos iguais
@@ -171,7 +175,7 @@
   function leave(action) {
     if (left) return; left = true;
     card.classList.add('out');
-    setTimeout(() => { location.hash = action === 'open' || action === 'a1' || action === 'a2' ? action : 'close'; }, 260);
+    setTimeout(() => { location.hash = action === 'open' || action === 'a1' || action === 'a2' || /^r\d+$/.test(action || '') ? action : 'close'; }, 260);
   }
   card.addEventListener('click', () => leave('open'));
   document.getElementById('close').addEventListener('click', (e) => { e.stopPropagation(); leave('close'); });

@@ -5,6 +5,27 @@ export interface Release { version: string; date: string; headline: string; grou
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.4.57', date: '2026-12-02', headline: 'O Explorador ganhou abas internas, e o aviso de disco abre cada pasta que cresceu numa delas',
+    groups: [
+      { title: 'Explorador', icon: 'panel', items: [
+        'O Explorador ganhou abas internas, logo acima da barra de ferramentas. Cada aba interna tem a própria análise, e todas ficam dentro da mesma aba do topo.',
+        'O botão + das abas internas abre uma aba nova com o disco ou a pasta que você escolher.',
+        'Para abrir uma pasta numa aba interna, clique nela com o botão direito e escolha "Abrir numa aba interna". Você também pode clicar nela com a rodinha do mouse.',
+        'A opção do menu que abre uma aba no topo do app agora se chama "Analisar numa aba nova do topo".',
+        'As telas de Análise de disco, como Visualizações e Tipos de arquivo, mostram a análise da aba interna aberta.',
+        'Quando você volta para uma aba interna, a árvore mostra as pastas que estavam abertas nela.',
+      ] },
+      { title: 'Notificações', icon: 'sparkles', items: [
+        'O aviso de disco agora mostra até 5 pastas que cresceram.',
+        'O botão "Ver o que cresceu" agora abre cada pasta da lista numa aba interna do Explorador. A pasta que mais cresceu fica na tela, e as outras ficam nas abas ao lado.',
+        'Cada linha do aviso de disco agora abre só aquela pasta, numa aba interna do Explorador.',
+      ] },
+      { title: 'Otimizações internas', icon: 'wrench', items: [
+        'Esta versão também traz otimizações internas. Elas não mudam o jeito de usar o CleanCode.',
+      ] },
+    ],
+  },
+  {
     version: '1.4.56', date: '2026-12-01', headline: 'O aviso de disco agora mostra o que ocupou o espaço, e uma atualização não aparece mais como programa novo',
     groups: [
       { title: 'Notificações', icon: 'sparkles', items: [

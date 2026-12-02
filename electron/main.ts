@@ -599,28 +599,43 @@ function mergeDisk(a: MonitorEvent, b: MonitorEvent): MonitorEvent {
   }
   return { ...b, amount: a.amount + b.amount, since: Math.min(a.since ?? a.at ?? Date.now(), b.since ?? b.at ?? Date.now()), buckets: [...map.values()].sort((x, y) => y.bytes - x.bytes).slice(0, 8) };
 }
+/** Até quantas pastas o aviso de disco mostra (e abre em abas internas do Explorador). */
+const GROWTH_ROWS = 5;
+/** As pastas que entram na lista do aviso: as maiores, sem as muito pequenas. */
+function topBuckets(e: MonitorEvent) {
+  const min = Math.max(16 * 1048576, e.amount * 0.03);
+  return (e.buckets || []).filter((b) => b.bytes >= min).slice(0, GROWTH_ROWS);
+}
 /** Linhas "pasta: +tamanho" do aviso de disco. As pastas pequenas e o que o CleanCode não viu entram em "Outros lugares". */
 function diskRows(e: MonitorEvent): [string, string][] {
-  const min = Math.max(16 * 1048576, e.amount * 0.03);
-  const top = (e.buckets || []).filter((b) => b.bytes >= min).slice(0, 3);
+  const top = topBuckets(e);
   const rows: [string, string][] = top.map((b) => [b.label, '+' + fmtBytes(b.bytes)]);
   const rest = e.amount - top.reduce((s, b) => s + b.bytes, 0);
   if (top.length && rest >= Math.max(16 * 1048576, e.amount * 0.05)) rows.push([tr("Outros lugares"), '+' + fmtBytes(rest)]);
   return rows;
 }
-/** Abre a janela principal e começa a análise de uma pasta (ou do disco inteiro). */
-function openAnalysis(target: string) {
+/** Abre a janela principal e analisa cada pasta numa aba interna do Explorador. */
+function openAnalysis(targets: string[]) {
   showMain();
   const w = mainWin;
-  if (!w) return;
-  const send = () => { if (!w.isDestroyed()) w.webContents.send('open-path', target); };
+  if (!w || !targets.length) return;
+  const send = () => { if (!w.isDestroyed()) w.webContents.send('open-paths', targets); };
   if (w.webContents.isLoading()) w.webContents.once('did-finish-load', () => setTimeout(send, 300)); else send();
 }
-/** Pasta que o "Ver o que cresceu" abre: a que mais cresceu, ou o disco inteiro quando ela não é uma pasta. */
-function growthTarget(e: MonitorEvent) {
-  const dir = e.buckets?.[0]?.dir;
-  try { if (dir && fs.statSync(dir).isDirectory()) return dir; } catch { /* sumiu */ }
-  return e.root || (/^[a-zA-Z]:$/.test(e.drive) ? e.drive + '\\' : e.drive);
+const driveRoot = (e: MonitorEvent) => e.root || (/^[a-zA-Z]:$/.test(e.drive) ? e.drive + '\\' : e.drive);
+const isDir = (p: string) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
+/**
+ * Pastas que o "Ver o que cresceu" abre: as da lista do aviso, na mesma ordem. Um arquivo solto (como o pagefile.sys)
+ * não tem pasta própria para analisar. Quando nenhuma das linhas é uma pasta, abre o disco inteiro.
+ */
+function growthTargets(e: MonitorEvent): string[] {
+  const dirs = [...new Set(topBuckets(e).map((b) => b.dir).filter(isDir))];
+  return dirs.length ? dirs : [driveRoot(e)];
+}
+/** Pasta que uma linha do aviso abre: a pasta dela, ou o disco inteiro quando a linha é um arquivo solto ou "Outros lugares". */
+function rowTarget(e: MonitorEvent, i: number): string {
+  const b = topBuckets(e)[i];
+  return b && isDir(b.dir) ? b.dir : driveRoot(e);
 }
 const NOTIFY_QUIET_MS = 3600000;
 /** force: mostra mesmo com as notificações desligadas (quando você mesmo pediu o aviso, como no fim do teste das fans). */
@@ -696,9 +711,12 @@ function showNotification(e: MonitorEvent, force = false) {
       win.close();
       return;
     }
+    // clique numa linha do aviso de disco: só aquela pasta, numa aba interna do Explorador
+    const row = /#r(\d+)$/.exec(url);
+    if (row && disk) { openAnalysis([rowTarget(e, +row[1])]); win.close(); return; }
     if (url.endsWith('#a1')) url = url.slice(0, -3) + '#open';
     if (url.endsWith('#open') && e.app) { openInstalledDossier(e.app); win.close(); return; }
-    if (url.endsWith('#open') && disk) { openAnalysis(growthTarget(e)); win.close(); return; }
+    if (url.endsWith('#open') && disk) { openAnalysis(growthTargets(e)); win.close(); return; }
     if (url.endsWith('#open')) { showMain(); if (e.page && mainWin) { const w = mainWin; setTimeout(() => { if (!w.isDestroyed()) w.webContents.send('navigate', e.page); }, 300); } }
     if (url.endsWith('#open') || url.endsWith('#close')) win.close();
   });
@@ -979,7 +997,12 @@ ipcMain.handle('notify:test', () => {
   showNotification({
     kind: 'disk', title: tr("O uso do disco aumentou"), drive: tag, driveLabel: d?.label || tr("Disco local"), amount: 2.4 * GB, root,
     at: now, since: now - 6 * 60000, free: d?.free ?? 228.3 * GB, total: d?.total ?? 952.6 * GB,
-    buckets: [{ label: process.platform === 'win32' ? tr("Windows Update") : tr("Atualizações do macOS"), dir: sys, bytes: 1.6 * GB }, { label: tr("Downloads"), dir: app.getPath('downloads'), bytes: 0.6 * GB }],
+    buckets: [
+      { label: process.platform === 'win32' ? tr("Windows Update") : tr("Atualizações do macOS"), dir: sys, bytes: 1.2 * GB },
+      { label: tr("Downloads"), dir: app.getPath('downloads'), bytes: 0.5 * GB },
+      { label: tr("Arquivos temporários"), dir: app.getPath('temp'), bytes: 0.3 * GB },
+      { label: 'CleanCode', dir: app.getPath('userData'), bytes: 0.2 * GB },
+    ],
   });
   return true;
 });

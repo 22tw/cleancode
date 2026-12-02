@@ -7,10 +7,11 @@ import { BACKGROUNDS } from './backgrounds';
 import { ICONS } from './icons';
 import { MODELS_3D } from './models3d';
 import type { IconEl, Model3DEl } from './model';
+import { widgetsMore } from './widgetsMore';
 
-export type WidgetCat = 'basic' | 'text' | 'gauge' | 'bar' | 'graph' | 'value' | 'shape' | 'card' | 'icon' | 'model3d' | 'bg';
+export type WidgetCat = 'basic' | 'text' | 'fxtext' | 'gauge' | 'bar' | 'graph' | 'value' | 'shape' | 'card' | 'icon' | 'model3d' | 'bg';
 export const CAT_LABEL: Record<WidgetCat, string> = {
-  basic: tr("Básicos"), text: tr("Textos"), bg: tr("Fundos animados"), icon: tr("Ícones animados"), model3d: tr("Peças em 3D"), gauge: tr("Medidores"), bar: tr("Barras"), graph: tr("Gráficos"), value: tr("Valores"), shape: tr("Formas"), card: tr("Cartões"),
+  basic: tr("Básicos"), text: tr("Textos"), fxtext: tr("Textos animados"), bg: tr("Fundos animados"), icon: tr("Ícones animados"), model3d: tr("Peças em 3D"), gauge: tr("Medidores"), bar: tr("Barras"), graph: tr("Gráficos"), value: tr("Valores"), shape: tr("Formas"), card: tr("Cartões"),
 };
 /** bg: em vez de criar elementos, o modelo aplica um fundo animado na tela (ver backgrounds.ts) */
 export interface Widget { id: string; cat: WidgetCat; name: string; make: (cx: number, cy: number) => El[]; bg?: string }
@@ -176,6 +177,7 @@ export function widgets(): Widget[] {
   return [
     ...basic,
     ...generated(),
+    ...widgetsMore(),
     ...icons,
     ...models,
     ...BACKGROUNDS.map((b) => ({ id: 'bg-' + b.id, cat: 'bg' as WidgetCat, name: b.name, make: () => [] as El[], bg: b.id })),

@@ -2,9 +2,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ChevronRight, Folder, FolderOpen, File, RefreshCw, Square, ArrowUp, ArrowLeft, ArrowRight, ListTree, Filter, FilterX,
   Download, Search, Columns3, AlertTriangle, Link2, FolderPlus, ExternalLink, Loader2, Plus, Trash2, X, Save, Printer,
-  FileSpreadsheet, FileText, FileCode, FileDown,
+  FileSpreadsheet, FileText, FileCode, FileDown, HardDrive, PanelTop,
 } from 'lucide-react';
-import { useApp } from '../lib/store';
+import { useApp, tabScans } from '../lib/store';
 import { cc, Row, FILE_MANAGER, joinPath, isMac } from '../lib/api';
 import { fmtSize, fmtNum, fmtPct, fmtDate, fmtDuration, attrString, typeLabel, extOf } from '../lib/format';
 import { useFileActions, Target } from '../lib/actions';
@@ -27,11 +27,13 @@ export const ALL_COLUMNS: { key: string; label: string }[] = [
 
 /** histórico de pastas do Explorador por varredura (id) */
 const dirHistory = new Map<number, { stack: number[]; pos: number }>();
+/** pastas abertas na árvore por varredura: cada aba interna volta do jeito que você deixou */
+const expandedMem = new Map<number, Set<number>>();
 
 export default function Explorer() {
-  const { active, settings, setSettings, select, stopScan, refreshScan, toast, tick, bump, startScan, registerNav } = useApp();
+  const { active, settings, setSettings, select, stopScan, refreshScan, toast, tick, bump, startScan, openSubScans, registerNav } = useApp();
   const units = settings!.units, dec = settings!.decimals, mode = settings!.displayMode;
-  const [expanded, setExpanded] = useState<Set<number>>(new Set([0]));
+  const [expanded, setExpanded] = useState<Set<number>>(() => expandedMem.get(active!.id) || new Set([0]));
   const [tree, setTree] = useState<Row[]>([]);
   const [details, setDetails] = useState<Row[]>([]);
   const [selPath, setSelPath] = useState('');
@@ -117,6 +119,12 @@ export default function Explorer() {
     if (navScan.current !== scanId) { navScan.current = scanId; setNav(dirHistory.get(scanId) || { stack: [0], pos: 0 }); return; }
     dirHistory.set(scanId, nav);
   }, [scanId, nav]);
+  // ao trocar de aba (interna ou do topo), a árvore volta com as pastas que estavam abertas naquela análise
+  const expScan = useRef(scanId);
+  useEffect(() => {
+    if (expScan.current !== scanId) { expScan.current = scanId; setExpanded(expandedMem.get(scanId) || new Set([0])); setSel(new Set()); return; }
+    expandedMem.set(scanId, expanded);
+  }, [scanId, expanded]);
   const moveDir = useCallback((d: number) => {
     const s = navRef.current, pos = s.pos + d;
     if (pos < 0 || pos >= s.stack.length) return;
@@ -153,7 +161,8 @@ export default function Explorer() {
       { label: tr("Atualizar esta pasta"), icon: <RefreshCw />, onClick: async () => { const ok = await cc.scanQuery(scanId, 'rescan', r.id); ok ? toast(tr("Atualizando pasta…"), 'info') : toast(tr("Aguarde a varredura atual terminar"), 'error'); } },
       { label: tr("Expandir tudo abaixo"), icon: <ListTree />, onClick: () => expandBelow(r.id) },
       { label: tr("Nova pasta…"), icon: <FolderPlus />, onClick: () => setNewFolderFor({ id: r.id, path }) },
-      { label: tr("Analisar em nova aba"), icon: <Plus />, onClick: () => startScan(path) },
+      { label: tr("Abrir numa aba interna"), icon: <Plus />, onClick: () => openSubScans([path]) },
+      { label: tr("Analisar numa aba nova do topo"), icon: <PanelTop />, onClick: () => startScan(path) },
     ] : []));
   };
 
@@ -230,7 +239,8 @@ export default function Explorer() {
     openContextMenu(e, actions.menu(targets, r.kind === 'dir' && rows.length === 1 ? [
       { separator: true },
       { label: tr("Ir para esta pasta"), icon: <FolderOpen />, onClick: () => goTo(r.id) },
-      { label: tr("Analisar em nova aba"), icon: <Plus />, onClick: () => startScan(rowPath(r, selPath)) },
+      { label: tr("Abrir numa aba interna"), icon: <Plus />, onClick: () => openSubScans([rowPath(r, selPath)]) },
+      { label: tr("Analisar numa aba nova do topo"), icon: <PanelTop />, onClick: () => startScan(rowPath(r, selPath)) },
     ] : []));
   };
 
@@ -238,6 +248,7 @@ export default function Explorer() {
     // centralizado com a mesma largura máxima das outras telas, numa moldura transparente
     <div className="h-full px-6 py-6">
     <div className="mx-auto flex h-full max-w-[1400px] flex-col rounded-xl border border-line"><div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[inherit]">
+      <SubTabs />
       {/* barra de ferramentas */}
       <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-3 py-2">
         <IconButton title={tr("Voltar")} disabled={nav.pos === 0} onClick={navBackDir}><ArrowLeft size={16} /></IconButton>
@@ -301,6 +312,9 @@ export default function Explorer() {
                     key={r.id}
                     onClick={() => goTo(r.id)}
                     onDoubleClick={() => r.hasChildren && toggle(r.id)}
+                    // botão do meio (rodinha): abre a pasta numa aba interna, como num navegador
+                    onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}
+                    onAuxClick={async (e) => { if (e.button !== 1 || r.kind !== 'dir') return; e.preventDefault(); openSubScans([await treePath(r)]); }}
                     onContextMenu={(e) => { goTo(r.id); treeMenu(e, r); }}
                     className={cx('group absolute left-0 right-0 flex cursor-default items-center pr-3 text-[13px] transition-colors duration-100', on ? 'bg-accent-soft' : 'hover:bg-hover')}
                     style={{ top: i * ROW_H, height: ROW_H, paddingLeft: 6 + r.depth * 16 }}
@@ -393,6 +407,54 @@ export default function Explorer() {
       <ErrorsAfterScan scanId={scanId} open={() => setErrorsOpen(true)} />
     </div>
     </div>
+    </div>
+  );
+}
+
+const baseName = (p: string) => p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p;
+
+/**
+ * Abas internas do Explorador: cada uma é uma análise própria, dentro da aba do topo aberta. O botão + abre uma aba
+ * interna nova com o disco ou a pasta que você escolher. O "Ver o que cresceu" do aviso de disco também abre abas aqui.
+ */
+function SubTabs() {
+  const { tabs, activeTab, scans, activeId, activateSub, closeScan, openSubScans } = useApp();
+  const [drives, setDrives] = useState<import('../lib/api').Drive[]>([]);
+  useEffect(() => { cc.drives().then((d) => setDrives(d.filter((x) => x.total > 0))).catch(() => {}); }, []);
+  const tab = tabs.find((t) => t.key === activeTab);
+  const ids = tab ? tabScans(tab) : [];
+  if (!ids.length) return null;
+  const addItems = [
+    ...drives.map((d) => ({ label: d.label ? `${d.root} ${d.label}` : d.root, icon: <HardDrive />, onClick: () => openSubScans([d.root]) })),
+    { separator: true as const },
+    { label: tr("Escolher pasta…"), icon: <FolderOpen />, onClick: async () => { const p = await cc.pickFolder(); if (p) openSubScans([p]); } },
+  ];
+  return (
+    <div className="flex shrink-0 items-stretch gap-0.5 overflow-x-auto border-b border-line px-2">
+      {ids.map((id) => {
+        const s = scans.find((x) => x.id === id);
+        if (!s) return null;
+        const on = id === activeId;
+        return (
+          <div
+            key={id}
+            onClick={() => activateSub(id)}
+            title={s.root}
+            className={cx('group relative flex h-9 max-w-[240px] shrink-0 cursor-pointer items-center gap-1.5 px-3 text-xs transition-colors duration-150',
+              on ? 'font-medium text-fg' : 'text-muted hover:bg-hover hover:text-fg')}
+          >
+            {on && <span className="pointer-events-none absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-accent" />}
+            {s.done ? <Folder size={13} className="shrink-0 text-accent" /> : <Loader2 size={12} className="shrink-0 animate-spin text-accent" />}
+            <span className="truncate">{baseName(s.root)}</span>
+            {s.progress && <span className="text-faint tnum">{fmtSize(s.progress.size, 'auto', 0)}</span>}
+            <button className={cx('ml-0.5 rounded p-0.5 transition-opacity hover:bg-line', on ? 'opacity-60 hover:opacity-100' : 'opacity-0 group-hover:opacity-100')}
+              onClick={(e) => { e.stopPropagation(); closeScan(id); }} title={tr("Fechar aba")}><X size={12} /></button>
+          </div>
+        );
+      })}
+      <div className="flex shrink-0 items-center pl-1">
+        <Dropdown trigger={<IconButton className="h-7 w-7" title={tr("Abrir uma aba interna e escolher um disco ou uma pasta")}><Plus size={15} /></IconButton>} items={addItems} />
+      </div>
     </div>
   );
 }

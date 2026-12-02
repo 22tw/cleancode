@@ -25,6 +25,18 @@ const SHORTCUTS: SensorInfo[] = [
   { key: 'sys:pumpRpm', label: tr("Rotação da bomba"), group: tr("Atalhos"), unit: 'RPM', min: 0, max: 4000 },
   { key: 'sys:fanRpm', label: tr("Rotação da ventoinha do gabinete"), group: tr("Atalhos"), unit: 'RPM', min: 0, max: 3000 },
   { key: 'sys:gpuFanRpm', label: tr("Rotação das ventoinhas da placa de vídeo"), group: tr("Atalhos"), unit: 'RPM', min: 0, max: 3500 },
+  { key: 'sys:cpuVolt', label: tr("Tensão do processador"), group: tr("Atalhos"), unit: 'V', min: 0, max: 1.6 },
+  { key: 'sys:cpuCoreMax', label: tr("Carga do núcleo mais ocupado"), group: tr("Atalhos"), unit: '%', min: 0, max: 100 },
+  { key: 'sys:gpuHotspot', label: tr("Ponto mais quente da placa de vídeo"), group: tr("Atalhos"), unit: '°C', min: 20, max: 110 },
+  { key: 'sys:vramUsed', label: tr("Memória de vídeo em uso"), group: tr("Atalhos"), unit: 'GB', min: 0, max: 24 },
+  { key: 'sys:ramFree', label: tr("Memória livre"), group: tr("Atalhos"), unit: 'GB', min: 0, max: 64 },
+  { key: 'sys:ramTotal', label: tr("Memória total"), group: tr("Atalhos"), unit: 'GB', min: 0, max: 128 },
+  { key: 'sys:sysPower', label: tr("Consumo do computador inteiro"), group: tr("Atalhos"), unit: 'W', min: 0, max: 800 },
+  { key: 'sys:diskTemp', label: tr("Temperatura do disco"), group: tr("Atalhos"), unit: '°C', min: 20, max: 80 },
+  { key: 'sys:diskActivity', label: tr("Atividade do disco"), group: tr("Atalhos"), unit: '%', min: 0, max: 100 },
+  { key: 'sys:diskUsed', label: tr("Espaço usado no disco"), group: tr("Atalhos"), unit: '%', min: 0, max: 100 },
+  { key: 'sys:diskRead', label: tr("Leitura do disco"), group: tr("Atalhos"), unit: 'MB/s', min: 0, max: 3500 },
+  { key: 'sys:diskWrite', label: tr("Gravação no disco"), group: tr("Atalhos"), unit: 'MB/s', min: 0, max: 3500 },
 ];
 const RANGE: Record<string, [number, number]> = { temp: [20, 100], load: [0, 100], power: [0, 300], clock: [0, 6000], fan: [0, 3000], volt: [0, 2], data: [0, 64], control: [0, 100], level: [0, 100] };
 const KIND: Record<string, string> = { cpu: tr("Processador"), gpu: tr("Placa de vídeo"), ram: tr("Memória"), board: tr("Placa-mãe"), disk: tr("Discos"), battery: tr("Bateria"), psu: tr("Fonte") };
@@ -63,6 +75,7 @@ class Source {
   private async tick() {
     if (this.ramMTs === undefined) { this.ramMTs = null; cc.hardwareInfo().then((i: any) => { this.ramMTs = Number(i?.memory?.speed) || null; }).catch(() => {}); }
     try { this.ingest(await cc.hardwareLive()); } catch { /* sem leitura nesta volta */ }
+    if (simulating()) this.simulate();
     this.listeners.forEach((l) => l());
     if (this.users) this.timer = setTimeout(() => this.tick(), this.rate);
   }
@@ -105,6 +118,21 @@ class Source {
     // ventoinha do gabinete: a primeira da placa-mãe que está girando (sem contar a bomba)
     set('sys:fanRpm', sensors.find((s) => s.group === 'fan' && s.kind !== 'gpu' && s.value > 0 && !/pump|bomba|aio/i.test(s.name))?.value);
     set('sys:gpuFanRpm', find('gpu', 'fan', [/fan/i]));
+    set('sys:cpuVolt', sensors.find((s) => s.kind === 'cpu' && s.group === 'volt' && /core|vid|vcore/i.test(s.name))?.value);
+    this.coreLoads = Array.isArray(h.cores) ? h.cores.filter((c) => isFinite(c)) : [];
+    if (this.coreLoads.length) set('sys:cpuCoreMax', Math.max(...this.coreLoads));
+    set('sys:gpuHotspot', sensors.find((s) => s.kind === 'gpu' && s.group === 'temp' && /hot ?spot|junction/i.test(s.name))?.value);
+    if (g?.memUsed) set('sys:vramUsed', g.memUsed / 1024 ** 3);
+    set('sys:ramFree', Math.max(0, h.memory.total - h.memory.used) / 1024 ** 3);
+    set('sys:ramTotal', h.memory.total / 1024 ** 3);
+    set('sys:sysPower', h.live?.power?.systemW);
+    const disk = (re: RegExp) => sensors.find((s) => s.kind === 'disk' && re.test(s.name));
+    set('sys:diskTemp', sensors.find((s) => s.kind === 'disk' && s.group === 'temp')?.value ?? h.temps.ssd);
+    set('sys:diskActivity', disk(/total activity/i)?.value);
+    set('sys:diskUsed', disk(/used space/i)?.value);
+    const rate = (re: RegExp) => { const s = sensors.find((x) => x.kind === 'disk' && x.group === 'throughput' && re.test(x.name)); return s ? s.value / 1e6 : undefined; };
+    set('sys:diskRead', rate(/read/i));
+    set('sys:diskWrite', rate(/write/i));
     const cat: SensorInfo[] = [...SHORTCUTS];
     for (const s of sensors) {
       const k = skey(s);
@@ -115,6 +143,38 @@ class Source {
     this.catalog = cat;
   }
 
+  /**
+   * Leituras de mentira, só para testar o visual dos modelos num computador sem os sensores (por exemplo, sem permissão
+   * de administrador). Liga com localStorage['cc.lcd.simular'] = '1'. Os sensores que já têm leitura de verdade não mudam.
+   * Na primeira vez, ela também cria 10 minutos de histórico, para os gráficos já aparecerem cheios.
+   */
+  private simulated = false;
+  private simulate() {
+    const now = Date.now();
+    const fake = (k: string, t: number) => {
+      const i = SHORTCUTS.findIndex((x) => x.key === k), info = SHORTCUTS[i];
+      const w = (a: number, b: number) => Math.sin(t / (9000 + i * 1300) + i) * a + Math.sin(t / (2300 + i * 500) + i * 2) * b;
+      const span = info.max - info.min, mid = info.min + span * (0.45 + (i % 5) * 0.06);
+      return Math.max(info.min, Math.min(info.max, mid + w(span * 0.18, span * 0.07)));
+    };
+    for (const info of SHORTCUTS) {
+      const k = info.key;
+      if (this.values.has(k) && !this.fakeKeys.has(k)) continue;
+      this.fakeKeys.add(k);
+      const arr = this.history.get(k) || [];
+      if (!this.simulated) { for (let t = now - 600000; t < now; t += 1000) arr.push({ t, v: fake(k, t) }); }
+      const v = fake(k, now);
+      arr.push({ t: now, v }); while (arr.length && now - arr[0].t > 600000) arr.shift();
+      this.history.set(k, arr); this.values.set(k, v);
+    }
+    if (!this.coreLoads.length || this.fakeCores) { this.fakeCores = true; this.coreLoads = Array.from({ length: 16 }, (_, i) => Math.max(2, Math.min(100, 35 + Math.sin(now / 1500 + i * 1.7) * 30 + Math.sin(now / 700 + i) * 12))); }
+    this.simulated = true;
+  }
+  private fakeKeys = new Set<string>();
+  private fakeCores = false;
+  /** Carga de cada núcleo do processador (0 a 100), na última leitura. */
+  private coreLoads: number[] = [];
+  cores() { return this.coreLoads; }
   list() { return this.catalog; }
   info(key: string) { return this.catalog.find((s) => s.key === key); }
   value(key: string): SensorValue {
@@ -128,6 +188,7 @@ class Source {
   }
 }
 
+const simulating = () => { try { return localStorage.getItem('cc.lcd.simular') === '1'; } catch { return false; } };
 export const sensors = new Source();
 
 export function fmtValue(v: number | null, decimals: number) {

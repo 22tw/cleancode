@@ -346,6 +346,8 @@ interface CC {
     scanError(cb: (d: any) => void): () => void;
     task(cb: (d: { scanId: number; method: string; progress: { phase: string; done: number; total: number } }) => void): () => void;
     openPath(cb: (p: string) => void): () => void;
+    /** pastas para abrir em abas internas do Explorador (clique no aviso de disco) */
+    openPaths(cb: (p: string[]) => void): () => void;
     navigate(cb: (page: string) => void): () => void;
     nav(cb: (d: 'back' | 'forward') => void): () => void;
     storageProgress(cb: (m: StorageMap) => void): () => void;

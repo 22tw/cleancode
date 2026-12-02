@@ -7,6 +7,10 @@
 // O mesmo modelo serve o editor (src/pages/PumpScreen.tsx) e a janela escondida que envia os quadros (RenderHost.tsx).
 import { t as tr } from '../lib/i18n';
 import { MORE_TRANS, MORE_GROUP_LABEL, TRANS_GROUP_ORDER, type MoreTrans, type TransGroup } from './transCatalog';
+import type { RingMore } from './gauges';
+import type { BarMore } from './bars';
+import type { GraphMore } from './graphs';
+import type { ShapeMore } from './shapes';
 export { TRANS_GROUP_ORDER, type TransGroup };
 
 export type ElType = 'text' | 'sensor' | 'ring' | 'bar' | 'graph' | 'image' | 'clock' | 'rect' | 'icon' | 'model3d';
@@ -35,6 +39,8 @@ export interface TextStyle {
   spacing?: number; upper?: boolean; outline?: string; outlineW?: number;
   /** caixa das letras (maiúsculas, minúsculas, primeira letra de cada palavra, versalete), sublinhado e tachado */
   case?: '' | 'upper' | 'lower' | 'title' | 'small'; underline?: boolean; strike?: boolean;
+  /** efeito animado do texto (ver textfx.ts), a velocidade dele e a cor de apoio (cursor, brilho, sombra e placas) */
+  fx?: string; fxSpeed?: number; fxColor?: string;
 }
 export interface TextEl extends ElBase, TextStyle { type: 'text'; text: string }
 export interface SensorEl extends ElBase, TextStyle {
@@ -42,16 +48,20 @@ export interface SensorEl extends ElBase, TextStyle {
   /** lugar da legenda (em cima, embaixo, antes ou depois do valor), alinhamento, fonte, peso e distância até o valor (px) */
   labelPos?: 'top' | 'bottom' | 'left' | 'right'; labelAlign?: Align; labelFont?: string; labelWeight?: number; labelGap?: number;
 }
-export type RingVariant = 'arc' | 'segments' | 'needle' | 'dot';
-export type BarVariant = 'solid' | 'thermo' | 'battery';
-export type GraphVariant = 'area' | 'line' | 'bars' | 'step' | 'dots';
-export type ShapeKind = 'rect' | 'ellipse' | 'line' | 'ring';
-export interface RingEl extends ElBase { type: 'ring'; variant: RingVariant; ticks: number; sensor: string; min: number; max: number; thickness: number; color: string; color2: string; track: string; sweep: number; value: boolean; valueColor: string; font: string; decimals: number; label: string }
+export type RingVariant = 'arc' | 'segments' | 'needle' | 'dot' | RingMore;
+export type BarVariant = 'solid' | 'thermo' | 'battery' | BarMore;
+export type GraphVariant = 'area' | 'line' | 'bars' | 'step' | 'dots' | GraphMore;
+export type ShapeKind = 'rect' | 'ellipse' | 'line' | 'ring' | ShapeMore;
+export interface RingEl extends ElBase { type: 'ring'; variant: RingVariant; ticks: number; sensor: string; min: number; max: number; thickness: number; color: string; color2: string; track: string; sweep: number; value: boolean; valueColor: string; font: string; decimals: number; label: string;
+  /** lados do medidor em polígono (3 a 12) */
+  sides?: number }
 export interface BarEl extends ElBase { type: 'bar'; variant: BarVariant; sensor: string; min: number; max: number; color: string; color2: string; track: string; radius: number; vertical: boolean; segments: number }
 export interface GraphEl extends ElBase { type: 'graph'; variant: GraphVariant; sensor: string; min: number; max: number; auto: boolean; color: string; fill: boolean; line: number; seconds: number; grid: boolean }
 export interface ImageEl extends ElBase { type: 'image'; media: string; fit: 'cover' | 'contain' | 'fill'; radius: number; speed: number }
 export interface ClockEl extends ElBase, TextStyle { type: 'clock'; format: 'HH:mm' | 'HH:mm:ss' | 'date' | 'weekday' | 'full' }
-export interface RectEl extends ElBase { type: 'rect'; shape: ShapeKind; fill: string; fill2: string; radius: number; stroke: string; strokeW: number; angle: number; dashed?: boolean }
+export interface RectEl extends ElBase { type: 'rect'; shape: ShapeKind; fill: string; fill2: string; radius: number; stroke: string; strokeW: number; angle: number; dashed?: boolean;
+  /** lados do polígono ou pontas da estrela (3 a 12) */
+  sides?: number }
 /** Ícone animado (ver icons.ts): duas cores, velocidade e, se quiser, um sensor que controla o giro ou o nível. */
 export interface IconEl extends ElBase { type: 'icon'; icon: string; color: string; color2: string; speed: number; sensor: string; min: number; max: number }
 /** Peça em 3D (ver models3d.ts): cor do corpo ('' = original), cor do LED, sensor de rotação e ângulo da câmera. */

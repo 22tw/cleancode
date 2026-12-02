@@ -6,6 +6,12 @@ import { sensors, fmtValue } from './sensors';
 import { mediaNow, frameAt } from './media';
 import { LOCALE } from '../lib/i18n';
 import { fillOf, parseGrad, firstColor, lastColor } from './paint';
+import { rounded, grad, caseText, alpha, pct, unitOf, mixHex, zone, glide } from './draw';
+import { drawText, measureText } from './textfx';
+import { drawGaugeMore } from './gauges';
+import { drawBarMore } from './bars';
+import { drawGraphMore } from './graphs';
+import { drawShapeMore } from './shapes';
 import { drawBackground, bgById } from './backgrounds';
 import { drawIcon, iconById } from './icons';
 import { drawModel3D } from './models3d';
@@ -13,77 +19,23 @@ import { drawTransition } from './transitions';
 import { drawMore } from './transitionsMore';
 import type { IconEl, Model3DEl } from './model';
 
-const fontOf = (s: Pick<TextStyle, 'font' | 'size' | 'weight' | 'italic'>, size = s.size) => `${s.italic ? 'italic ' : ''}${s.weight} ${size}px "${s.font}", "Inter Variable", "Segoe UI", sans-serif`;
-
-function rounded(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  const rr = Math.max(0, Math.min(r, w / 2, h / 2));
-  ctx.beginPath(); ctx.roundRect(x, y, w, h, rr);
-}
-/** Degradê linear no ângulo dado (graus; 90 = de cima para baixo). Sem a segunda cor, devolve a cor sólida. */
-function grad(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, a: string, b: string, angle = 90): string | CanvasGradient {
-  if (parseGrad(a)) return fillOf(ctx, a, x, y, w, h);
-  if (!b) return a;
-  const rad = ((angle - 90) * Math.PI) / 180;
-  const cx = x + w / 2, cy = y + h / 2, len = (Math.abs(w * Math.cos(rad)) + Math.abs(h * Math.sin(rad))) / 2;
-  const g = ctx.createLinearGradient(cx - Math.cos(rad) * len, cy - Math.sin(rad) * len, cx + Math.cos(rad) * len, cy + Math.sin(rad) * len);
-  g.addColorStop(0, a); g.addColorStop(1, b);
-  return g;
-}
 function drawImageFit(ctx: CanvasRenderingContext2D, img: CanvasImageSource & { width: number; height: number }, x: number, y: number, w: number, h: number, fit: 'cover' | 'contain' | 'fill') {
   if (fit === 'fill') { ctx.drawImage(img, x, y, w, h); return; }
   const s = fit === 'cover' ? Math.max(w / img.width, h / img.height) : Math.min(w / img.width, h / img.height);
   const dw = img.width * s, dh = img.height * s;
   ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
 }
-/** Aplica a caixa das letras escolhida. O versalete é feito pela fonte (fontVariantCaps), então o texto fica igual. */
-/** Estilo da legenda do valor do sensor. Ela tem fonte, peso, cor e alinhamento próprios. */
+export { caseText };
+/** Estilo da legenda do valor do sensor. Ela tem fonte, peso, cor e alinhamento próprios, e nunca usa o efeito animado. */
 export function labelStyle(e: SensorEl): TextStyle {
-  return { ...e, font: e.labelFont || e.font, size: e.labelSize, weight: e.labelWeight ?? 500, color: e.labelColor, align: e.labelAlign || e.align, shadow: false, case: '', upper: false, underline: false, strike: false, outline: '', outlineW: 0 };
+  return { ...e, font: e.labelFont || e.font, size: e.labelSize, weight: e.labelWeight ?? 500, color: e.labelColor, align: e.labelAlign || e.align, shadow: false, case: '', upper: false, underline: false, strike: false, outline: '', outlineW: 0, fx: '' };
 }
 /** Largura do texto escrito com o estilo dado. */
-function measure(ctx: CanvasRenderingContext2D, s: TextStyle, str: string) {
-  ctx.font = fontOf(s, s.size); (ctx as any).letterSpacing = `${s.spacing || 0}px`; (ctx as any).fontVariantCaps = s.case === 'small' ? 'small-caps' : 'normal';
-  const w = ctx.measureText(caseText(s, str)).width + (s.outlineW || 0) * 2;
-  (ctx as any).letterSpacing = '0px'; (ctx as any).fontVariantCaps = 'normal';
-  return w;
+const measure = (ctx: CanvasRenderingContext2D, s: TextStyle, str: string) => measureText(ctx, s, str);
+/** Texto na caixa (x, y, w, h). Com o relógio da tela (ms) e a chave do elemento, os efeitos animados funcionam. */
+function text(ctx: CanvasRenderingContext2D, s: TextStyle, str: string, x: number, y: number, w: number, h: number, size = s.size, ms?: number, key?: string, level?: number) {
+  drawText(ctx, s, str, x, y, w, h, size, { ms, key, level });
 }
-export function caseText(s: Pick<TextStyle, 'case' | 'upper'>, str: string) {
-  const c = s.case || (s.upper ? 'upper' : '');
-  if (c === 'upper') return str.toLocaleUpperCase();
-  if (c === 'lower') return str.toLocaleLowerCase();
-  if (c === 'title') return str.toLocaleLowerCase().replace(/(^|[\s\-(])(\p{L})/gu, (_m, a: string, b: string) => a + b.toLocaleUpperCase());
-  return str;
-}
-function text(ctx: CanvasRenderingContext2D, s: TextStyle, str: string, x: number, y: number, w: number, h: number, size = s.size) {
-  ctx.font = fontOf(s, size);
-  (ctx as any).fontVariantCaps = s.case === 'small' ? 'small-caps' : 'normal';
-  ctx.fillStyle = fillOf(ctx, s.color, x, y, w, h);
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = s.align;
-  (ctx as any).letterSpacing = `${s.spacing || 0}px`;
-  str = caseText(s, str);
-  if (s.shadow) { ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = Math.max(2, size / 6); ctx.shadowOffsetY = Math.max(1, size / 18); }
-  const tx = s.align === 'left' ? x : s.align === 'right' ? x + w : x + w / 2;
-  // contorno por baixo do preenchimento (fica do lado de fora das letras)
-  if (s.outline && (s.outlineW || 0) > 0) {
-    ctx.lineJoin = 'round'; ctx.lineWidth = (s.outlineW || 0) * 2; ctx.strokeStyle = fillOf(ctx, s.outline, x, y, w, h);
-    ctx.strokeText(str, tx, y + h / 2);
-  }
-  ctx.fillText(str, tx, y + h / 2);
-  // sublinhado e tachado: linhas da largura do texto, na cor do texto
-  if (s.underline || s.strike) {
-    const tw = ctx.measureText(str).width, x0 = s.align === 'left' ? tx : s.align === 'right' ? tx - tw : tx - tw / 2;
-    const th = Math.max(1, Math.round(size / 14)), mid = y + h / 2;
-    if (s.underline) ctx.fillRect(x0, mid + size * 0.36, tw, th);
-    if (s.strike) ctx.fillRect(x0, mid - th / 2 + size * 0.02, tw, th);
-  }
-  ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
-  (ctx as any).letterSpacing = '0px';
-  (ctx as any).fontVariantCaps = 'normal';
-}
-/** A cor com transparência (a = 0 a 1), para qualquer formato de cor do CSS. */
-const alpha = (c: string, a: number) => `color-mix(in srgb, ${firstColor(c)} ${Math.round(a * 100)}%, transparent)`;
-const pct = (v: number | null, min: number, max: number) => (v === null || max <= min ? 0 : Math.max(0, Math.min(1, (v - min) / (max - min))));
 
 export function clockText(format: ClockEl['format'], now: Date) {
   const hh = String(now.getHours()).padStart(2, '0'), mm = String(now.getMinutes()).padStart(2, '0'), ss = String(now.getSeconds()).padStart(2, '0');
@@ -96,39 +48,6 @@ export function clockText(format: ClockEl['format'], now: Date) {
   }
 }
 
-/** Cor do valor conforme as faixas do elemento: a partir de critAt, critColor; a partir de warnAt, warnColor. */
-function zone(el: El, v: number | null, base: string) {
-  if (v === null) return base;
-  if (el.critAt && el.critColor && v >= el.critAt) return el.critColor;
-  if (el.warnAt && el.warnColor && v >= el.warnAt) return el.warnColor;
-  return base;
-}
-/** Mistura duas cores em hexadecimal (#rrggbb) no ponto k (0 a 1). Outras cores ficam como estão. */
-function mixHex(a: string, b: string, k: number) {
-  a = firstColor(a); b = lastColor(b);
-  if (!/^#[0-9a-f]{6}$/i.test(a) || !/^#[0-9a-f]{6}$/i.test(b)) return k < 0.5 ? a : b || a;
-  const pa = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16)), pb = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16));
-  return '#' + pa.map((c, i) => Math.round(c + (pb[i] - c) * k).toString(16).padStart(2, '0')).join('');
-}
-const unitOf = (u: string) => (u === '%' || u === '°C' ? u : u ? ' ' + u : '');
-
-/**
- * Valor dos elementos gráficos (arco, barra e ícone de nível): quando chega uma leitura nova, ele desliza até ela em vez de
- * saltar. Os números continuam mostrando a leitura direta.
- * O valor anda uns 63% da distância a cada 0,25 segundo (curva exponencial), separado por tela e por elemento.
- */
-const shown = new WeakMap<object, Map<string, { v: number; last: number }>>();
-function glide(ctx: CanvasRenderingContext2D, id: string, raw: number | null): number | null {
-  if (raw === null || raw === undefined || !isFinite(raw)) return raw ?? null;
-  const now = performance.now();
-  let m = shown.get(ctx.canvas); if (!m) { m = new Map(); shown.set(ctx.canvas, m); }
-  const st = m.get(id);
-  if (!st) { m.set(id, { v: raw, last: now }); return raw; }
-  const dt = Math.min(1, (now - st.last) / 1000); st.last = now;
-  st.v += (raw - st.v) * (1 - Math.exp(-dt / 0.25));
-  if (Math.abs(raw - st.v) < 1e-3) st.v = raw;
-  return st.v;
-}
 const glided = (ctx: CanvasRenderingContext2D, id: string, v: { value: number | null; unit: string }) => ({ ...v, value: glide(ctx, id, v.value) });
 
 /** Quanto cada ícone já girou (em voltas), separado por tela e por elemento: a velocidade muda sem o ícone pular. */
@@ -162,6 +81,7 @@ function drawEl(ctx: CanvasRenderingContext2D, el: El, t: number) {
     }
     case 'rect': {
       const e = el as RectEl;
+      if (drawShapeMore(ctx, e, t)) break;
       const fill = grad(ctx, x, y, w, h, e.fill, e.fill2, e.angle);
       if (e.shape === 'ellipse') { ctx.beginPath(); ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2); ctx.fillStyle = fill; ctx.fill(); }
       else if (e.shape === 'line') { rounded(ctx, x, y + h / 2 - Math.max(1, e.strokeW || 2) / 2, w, Math.max(1, e.strokeW || 2), 99); ctx.fillStyle = fill; ctx.fill(); break; }
@@ -170,29 +90,31 @@ function drawEl(ctx: CanvasRenderingContext2D, el: El, t: number) {
       if (e.stroke && e.strokeW > 0) { ctx.shadowColor = 'transparent'; ctx.setLineDash(e.dashed ? [e.strokeW * 3, e.strokeW * 2] : []); ctx.lineWidth = e.strokeW; ctx.strokeStyle = fillOf(ctx, e.stroke, x, y, w, h); ctx.stroke(); }
       break;
     }
-    case 'text': { const e = el as TextEl; text(ctx, e, e.text, x, y, w, h); break; }
-    case 'clock': { const e = el as ClockEl; text(ctx, e, clockText(e.format, new Date()), x, y, w, h); break; }
+    case 'text': { const e = el as TextEl; text(ctx, e, e.text, x, y, w, h, e.size, t, e.id); break; }
+    case 'clock': { const e = el as ClockEl; text(ctx, e, clockText(e.format, new Date()), x, y, w, h, e.size, t, e.id); break; }
     case 'sensor': {
       const e = el as SensorEl;
       const v = sensors.value(e.sensor); // números mudam direto; só os elementos gráficos deslizam
       const main = fmtValue(v.value, e.decimals) + (e.unit ? unitOf(v.unit) : '');
       const style = { ...e, color: zone(e, v.value, e.color) };
+      // o efeito de líquido enche o número até o valor do sensor (entre o mínimo e o máximo do sensor)
+      const info = sensors.info(e.sensor), level = info ? pct(v.value, info.min, info.max) : undefined;
       if (e.label) {
         const ls = labelStyle(e), pos = e.labelPos || 'top';
         if (pos === 'top' || pos === 'bottom') {
           const lh = e.labelSize * 1.25 + (e.labelGap || 0);
           const ly = pos === 'top' ? y : y + h - lh, vy = pos === 'top' ? y + lh : y;
           text(ctx, ls, e.label, x, pos === 'top' ? ly : ly + (e.labelGap || 0), w, e.labelSize * 1.25, e.labelSize);
-          text(ctx, style, main, x, vy, w, h - lh);
+          text(ctx, style, main, x, vy, w, h - lh, e.size, t, e.id, level);
         } else {
           // legenda antes ou depois do valor, na mesma linha: o conjunto segue o alinhamento do valor
           const gap = e.labelGap ?? 6, lw = measure(ctx, ls, e.label), vw = measure(ctx, style, main);
           const gw = lw + gap + vw, x0 = e.align === 'left' ? x : e.align === 'right' ? x + w - gw : x + (w - gw) / 2;
           const lx = pos === 'left' ? x0 : x0 + vw + gap, vx = pos === 'left' ? x0 + lw + gap : x0;
           text(ctx, { ...ls, align: 'left' }, e.label, lx, y, lw, h, e.labelSize);
-          text(ctx, { ...style, align: 'left' }, main, vx, y, vw, h);
+          text(ctx, { ...style, align: 'left' }, main, vx, y, vw, h, e.size, t, e.id, level);
         }
-      } else text(ctx, style, main, x, y, w, h);
+      } else text(ctx, style, main, x, y, w, h, e.size, t, e.id, level);
       break;
     }
     case 'ring': {
@@ -201,6 +123,7 @@ function drawEl(ctx: CanvasRenderingContext2D, el: El, t: number) {
       const v = glided(ctx, e.id, raw); // o arco desliza até a leitura nova
       const p = pct(v.value, e.min, e.max);
       const c1 = zone(e, v.value, e.color), c2 = zone(e, v.value, e.color2 || e.color);
+      if (drawGaugeMore(ctx, e, raw, p, c1, c2, t)) break;
       const r = Math.min(w, h) / 2 - e.thickness / 2, cx = x + w / 2, cy = y + h / 2;
       const sweep = (Math.max(30, Math.min(360, e.sweep)) * Math.PI) / 180;
       const start = Math.PI / 2 + (Math.PI * 2 - sweep) / 2;
@@ -279,6 +202,7 @@ function drawEl(ctx: CanvasRenderingContext2D, el: El, t: number) {
       const v = glide(ctx, e.id, sensors.value(e.sensor).value);
       const p = pct(v, e.min, e.max);
       const c1 = zone(e, v, e.color), c2 = zone(e, v, e.color2 || e.color);
+      if (drawBarMore(ctx, e, p, c1, c2, t)) break;
       if (e.variant === 'thermo') {
         // termômetro: bulbo numa ponta e tubo que enche
         const vert = e.vertical, bulb = (vert ? w : h) / 2, tube = bulb * 0.55;
@@ -327,6 +251,7 @@ function drawEl(ctx: CanvasRenderingContext2D, el: El, t: number) {
     }
     case 'graph': {
       const e = el as GraphEl;
+      if (drawGraphMore(ctx, e, t)) break;
       const pts = sensors.series(e.sensor, e.seconds);
       if (e.grid) {
         ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 1;
