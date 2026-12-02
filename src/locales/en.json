@@ -4338,5 +4338,12 @@
  "A imagem da bomba apaga aos poucos. Depois, o CleanCode fecha.": "The pump image fades out slowly. Then CleanCode closes.",
  "O programa da tela não estava conectado. O CleanCode fechou as cópias antigas e abriu outro. A bomba volta a mostrar o CleanCode em alguns segundos.": "The screen program was not connected. CleanCode closed the old copies and opened a new one. The pump shows CleanCode again in a few seconds.",
  "O programa da tela estava travado. O CleanCode encerrou esse programa e abriu outro. A bomba volta a mostrar o CleanCode em alguns segundos.": "The screen program was stuck. CleanCode closed that program and opened a new one. The pump shows CleanCode again in a few seconds.",
- "Esta versão traz otimizações internas. Nada muda no jeito de usar o CleanCode.": "This version brings internal optimizations. Nothing changes in the way you use CleanCode."
+ "Esta versão traz otimizações internas. Nada muda no jeito de usar o CleanCode.": "This version brings internal optimizations. Nothing changes in the way you use CleanCode.",
+ "Visor da bomba": "Pump display",
+ "Ligado": "On",
+ "Brilho do visor da bomba": "Pump display brightness",
+ "Desliga o visor da bomba. A imagem apaga aos poucos, e o envio continua ligado.": "Turns off the pump display. The image fades out slowly, and sending stays on.",
+ "Liga o visor da bomba. A imagem acende aos poucos.": "Turns on the pump display. The image fades in slowly.",
+ "O envio para a bomba está desligado. Para ver o efeito, clique em Enviar para a bomba.": "Sending to the pump is off. To see the effect, click Send to the pump.",
+ "A bomba está recusando as imagens. O motivo informado foi: {0}. Clique em Reiniciar a tela para tentar de novo.": "The pump is refusing the images. The reported reason was: {0}. Click Restart the screen to try again."
 }

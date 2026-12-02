@@ -163,6 +163,7 @@ export interface LcdStatus {
   platform: boolean; helper: boolean; enabled: boolean; library?: string; device?: LcdDevice; error?: string;
   link: 'off' | 'starting' | 'live' | 'busy' | 'error'; fps: number; frameMs: number; sent: number; failed: number; needsSetup: boolean; admin: boolean;
   colorOrder: 'bgr' | 'rgb'; testing: boolean; holder?: string; helperOutdated: boolean;
+  screenOn: boolean; brightness: number; refuse?: string;
 }
 interface CC {
   /** process.platform, disponível já no carregamento (sem IPC) */
@@ -237,6 +238,9 @@ interface CC {
   lcdSetEnabled(on: boolean): Promise<{ ok: boolean; message: string }>;
   lcdRemove(): Promise<{ ok: boolean; message: string }>;
   lcdRestart(endAsus: boolean): Promise<{ ok: boolean; message: string }>;
+  /** liga ou desliga o visor da bomba (com o envio ligado) e muda o brilho do visor (5 a 100) */
+  lcdSetScreen(on: boolean): Promise<LcdStatus>;
+  lcdSetBrightness(pct: number): Promise<LcdStatus>;
   lcdUpdateHelper(): Promise<{ ok: boolean; message: string }>;
   lcdGetLayout(): Promise<unknown>;
   lcdSaveLayout(layout: unknown): Promise<boolean>;

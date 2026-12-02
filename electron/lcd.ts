@@ -74,6 +74,10 @@ export interface LcdStatus {
   helperOutdated: boolean;
   /** ordem dos bytes de cada pixel. A Ryujin III espera azul, verde e vermelho (BGR), apesar de a biblioteca dizer "RGB888". */
   colorOrder: 'bgr' | 'rgb'; testing: boolean;
+  /** visor ligado (com o envio ligado, desligar o visor deixa a tela preta) e brilho do visor (5 a 100) */
+  screenOn: boolean; brightness: number;
+  /** motivo da última recusa de quadro, informado pelo programa da tela */
+  refuse?: string;
 }
 
 const dataDir = () => path.join(app.getPath('userData'), 'lcd');
@@ -111,9 +115,13 @@ function helperSource(): string | null {
 // ---------- configuração (ligado ou desligado) ----------
 let enabled = false;
 let colorOrder: 'bgr' | 'rgb' = 'bgr';
+/** Visor ligado e brilho (5 a 100). O brilho multiplica cada quadro, junto com o acender e o apagar aos poucos. */
+let screenOn = true, brightness = 100;
+let refuse = '';
 function saveSettings() {
-  try { fs.mkdirSync(dataDir(), { recursive: true }); fs.writeFileSync(settingsFile(), JSON.stringify({ enabled, colorOrder, projFolder })); } catch { /* */ }
+  try { fs.mkdirSync(dataDir(), { recursive: true }); fs.writeFileSync(settingsFile(), JSON.stringify({ enabled, colorOrder, projFolder, screenOn, brightness })); } catch { /* */ }
 }
+const bright = () => brightness / 100;
 
 // ---------- probe (sem administrador: a biblioteca abre e informa a tela, só o envio exige a permissão) ----------
 let probed: { at: number; library?: string; device?: LcdDevice; error?: string } | null = null;
@@ -186,7 +194,7 @@ function scaled(src: Buffer, k: number, dst = Buffer.allocUnsafe(src.length)): B
 function lit(b: Buffer) { for (let i = 0; i < b.length; i += 7) if (b[i] > 6) return true; return false; }
 /** Arma o acendimento para o próximo quadro (quando um programa da tela conecta). */
 function powerOn() {
-  if (shuttingDown) return;
+  if (shuttingDown || !screenOn) return;
   // um quadro guardado de antes da conexão sairia com o brilho errado: o acendimento começa do zero
   dark = false; offRun = null; offDone = false; fadeArmed = true; fadeInAt = 0; pending = null;
 }
@@ -217,7 +225,7 @@ function sendWait(w: number, h: number, rgb: Buffer, timeout = 1500): Promise<bo
 function powerOff(reason: 'quit' | 'update' | 'disable' | 'restart', ms = FADE_OUT_MS): Promise<void> {
   if (offRun) return offRun;
   // brilho de partida: o da tela agora (se ela ainda não começou a acender, ela está preta e só recebe o preto)
-  const startLevel = fadeArmed ? 0 : fadeLevel();
+  const startLevel = (fadeArmed ? 0 : fadeLevel()) * bright();
   dark = true; fadeInAt = 0; pending = null;
   offRun = (async () => {
     let notice: { close: () => void } | null = null;
@@ -298,9 +306,11 @@ function onLine(line: string) {
     applyStatusLine(j);
     link = j.ready ? 'live' : 'error';
     waitingAck = false;
-    // programa da tela novo (ao abrir o app, ao ligar o envio ou depois de reiniciar): a tela acende aos poucos
-    taskMisses = 0;
-    if (enabled) powerOn();
+    // programa da tela novo (ao abrir o app, ao ligar o envio ou depois de reiniciar): a tela acende aos poucos.
+    // Com o visor desligado, a tela recebe só o preto.
+    taskMisses = 0; refuse = '';
+    if (enabled && screenOn) powerOn();
+    else if (enabled) { dark = true; const w = probed?.device?.width || 320, h = probed?.device?.height || 240; setTimeout(() => { if (sock && !screenOn) sendWait(w, h, Buffer.alloc(w * h * 3)); }, 50); }
     sendNext();
     return;
   }
@@ -308,6 +318,7 @@ function onLine(line: string) {
     waitingAck = false;
     const cb = ackCb; ackCb = null; cb?.(!!j.ok);
     frameMs = +j.ms || 0;
+    if (j.ok) refuse = ''; else if (j.err) refuse = String(j.err);
     if (j.ok) { sent++; link = 'live'; recent.push(Date.now()); while (recent.length && Date.now() - recent[0] > 3000) recent.shift(); }
     else { failed++; link = 'busy'; }
     sendNext();
@@ -409,6 +420,9 @@ async function kick() {
   // (no desenvolvimento, o programa da tela compilado na hora é aberto direto, porque a tarefa usa o do app instalado)
   // Se a tarefa não conectar duas vezes seguidas, o app como administrador volta a abrir o programa direto.
   if (app.isPackaged && (!isAdmin() || taskMisses < 2) && await taskExists()) {
+    // como administrador, o app troca sozinho a cópia da tarefa quando ela é diferente da do app instalado. Uma cópia
+    // corrompida no disco não chegava nem a abrir, e por isso não conseguia se atualizar sozinha.
+    if (isAdmin() && !(await taskReady())) repairTaskCopy();
     await run('schtasks.exe', ['/Run', '/TN', TASK], 15000);
     if (isAdmin()) setTimeout(() => { if (enabled && !sock) taskMisses++; }, 7000);
     return;
@@ -424,6 +438,18 @@ async function kick() {
   }
   // a tarefa roda mesmo com o programa da tela desatualizado: a versão anterior funciona, e o editor avisa para atualizar
   if (await taskExists()) await run('schtasks.exe', ['/Run', '/TN', TASK], 15000);
+}
+
+/** Copia o programa da tela do app instalado para a pasta da tarefa (só com o app como administrador). */
+function repairTaskCopy() {
+  const src = helperSource(); if (!src) return;
+  const dst = path.join(LCD_DIR, 'cc-lcd.exe');
+  try {
+    fs.mkdirSync(LCD_DIR, { recursive: true });
+    // um arquivo em uso não pode ser trocado, mas pode ser renomeado; a sobra é apagada pelo próprio programa depois
+    if (fs.existsSync(dst)) { try { fs.unlinkSync(dst); } catch { fs.renameSync(dst, dst + '.old-' + Date.now().toString(36)); } }
+    fs.copyFileSync(src, dst);
+  } catch { /* fica para a próxima tentativa */ }
 }
 
 /** Cria a tarefa de administrador (pede a sua permissão uma vez). */
@@ -519,7 +545,7 @@ async function status(): Promise<LcdStatus> {
     platform: process.platform === 'win32', helper: !!helperPath(), enabled, admin: isAdmin(),
     library: probed?.library, device: probed?.device, error: probed?.error,
     link: enabled ? link : 'off', fps: recent.length / 3, frameMs, sent, failed, needsSetup, colorOrder, testing: Date.now() < testUntil,
-    holder: holder || undefined, helperOutdated,
+    holder: holder || undefined, helperOutdated, screenOn, brightness, refuse: refuse || undefined,
   };
 }
 
@@ -660,7 +686,19 @@ function setSensorRate(ms: number) {
 export function setupLcd(opts: { url: (hash: string) => { url?: string; file?: string; hash?: string }; look?: () => { dark: boolean; accent: string } }) {
   rendererUrl = opts.url;
   if (opts.look) look = opts.look;
-  try { const j = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); enabled = !!j.enabled; if (j.colorOrder === 'rgb') colorOrder = 'rgb'; if (typeof j.projFolder === 'string') projFolder = j.projFolder; } catch { /* primeira vez */ }
+  try {
+    const j = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); enabled = !!j.enabled; if (j.colorOrder === 'rgb') colorOrder = 'rgb'; if (typeof j.projFolder === 'string') projFolder = j.projFolder;
+    if (j.screenOn === false) screenOn = false;
+    if (typeof j.brightness === 'number') brightness = Math.max(5, Math.min(100, Math.round(j.brightness)));
+  } catch { /* primeira vez */ }
+  // visor da bomba: desligar apaga a tela aos poucos (o envio continua ligado); ligar acende aos poucos
+  ipcMain.handle('lcd:setScreen', async (_e, on: boolean) => {
+    screenOn = !!on; saveSettings();
+    if (!screenOn) { if (sock) await powerOff('disable'); else dark = true; }
+    else powerOn();
+    return status();
+  });
+  ipcMain.handle('lcd:setBrightness', (_e, pct: number) => { brightness = Math.max(5, Math.min(100, Math.round(+pct || 100))); saveSettings(); return status(); });
   ipcMain.handle('lcd:status', () => status());
   ipcMain.handle('lcd:setEnabled', async (_e, on: boolean) => {
     enabled = !!on; saveSettings();
@@ -736,7 +774,7 @@ export function setupLcd(opts: { url: (hash: string) => { url?: string; file?: s
     if (!sock) return;
     // o primeiro quadro com imagem depois de conectar começa o acendimento (os quadros pretos do começo não contam)
     if (fadeArmed && lit(rgb)) { fadeArmed = false; fadeInAt = Date.now(); }
-    const k = fadeArmed ? 0 : fadeLevel();
+    const k = (fadeArmed ? 0 : fadeLevel()) * bright();
     pending = { w, h, rgb: k < 1 ? scaled(rgb, k) : rgb };
     sendNext();
   });

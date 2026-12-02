@@ -74,6 +74,8 @@ contextBridge.exposeInMainWorld('cc', {
   lcdSetEnabled: (on: boolean) => inv('lcd:setEnabled', on),
   lcdRemove: () => inv('lcd:remove'),
   lcdRestart: (endAsus: boolean) => inv('lcd:restart', endAsus),
+  lcdSetScreen: (on: boolean) => inv('lcd:setScreen', on),
+  lcdSetBrightness: (pct: number) => inv('lcd:setBrightness', pct),
   lcdUpdateHelper: () => inv('lcd:updateHelper'),
   lcdGetLayout: () => inv('lcd:getLayout'),
   lcdSaveLayout: (layout: unknown) => inv('lcd:saveLayout', layout),

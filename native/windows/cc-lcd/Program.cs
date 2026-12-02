@@ -19,7 +19,7 @@
 //
 // Quando o CleanCode fecha, cai ou é encerrado à força, o canal fecha. Este programa então apaga a tela aos poucos, a
 // partir do último quadro recebido, e deixa a tela preta. Um vigia encerra o programa se um envio ficar preso por mais de
-// 6 segundos. Assim, o CleanCode consegue abrir outro programa da tela, em vez de a bomba ficar parada no último quadro.
+// 6 segundos (um envio pelo USB que a bomba não aceita pode ficar esperando para sempre). Assim, o CleanCode consegue abrir outro programa da tela, em vez de a bomba ficar parada no último quadro.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -333,7 +333,9 @@ static class Program
                     }
                     n++;
                     fails = ok ? 0 : fails + 1;
-                    w.WriteLine("{\"ack\":" + n + ",\"ok\":" + (ok ? "true" : "false") + ",\"ms\":" + sw.ElapsedMilliseconds + ",\"fast\":" + (fast ? "true" : "false") + "}");
+                    // na recusa, o motivo vai junto, para o CleanCode mostrar o que aconteceu de verdade
+                    string why = ok ? "" : ",\"err\":\"" + Esc(fast ? Fast.LastError : "a biblioteca da ASUS recusou o quadro") + "\"";
+                    w.WriteLine("{\"ack\":" + n + ",\"ok\":" + (ok ? "true" : "false") + ",\"ms\":" + sw.ElapsedMilliseconds + ",\"fast\":" + (fast ? "true" : "false") + why + "}");
                     // falha (por exemplo, o Armoury Crate ou o AIDA64 estão usando a tela): espera um pouco antes do próximo quadro
                     if (!ok) Thread.Sleep(fast ? 100 : 500);
                     // 30 falhas seguidas (uns 15 segundos): a biblioteca só abre a conexão USB uma vez, quando começa. Se ela abriu
@@ -525,7 +527,6 @@ static class Fast
     [DllImport("winusb.dll", SetLastError = true)] static extern bool WinUsb_Free(IntPtr w);
     [DllImport("winusb.dll", SetLastError = true)] static extern bool WinUsb_QueryPipe(IntPtr w, byte alt, byte idx, out Pipe p);
     [DllImport("winusb.dll", SetLastError = true)] static extern bool WinUsb_WritePipe(IntPtr w, byte pipe, byte[] buf, int len, out int sent, IntPtr ov);
-    [DllImport("winusb.dll", SetLastError = true)] static extern bool WinUsb_SetPipePolicy(IntPtr w, byte pipe, uint policy, uint len, ref uint value);
 
     static readonly Guid HidGuid = new Guid("4D1E55B2-F16F-11CF-88CB-001111000030");
     static readonly Guid UsbGuid = new Guid("7CE0CDDA-29CD-44BC-B15B-CA6EF95EFC09");
@@ -586,9 +587,6 @@ static class Fast
             outPipe = 0;
             for (byte i = 0; i < 8; i++) { Pipe p; if (!WinUsb_QueryPipe(usb, 0, i, out p)) break; if (p.type == 2 && (p.id & 0x80) == 0) { outPipe = p.id; break; } }
             if (outPipe == 0) { LastError = "o canal de imagens não tem saída"; Close(); return false; }
-            // sem tempo máximo, um envio que a bomba não aceitava esperava para sempre, e o programa travava com a tela parada
-            uint timeout = 1500;
-            WinUsb_SetPipePolicy(usb, outPipe, 0x03, 4, ref timeout); // 0x03: PIPE_TRANSFER_TIMEOUT, em milissegundos
             var stream = hid;
             reader = new Thread(() =>
             {

@@ -868,6 +868,45 @@ function useLcdStatus() {
   useEffect(() => { refresh(); const iv = setInterval(refresh, 1500); return () => clearInterval(iv); }, [refresh]);
   return { status: s, refresh, setStatus: setS };
 }
+/**
+ * Barra do visor da bomba, acima da área de edição: liga e desliga o visor (a tela apaga e acende aos poucos, e o envio
+ * continua ligado) e muda o brilho do visor. As duas escolhas ficam guardadas e valem também com o editor fechado.
+ */
+function DisplayBar({ mode }: { mode?: React.ReactNode }) {
+  const [st, setSt] = useState<LcdStatus | null>(null);
+  useEffect(() => {
+    const load = () => cc.lcdStatus().then(setSt).catch(() => {});
+    load();
+    const iv = setInterval(load, 4000);
+    return () => clearInterval(iv);
+  }, []);
+  if (!st || !st.platform) return mode ? <div className="flex justify-end border-b border-line bg-surface/60 px-4 py-2">{mode}</div> : null;
+  const on = st.screenOn;
+  const setBrightness = (v: number) => { setSt((x) => (x ? { ...x, brightness: v } : x)); cc.lcdSetBrightness(v).catch(() => {}); };
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-line bg-surface/60 px-4 py-2 text-[12px]">
+      <span className="flex items-center gap-1.5 font-semibold text-fg"><MonitorSmartphone size={14} className="text-accent" />{tr("Visor da bomba")}</span>
+      <button type="button" role="switch" aria-checked={on} onClick={async () => setSt(await cc.lcdSetScreen(!on))}
+        title={on ? tr("Desliga o visor da bomba. A imagem apaga aos poucos, e o envio continua ligado.") : tr("Liga o visor da bomba. A imagem acende aos poucos.")}
+        className="flex items-center gap-2 rounded-full text-muted hover:text-fg">
+        <span className={cx('relative h-5 w-9 rounded-full transition', on ? 'bg-accent' : 'bg-surface-2 ring-1 ring-line-strong')}>
+          <span className={cx('absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all', on ? 'left-[18px]' : 'left-0.5')} />
+        </span>
+        <span className="font-medium">{on ? tr("Ligado") : tr("Desligado")}</span>
+      </button>
+      <label className={cx('flex items-center gap-2', !on && 'opacity-50')}>
+        <span className="text-muted">{tr("Brilho")}</span>
+        <input type="range" min={5} max={100} step={1} value={st.brightness} disabled={!on} onChange={(e) => setBrightness(+e.target.value)}
+          className="h-1 w-40 cursor-pointer accent-[var(--accent)]" title={tr("Brilho do visor da bomba")} />
+        <span className="w-9 tabular-nums text-fg">{st.brightness}%</span>
+      </label>
+      {!st.enabled && <span className="text-[11.5px] text-faint">{tr("O envio para a bomba está desligado. Para ver o efeito, clique em Enviar para a bomba.")}</span>}
+      {/* o que a bomba mostra enquanto você edita: Ao vivo ou Editar */}
+      {mode && <div className="ml-auto">{mode}</div>}
+    </div>
+  );
+}
+
 function statusLine(s: LcdStatus | null): { tone: 'ok' | 'warn' | 'off' | 'error'; text: string } {
   if (!s) return { tone: 'off', text: tr("Procurando a tela da bomba.") };
   if (!s.platform) return { tone: 'error', text: tr("A tela da bomba só funciona no Windows por enquanto.") };
@@ -877,6 +916,7 @@ function statusLine(s: LcdStatus | null): { tone: 'ok' | 'warn' | 'off' | 'error
   if (s.link === 'live') return { tone: 'ok', text: tr("Enviando {0} quadros por segundo. Cada quadro leva {1} ms para chegar.", s.fps.toLocaleString(LOCALE, { maximumFractionDigits: 1 }), s.frameMs) };
   if (s.link === 'busy' && s.holder && /asus_framework/i.test(s.holder)) return { tone: 'warn', text: tr("A bomba está recusando as imagens porque o Armoury Crate (processo {0}) segura a tela. Clique em Reiniciar a tela para liberar.", s.holder) };
   if (s.link === 'busy' && s.holder && /aida64/i.test(s.holder)) return { tone: 'warn', text: tr("A bomba está recusando as imagens porque o AIDA64 segura a tela. Desligue o LCD da ROG no AIDA64 ou feche o AIDA64.") };
+  if (s.link === 'busy' && s.refuse) return { tone: 'warn', text: tr("A bomba está recusando as imagens. O motivo informado foi: {0}. Clique em Reiniciar a tela para tentar de novo.", s.refuse) };
   if (s.link === 'busy') return { tone: 'warn', text: tr("A bomba está recusando as imagens porque outro programa segura a tela. Pode ser o AIDA64 com o LCD da ROG ligado ou o processo asus_framework do Armoury Crate. Feche o AIDA64 ou encerre o asus_framework no Gerenciador de Tarefas. Enquanto isso, a bomba fica parada na última imagem que recebeu.") };
   if (s.link === 'error') return { tone: 'error', text: s.error || tr("O programa da tela parou de responder.") };
   return { tone: 'warn', text: tr("Abrindo o programa que envia as imagens para a bomba.") };
@@ -1405,15 +1445,8 @@ export default function PumpScreen() {
 
         {/* centro */}
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="relative flex min-h-0 flex-1 flex-col">
-          <Stage project={project} scene={stageScene} time={playInfo ? playInfo.t : time} globalMs={playInfo ? globalMs : null} sel={playInfo ? null : sel} ids={playInfo ? [] : ids}
-            onSel={(id, additive, single) => { pickEl(id, additive, single); if (playing) setPlaying(false); }} set={set} setEls={setEls} cloneEls={cloneEls}
-            onSelMany={(list) => { setSelIds(list); setSel(list.length ? list[list.length - 1] : null); setSelKey(null); }}
-            onContext={(ev, n) => contextRef.current(ev, n)}
-            onDropType={(type, x, y) => add(makeEl(type, x, y))} onDropWidget={(id, x, y) => { const w = widgets().find((k) => k.id === id); if (w) addMany(w.make(x, y)); }}
-            onDropFiles={addFiles} onPickImage={() => pickImage(null)} live={live} />
-          {/* o que a bomba mostra enquanto você edita */}
-          <div className="absolute bottom-3 right-3 z-20 flex gap-0.5 rounded-lg border border-line bg-surface/90 p-0.5 shadow-lg backdrop-blur">
+          <DisplayBar mode={
+            <div className="flex gap-0.5 rounded-lg border border-line bg-surface p-0.5">
             <button type="button" onClick={() => setOnAir(true)} title={tr("Ao vivo: a bomba gira todas as telas, com as transições, enquanto você edita.")}
               className={cx('flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[12px] font-semibold transition', onAir ? 'bg-[#ef4444] text-white shadow-sm' : 'text-muted hover:bg-hover hover:text-fg')}>
               <span className={cx('h-2 w-2 rounded-full', onAir ? 'animate-pulse bg-white' : 'bg-[#ef4444]')} />{tr("Ao vivo")}
@@ -1422,7 +1455,15 @@ export default function PumpScreen() {
               className={cx('flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[12px] font-semibold transition', !onAir ? 'bg-surface-2 text-fg shadow-sm' : 'text-muted hover:bg-hover hover:text-fg')}>
               <Pencil size={12} />{tr("Editar")}
             </button>
-          </div>
+            </div>
+          } />
+          <div className="relative flex min-h-0 flex-1 flex-col">
+          <Stage project={project} scene={stageScene} time={playInfo ? playInfo.t : time} globalMs={playInfo ? globalMs : null} sel={playInfo ? null : sel} ids={playInfo ? [] : ids}
+            onSel={(id, additive, single) => { pickEl(id, additive, single); if (playing) setPlaying(false); }} set={set} setEls={setEls} cloneEls={cloneEls}
+            onSelMany={(list) => { setSelIds(list); setSel(list.length ? list[list.length - 1] : null); setSelKey(null); }}
+            onContext={(ev, n) => contextRef.current(ev, n)}
+            onDropType={(type, x, y) => add(makeEl(type, x, y))} onDropWidget={(id, x, y) => { const w = widgets().find((k) => k.id === id); if (w) addMany(w.make(x, y)); }}
+            onDropFiles={addFiles} onPickImage={() => pickImage(null)} live={live} />
           </div>
           <Timeline project={project} scene={scene} time={time} setTime={(t) => { setTime(t); if (playing && !playAll) setPlaying(false); }}
             playing={playing} setPlaying={setPlaying} playAll={playAll} setPlayAll={(v) => { setPlayAll(v); setGlobalMs(0); }} playInfo={playInfo} globalMs={globalMs}
@@ -1560,7 +1601,7 @@ function Stage({ project, scene, time, globalMs, sel, ids, onSel, onSelMany, onC
   const [dropping, setDropping] = useState(false);
   const live$ = useRef({ project, scene, time, globalMs }); live$.current = { project, scene, time, globalMs };
   const W = project.width, H = project.height;
-  const z = Math.max(0.2, Math.min((box.w - 48) / W, (box.h - 40) / H, 3));
+  const z = Math.max(0.2, Math.min((box.w - 120) / W, (box.h - 96) / H, 3));
 
   useEffect(() => {
     const ro = new ResizeObserver(([e]) => setBox({ w: e.contentRect.width, h: e.contentRect.height }));
