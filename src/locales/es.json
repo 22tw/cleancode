@@ -4199,5 +4199,6 @@
  "Desliga o visor da bomba. A imagem apaga aos poucos, e o envio continua ligado.": "Apaga la pantalla de la bomba. La imagen se apaga poco a poco, y el envío sigue encendido.",
  "Liga o visor da bomba. A imagem acende aos poucos.": "Enciende la pantalla de la bomba. La imagen se enciende poco a poco.",
  "O envio para a bomba está desligado. Para ver o efeito, clique em Enviar para a bomba.": "El envío a la bomba está apagado. Para ver el efecto, haz clic en Enviar a la bomba.",
- "A bomba está recusando as imagens. O motivo informado foi: {0}. Clique em Reiniciar a tela para tentar de novo.": "La bomba está rechazando las imágenes. El motivo informado fue: {0}. Haz clic en Reiniciar la pantalla para intentarlo de nuevo."
+ "A bomba está recusando as imagens. O motivo informado foi: {0}. Clique em Reiniciar a tela para tentar de novo.": "La bomba está rechazando las imágenes. El motivo informado fue: {0}. Haz clic en Reiniciar la pantalla para intentarlo de nuevo.",
+ "Outra cópia do CleanCode está usando a tela da bomba, por exemplo a versão de teste. Feche essa cópia, e esta volta a enviar sozinha em alguns segundos.": "Otra copia de CleanCode está usando la pantalla de la bomba, por ejemplo la versión de prueba. Cierra esa copia, y esta vuelve a enviar sola en unos segundos."
 }

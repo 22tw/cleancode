@@ -20,6 +20,10 @@
 // Quando o CleanCode fecha, cai ou é encerrado à força, o canal fecha. Este programa então apaga a tela aos poucos, a
 // partir do último quadro recebido, e deixa a tela preta. Um vigia encerra o programa se um envio ficar preso por mais de
 // 6 segundos (um envio pelo USB que a bomba não aceita pode ficar esperando para sempre). Assim, o CleanCode consegue abrir outro programa da tela, em vez de a bomba ficar parada no último quadro.
+//
+// Desligar ou reiniciar o Windows: o Windows encerra o CleanCode antes deste programa, e a tela ficava parada no último
+// quadro até a bomba perder a energia. Agora este programa recebe o aviso de fim de sessão (SessionEnding) antes de
+// todos os outros, segura o Windows por no máximo 3 segundos e apaga a tela aos poucos.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -172,6 +176,36 @@ static class Program
         try { return Process.GetProcessesByName("CleanCode").Length > 0 || Process.GetProcessesByName("electron").Length > 0; } catch { return true; }
     }
 
+    [DllImport("kernel32")] static extern bool SetProcessShutdownParameters(uint level, uint flags);
+
+    /// Uma tela só fala com a bomba por vez: o envio normal e o apagamento do fim de sessão usam esta trava.
+    static readonly object sendLock = new object();
+    /// Cópia do último quadro enviado (para apagar aos poucos no fim de sessão) e a via usada nele.
+    static byte[] lastFrame; static int lastLen; static bool lastFast;
+    /// O Windows está desligando: nenhum quadro novo entra, e o apagamento termina antes de o processo fechar.
+    static volatile bool ending;
+    static readonly ManualResetEvent faded = new ManualResetEvent(false);
+
+    /// Apaga a tela aos poucos quando o Windows avisa que vai desligar, reiniciar ou sair da conta.
+    static void WatchSessionEnd()
+    {
+        // 0x3FF: este processo é avisado e encerrado antes dos outros (o CleanCode fecha depois)
+        try { SetProcessShutdownParameters(0x3FF, 0); } catch { }
+        Microsoft.Win32.SystemEvents.SessionEnding += (s, e) =>
+        {
+            if (ending) return;
+            ending = true;
+            new Thread(() =>
+            {
+                try { lock (sendLock) { if (lastFrame != null) FadeOut(lastFrame, lastLen, lastFast); } }
+                catch { }
+                finally { faded.Set(); }
+            }) { IsBackground = true }.Start();
+        };
+        // o Windows encerra o processo logo depois deste aviso: espera o apagamento terminar (no máximo 3 segundos)
+        Microsoft.Win32.SystemEvents.SessionEnded += (s, e) => { faded.WaitOne(3000); };
+    }
+
     /// Quando o envio do quadro atual começou (0: nenhum envio em andamento).
     static long busySince;
     /// Vigia: se um envio passar de 6 segundos, a conexão USB travou. O programa fecha, e o CleanCode abre outro.
@@ -245,6 +279,7 @@ static class Program
         int pi = Array.IndexOf(args, "--pipe");
         if (pi < 0 || pi + 1 >= args.Length) { stdout.WriteLine("{\"error\":\"uso: cc-lcd --probe | --pipe <nome> [--serve]\"}"); return 2; }
         StartWatchdog();
+        WatchSessionEnd();
         var name = args[pi + 1];
         // só letras, números e hífen no nome do canal
         foreach (var ch in name) if (!char.IsLetterOrDigit(ch) && ch != '-') return 2;
@@ -270,6 +305,14 @@ static class Program
             }
         }
         return Serve(name, 10000);
+    }
+
+    /// O canal com o app fechou: apaga a tela aos poucos (no fim de sessão, o apagamento do Windows já cuida disso).
+    static void EndFade(byte[] frame, bool fast)
+    {
+        if (ending) { faded.WaitOne(3000); Fast.Close(); return; }
+        lock (sendLock) { FadeOut(frame, frame.Length, fast); }
+        Fast.Close();
     }
 
     static int Serve(string name, int connectTimeout)
@@ -324,7 +367,21 @@ static class Program
                     if (frame.Length != len) frame = new byte[len];
                     ReadExact(pipe, frame, len);
                     var sw = Stopwatch.StartNew();
-                    bool ok = SendFrame(frame, len, fast);
+                    bool ok;
+                    lock (sendLock)
+                    {
+                        // fim de sessão: o apagamento cuida da tela; o quadro só é confirmado
+                        if (ending) ok = true;
+                        else
+                        {
+                            ok = SendFrame(frame, len, fast);
+                            if (ok)
+                            {
+                                if (lastFrame == null || lastFrame.Length != len) lastFrame = new byte[len];
+                                Buffer.BlockCopy(frame, 0, lastFrame, 0, len); lastLen = len; lastFast = fast;
+                            }
+                        }
+                    }
                     if (fast)
                     {
                         fastFails = ok ? 0 : fastFails + 1;
@@ -346,8 +403,8 @@ static class Program
             }
             // o CleanCode fechou, desligou o envio, caiu ou foi encerrado: apaga a tela aos poucos, em vez de deixar a última
             // imagem parada
-            catch (EndOfStreamException) { FadeOut(frame, frame.Length, fast); Fast.Close(); return 0; }
-            catch (IOException) { FadeOut(frame, frame.Length, fast); Fast.Close(); return 0; }
+            catch (EndOfStreamException) { EndFade(frame, fast); return 0; }
+            catch (IOException) { EndFade(frame, fast); return 0; }
         }
     }
 }

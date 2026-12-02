@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { Wrench, Globe, Gamepad2, PanelTop, Download, Sparkles, X, CircuitBoard } from 'lucide-react';
 import { cc } from '../lib/api';
-import { CHANGELOG, Release } from '../lib/changelog';
+import { CHANGELOG, Release, releasedFor } from '../lib/changelog';
 import { t as tr } from '../lib/i18n';
 
 const ICON = { wrench: Wrench, globe: Globe, gamepad: Gamepad2, panel: PanelTop, download: Download, sparkles: Sparkles, chip: CircuitBoard };
@@ -14,7 +14,8 @@ export default function WhatsNew() {
     cc.whatsNew().then((r) => {
       if (!r.show) return;
       // tudo o que mudou desde a versão anterior instalada (ou só a atual, se não souber)
-      const list = CHANGELOG.filter((c) => !newer(c.version, r.version) && (!r.previous || newer(c.version, r.previous)));
+      // as versões que saíram só para o outro sistema ficam de fora
+      const list = CHANGELOG.filter((c) => releasedFor(c, cc.platform) && !newer(c.version, r.version) && (!r.previous || newer(c.version, r.previous)));
       if (list.length) setRel(list); else cc.whatsNewSeen();
     }).catch(() => null);
   }, []);

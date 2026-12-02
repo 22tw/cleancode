@@ -38,7 +38,9 @@ try {
   const src = fs.readFileSync(path.join(root, 'src', 'lib', 'changelog.ts'), 'utf8');
   const js = transformSync(src, { loader: 'ts', format: 'cjs' }).code;
   const mod = { exports: {} }; new Function('module', 'exports', js)(mod, mod.exports);
-  const notes = (mod.exports.CHANGELOG || []).slice(0, 8);
+  // só as versões que saíram para este sistema (uma versão só do Mac não aparece no popup do Windows, e o contrário)
+  const mine = (n) => !n.platforms || n.platforms.includes(target === 'mac' ? 'mac' : 'win');
+  const notes = (mod.exports.CHANGELOG || []).filter(mine).slice(0, 8);
   if (notes.length) lines.push(`notes: ${Buffer.from(JSON.stringify(notes), 'utf8').toString('base64')}`);
   // versões traduzidas das novidades (o app usa a do próprio idioma; versões antigas ignoram estas chaves)
   for (const lang of ['en', 'es']) {

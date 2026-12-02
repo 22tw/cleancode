@@ -1,9 +1,21 @@
 // Novidades de cada versão, mostradas uma vez na primeira abertura depois de atualizar.
 // (as notas técnicas completas ficam em release-notes/<versão>.md e vão para o Release do GitHub)
 export interface ChangeGroup { title: string; icon: 'wrench' | 'globe' | 'gamepad' | 'panel' | 'download' | 'sparkles' | 'chip'; items: string[] }
-export interface Release { version: string; date: string; headline: string; groups: ChangeGroup[] }
+/** platforms: sistemas que receberam a versão. Sem o campo, a versão saiu para o Windows e para o Mac. Uma versão só de um
+ *  sistema não aparece nas novidades do outro (a numeração é uma só, e o outro sistema pula esse número). */
+export interface Release { version: string; date: string; headline: string; groups: ChangeGroup[]; platforms?: ('win' | 'mac')[] }
+/** A versão saiu para este sistema? ('win32' ou 'darwin', como o process.platform) */
+export const releasedFor = (r: Release, platform: string) => !r.platforms || r.platforms.includes(platform === 'darwin' ? 'mac' : 'win');
 
 export const CHANGELOG: Release[] = [
+  {
+    version: '1.4.60', date: '2026-12-02', headline: 'Otimizações internas', platforms: ['win'],
+    groups: [
+      { title: 'Otimizações internas', icon: 'wrench', items: [
+        'Esta versão traz otimizações internas. Nada muda no jeito de usar o CleanCode.',
+      ] },
+    ],
+  },
   {
     version: '1.4.59', date: '2026-12-02', headline: 'Otimizações internas',
     groups: [

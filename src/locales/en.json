@@ -4345,5 +4345,6 @@
  "Desliga o visor da bomba. A imagem apaga aos poucos, e o envio continua ligado.": "Turns off the pump display. The image fades out slowly, and sending stays on.",
  "Liga o visor da bomba. A imagem acende aos poucos.": "Turns on the pump display. The image fades in slowly.",
  "O envio para a bomba está desligado. Para ver o efeito, clique em Enviar para a bomba.": "Sending to the pump is off. To see the effect, click Send to the pump.",
- "A bomba está recusando as imagens. O motivo informado foi: {0}. Clique em Reiniciar a tela para tentar de novo.": "The pump is refusing the images. The reported reason was: {0}. Click Restart the screen to try again."
+ "A bomba está recusando as imagens. O motivo informado foi: {0}. Clique em Reiniciar a tela para tentar de novo.": "The pump is refusing the images. The reported reason was: {0}. Click Restart the screen to try again.",
+ "Outra cópia do CleanCode está usando a tela da bomba, por exemplo a versão de teste. Feche essa cópia, e esta volta a enviar sozinha em alguns segundos.": "Another copy of CleanCode is using the pump screen, for example the test version. Close that copy, and this one starts sending again on its own in a few seconds."
 }

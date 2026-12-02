@@ -153,6 +153,7 @@ async function probe(force = false) {
 
 // ---------- canal com o helper ----------
 let server: net.Server | null = null;
+let pipeBusy = false;
 let sock: net.Socket | null = null;
 let child: ChildProcess | null = null;
 let link: LcdStatus['link'] = 'off';
@@ -341,7 +342,10 @@ function startServer() {
     };
     s.on('close', gone); s.on('error', gone);
   });
-  server.on('error', () => { server = null; link = 'error'; });
+  // canal ocupado: outra cópia do CleanCode (por exemplo, a versão de teste) já fala com a bomba. A cada 8 segundos,
+  // o app tenta de novo (ver o temporizador em setupLcd) e volta a enviar sozinho quando a outra cópia fechar.
+  server.on('error', (e: NodeJS.ErrnoException) => { server = null; link = 'error'; pipeBusy = e?.code === 'EADDRINUSE'; });
+  server.on('listening', () => { pipeBusy = false; });
   server.listen('\\\\.\\pipe\\' + PIPE);
 }
 let kickTimer: ReturnType<typeof setTimeout> | null = null;
@@ -543,7 +547,8 @@ async function status(): Promise<LcdStatus> {
   if (link === 'live') holder = '';
   return {
     platform: process.platform === 'win32', helper: !!helperPath(), enabled, admin: isAdmin(),
-    library: probed?.library, device: probed?.device, error: probed?.error,
+    library: probed?.library, device: probed?.device,
+    error: pipeBusy ? t("Outra cópia do CleanCode está usando a tela da bomba, por exemplo a versão de teste. Feche essa cópia, e esta volta a enviar sozinha em alguns segundos.") : probed?.error,
     link: enabled ? link : 'off', fps: recent.length / 3, frameMs, sent, failed, needsSetup, colorOrder, testing: Date.now() < testUntil,
     holder: holder || undefined, helperOutdated, screenOn, brightness, refuse: refuse || undefined,
   };
@@ -792,12 +797,14 @@ export function setupLcd(opts: { url: (hash: string) => { url?: string; file?: s
     powerOff('quit').finally(finishQuit);
     setTimeout(finishQuit, 7000);
   });
-  // ligado da última vez: volta a enviar quando o app abre
-  if (enabled) setTimeout(() => { apply().catch(() => {}); }, 4000);
+  // ligado da última vez: volta a enviar logo que o app abre (antes, o app esperava 4 segundos, e a tela demorava
+  // para acender depois de entrar no Windows). O programa da tela já foi aberto pela tarefa no login e espera o canal.
+  if (enabled) setTimeout(() => { apply().catch(() => {}); }, 300);
   // a cada 8 segundos, mesmo com o editor fechado: sem programa da tela conectado, abre outro; com um quadro sem
   // confirmação há mais de 9 segundos, o programa da tela travou, e o CleanCode encerra esse programa e abre outro
   setInterval(() => {
-    if (process.platform !== 'win32' || !enabled || shuttingDown || !server) return;
+    if (process.platform !== 'win32' || !enabled || shuttingDown) return;
+    if (!server) { startServer(); return; }
     if (sock && waitingAck && Date.now() - sentAt > 9000) { killHelpers().then(() => scheduleKick(1000)).catch(() => {}); return; }
     if (!sock) kick().catch(() => {});
   }, 8000);

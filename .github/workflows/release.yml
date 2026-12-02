@@ -2,8 +2,12 @@
 # Uso: crie uma tag "vX.Y.Z" (ex.: git tag v1.3.3 && git push --tags).
 #
 # Os builds de Windows e macOS rodam em paralelo e guardam os arquivos como artefatos.
-# O job "publish" só roda quando os dois terminam: cria o Release com todos os downloads de uma vez
+# O job "publish" só roda quando os builds terminam: cria o Release com todos os downloads de uma vez
 # (notas de release-notes/<versão>.md) e publica os feeds do atualizador em feed/ no main.
+#
+# Versão de um sistema só: a primeira linha de release-notes/<versão>.md pode ser <!-- plataformas: windows -->,
+# <!-- plataformas: mac --> ou <!-- plataformas: windows, mac -->. Sem essa linha, saem os dois. O sistema que fica de
+# fora não é gerado, e o feed dele continua na versão anterior (a numeração é uma só; esse sistema pula o número).
 # (o Electron 45 não é mais publicado para Windows 32 bits, por isso não há build x86)
 #
 # O antigo marquessrafa/cleancode-releases foi renomeado para este repositório; o GitHub
@@ -27,7 +31,33 @@ env:
   CLEANCODE_UPDATE_SOURCE: https://raw.githubusercontent.com/${{ github.repository }}/main/feed
 
 jobs:
+  # quais sistemas esta versão recebe (ver o comentário no topo)
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      win: ${{ steps.p.outputs.win }}
+      mac: ${{ steps.p.outputs.mac }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: release-notes
+      - id: p
+        shell: bash
+        run: |
+          V="${{ github.event.inputs.version }}"
+          if [ -z "$V" ]; then V="${GITHUB_REF_NAME#v}"; fi
+          LINE=$(head -n 1 "release-notes/$V.md" 2>/dev/null | tr 'A-Z' 'a-z')
+          if echo "$LINE" | grep -q 'plataformas:'; then
+            if echo "$LINE" | grep -q 'windows'; then echo "win=true" >> "$GITHUB_OUTPUT"; else echo "win=false" >> "$GITHUB_OUTPUT"; fi
+            if echo "$LINE" | grep -q 'mac'; then echo "mac=true" >> "$GITHUB_OUTPUT"; else echo "mac=false" >> "$GITHUB_OUTPUT"; fi
+          else
+            echo "win=true" >> "$GITHUB_OUTPUT"; echo "mac=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "Plataformas: $LINE"
+
   windows:
+    needs: plan
+    if: needs.plan.outputs.win == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -72,6 +102,8 @@ jobs:
   # CleanCode (secrets MAC_CERT_P12 e MAC_CERT_PASSWORD). Com o mesmo certificado em toda versão, o
   # macOS mantém o Acesso Total ao Disco depois das atualizações (ver scripts/mac-sign.cjs).
   macos:
+    needs: plan
+    if: needs.plan.outputs.mac == 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -129,7 +161,9 @@ jobs:
 
   # publica tudo de uma vez quando os dois builds terminam
   publish:
-    needs: [windows, macos]
+    needs: [plan, windows, macos]
+    # roda quando cada build pedido terminou bem (um build pulado não impede a publicação)
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && (needs.windows.result == 'success' || needs.macos.result == 'success') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -147,7 +181,8 @@ jobs:
           path: dist-all
           merge-multiple: true
 
-      - name: Publicar o Release (Windows e macOS juntos)
+      # a linha das plataformas é um comentário: no Release ela não aparece
+      - name: Publicar o Release (os sistemas desta versão juntos)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.VERSION }}
@@ -162,6 +197,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           for f in latest.yml latest-mac.yml; do
+            # sistema que ficou de fora desta versão: o feed dele continua na versão anterior
+            if [ ! -f "dist-all/$f" ]; then echo "$f fica como está"; continue; fi
             CONTENT=$(base64 < "dist-all/$f" | tr -d '\n\r')
             SHA=$(gh api "repos/${{ github.repository }}/contents/feed/$f?ref=main" --jq .sha 2>/dev/null || true)
             if [ -n "$SHA" ]; then
