@@ -56,7 +56,9 @@ export interface FanTune { up?: number; down?: number; hyst?: number; resp?: num
 /** useCalib: usar a calibração do teste (false desliga; sem o campo, vale ligada) */
 export interface FanConfig { mode: 'auto' | 'fixed' | 'curve'; value?: number; source?: string; points?: [number, number][]; label?: string; pump?: boolean; calib?: FanCalib; tune?: FanTune; useCalib?: boolean;
   /** quantas fans estão ligadas nesta saída (hub ou cabo em Y) e a corrente da etiqueta de cada uma, em ampères (para estimar o consumo) */
-  count?: number; amps?: number }
+  count?: number; amps?: number;
+  /** Zero RPM da curva: abaixo de zeroUntil (°C), a fan fica parada (0%). Acima, ela segue a curva. */
+  zeroRpm?: boolean; zeroUntil?: number }
 export interface FanControlInfo { id: string; name: string; hw: string; kind: 'board' | 'gpu' | 'cooler' | 'other'; pct?: number; rpm?: number; locked?: boolean; status?: { mode: 'fixed' | 'curve' | 'emergency'; pct: number | null; read?: number | null; error: string | null } }
 export interface FanTempSource { id: string; name: string; hw: string; kind: string; value: number }
 /** Outro programa que briga pelas ventoinhas (ver electron/platform/win32/fanRivals.ts). */

@@ -32,17 +32,18 @@ export function previewState(cfg: Record<string, FanConfig>): FanState {
     const c = cfg[f.id];
     let pct = f.auto, status: FanControlInfo['status'];
     const floor = (p: number) => (c?.pump ? Math.max(60, p) : p);
-        if (f.kind === 'gpu') { /* placa AMD recente: só leitura, como no app de verdade */ }
-    else if (tests.has(f.id)) { pct = floor(tests.get(f.id)!); status = { mode: 'fixed', pct, read: pct, error: null }; }
+    // a placa AMD simulada aceita o controle, como no app de verdade desde o controle pelo ADLX
+    if (tests.has(f.id)) { pct = floor(tests.get(f.id)!); status = { mode: 'fixed', pct, read: pct, error: null }; }
     else if (c?.mode === 'fixed' && typeof c.value === 'number') { pct = floor(c.value); status = { mode: 'fixed', pct, read: pct, error: null }; }
     else if (c?.mode === 'curve' && c.points?.length) {
       const t = temps.find((x) => x.id === c.source);
-      if (t) { pct = floor(Math.round(interp(c.points, t.value))); status = { mode: 'curve', pct, read: pct, error: null }; }
+      // Zero RPM da curva: abaixo da barreira, a fan simulada para
+      if (t) { pct = c.zeroRpm && typeof c.zeroUntil === 'number' && t.value <= c.zeroUntil ? 0 : floor(Math.round(interp(c.points, t.value))); status = { mode: 'curve', pct, read: pct, error: null }; }
       else status = { mode: 'curve', pct: null, error: 'nosource' };
     }
     // a Fan #5 simulada não segue o controle, como o CHA_FAN4 de um PC real: o RPM fica parado e a tela mostra a recusa
     if (f.name === 'Fan #5' && status && !status.error && Math.abs((status.pct ?? f.auto) - f.auto) >= 25) { status = { ...status, pct: null, error: 'norpm' }; pct = f.auto; }
-    return { id: f.id, name: f.name, hw: f.hw, kind: f.kind, pct, rpm: Math.round((f.max * pct) / 100), status, locked: f.kind === 'gpu' || undefined };
+    return { id: f.id, name: f.name, hw: f.hw, kind: f.kind, pct, rpm: Math.round((f.max * pct) / 100), status };
   });
   // exemplos da faixa de outros programas, para ver como ela fica
   const rivals = [{ id: 'asus', name: 'Armoury Crate (ASUS)', kind: 'board' as const, canTakeOver: true }, { id: 'lianli', name: 'L-Connect (Lian Li)', kind: 'usb' as const, canTakeOver: false }];

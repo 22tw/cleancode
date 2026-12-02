@@ -4200,5 +4200,18 @@
  "Liga o visor da bomba. A imagem acende aos poucos.": "Enciende la pantalla de la bomba. La imagen se enciende poco a poco.",
  "O envio para a bomba está desligado. Para ver o efeito, clique em Enviar para a bomba.": "El envío a la bomba está apagado. Para ver el efecto, haz clic en Enviar a la bomba.",
  "A bomba está recusando as imagens. O motivo informado foi: {0}. Clique em Reiniciar a tela para tentar de novo.": "La bomba está rechazando las imágenes. El motivo informado fue: {0}. Haz clic en Reiniciar la pantalla para intentarlo de nuevo.",
- "Outra cópia do CleanCode está usando a tela da bomba, por exemplo a versão de teste. Feche essa cópia, e esta volta a enviar sozinha em alguns segundos.": "Otra copia de CleanCode está usando la pantalla de la bomba, por ejemplo la versión de prueba. Cierra esa copia, y esta vuelve a enviar sola en unos segundos."
+ "Outra cópia do CleanCode está usando a tela da bomba, por exemplo a versão de teste. Feche essa cópia, e esta volta a enviar sozinha em alguns segundos.": "Otra copia de CleanCode está usando la pantalla de la bomba, por ejemplo la versión de prueba. Cierra esa copia, y esta vuelve a enviar sola en unos segundos.",
+ "Em 0%, o CleanCode liga o Zero RPM do driver da AMD. A fan para enquanto a placa está abaixo do limite de temperatura que a própria placa define. Acima desse limite, a fan gira na velocidade mínima, e o CleanCode não consegue mudar esse limite.": "Al 0%, CleanCode activa el Zero RPM del controlador de AMD. El ventilador se detiene mientras la tarjeta está por debajo del límite de temperatura que define la propia tarjeta. Por encima de ese límite, el ventilador gira a la velocidad mínima, y CleanCode no puede cambiar ese límite.",
+ "Ajuste fino dos pontos": "Ajuste fino de los puntos",
+ "Com o Zero RPM ligado, a fan fica parada abaixo da barreira do gráfico. Arraste a barreira para escolher a temperatura.": "Con el Zero RPM activado, el ventilador queda detenido por debajo de la barrera del gráfico. Arrastra la barrera para elegir la temperatura.",
+ "Zero RPM até {0} °C": "Zero RPM hasta {0} °C",
+ "Zero RPM desligado": "Zero RPM apagado",
+ "Zero RPM": "Zero RPM",
+ "Velocidade (%)": "Velocidad (%)",
+ "Temperatura (°C)": "Temperatura (°C)",
+ "A curva das fans ganhou o Zero RPM e o ajuste fino dos pontos": "La curva de los ventiladores ganó el Zero RPM y el ajuste fino de los puntos",
+ "A curva das fans ganhou o Zero RPM. Ligado, ele mostra uma barreira no gráfico, e abaixo da temperatura dela a fan fica parada. Para escolher a temperatura, arraste a barreira.": "La curva de los ventiladores ganó el Zero RPM. Activado, muestra una barrera en el gráfico, y por debajo de su temperatura el ventilador queda detenido. Para elegir la temperatura, arrastra la barrera.",
+ "Abaixo do gráfico da curva, o Ajuste fino dos pontos mostra a velocidade e a temperatura de cada ponto em números. Para abrir ou fechar esse ajuste, clique no título dele.": "Debajo del gráfico de la curva, el ajuste fino de los puntos muestra la velocidad y la temperatura de cada punto en números. Para abrirlo o cerrarlo, haz clic en su título.",
+ "Na placa de vídeo AMD, o 0% agora deixa a fan na velocidade mínima. Antes, acima do limite de temperatura da placa, a fan girava na velocidade da curva do AMD Software, mesmo com o CleanCode pedindo 0%.": "En las tarjetas gráficas AMD, el 0% ahora deja el ventilador a la velocidad mínima. Antes, por encima del límite de temperatura de la tarjeta, el ventilador giraba a la velocidad de la curva de AMD Software, aunque CleanCode pidiera 0%.",
+ "A prévia com fans simuladas agora deixa controlar a fan da placa de vídeo, como no app de verdade.": "La vista previa con ventiladores simulados ahora permite controlar el ventilador de la tarjeta gráfica, como en la app real."
 }

@@ -31,6 +31,20 @@ export const PUMP_MIN = 60;
 // ventoinha da placa de vídeo fica só para leitura, com o selo "em breve".
 let adlxOk = false;
 const gpuLocked = (id: string) => id.startsWith('/gpu-') && !(adlxOk && id.startsWith('/gpu-amd/'));
+/** Velocidade da curva na temperatura t (entre dois pontos, em linha reta; fora deles, o ponto da ponta). */
+function interpAt(pts: [number, number][], t: number) {
+  if (t <= pts[0][0]) return pts[0][1];
+  for (let i = 1; i < pts.length; i++) if (t <= pts[i][0]) { const [t0, p0] = pts[i - 1], [t1, p1] = pts[i]; return p0 + ((p1 - p0) * (t - t0)) / Math.max(0.001, t1 - t0); }
+  return pts[pts.length - 1][1];
+}
+/** Pontos que o programa dos sensores recebe. Com o Zero RPM da curva ligado, a fan fica em 0% até zeroUntil e, um grau
+ *  acima, já pula para a velocidade da curva (sem rampa entre o parado e o girando). */
+function curvePoints(c: FanConfig): [number, number][] {
+  const pts = [...(c.points || [])].sort((a, b) => a[0] - b[0]) as [number, number][];
+  if (!c.zeroRpm || typeof c.zeroUntil !== 'number' || !pts.length) return pts;
+  const z = Math.round(c.zeroUntil);
+  return [[z, 0], [z + 1, Math.max(1, interpAt(pts, z + 1))], ...pts.filter(([t]) => t > z + 1)];
+}
 function lines(until: number): string {
   const out = [`until\t${until}`];
   if (!until) return out.join('\n') + '\n';
@@ -52,7 +66,8 @@ function lines(until: number): string {
   for (const [id, c] of Object.entries(config)) {
     if (tests.has(id) || !c || c.mode === 'auto' || gpuLocked(id)) continue;
     if (c.mode === 'fixed' && typeof c.value === 'number') out.push(`fixed\t${id}\t${num(floor(id, c.value))}${extras(c)}`);
-    else if (c.mode === 'curve' && c.source && c.points?.length) out.push(`curve\t${id}\t${c.source}\t${c.points.map(([t, p]) => `${num(t)}:${num(floor(id, p))}`).join(',')}${extras(c)}`);
+    // com o Zero RPM da curva, o 0% continua 0% (só a bomba do water cooler nunca fica abaixo do mínimo dela)
+    else if (c.mode === 'curve' && c.source && c.points?.length) out.push(`curve\t${id}\t${c.source}\t${curvePoints(c).map(([t, p]) => `${num(t)}:${num(p > 0 || c.pump ? floor(id, p) : 0)}`).join(',')}${extras(c)}`);
   }
   return out.join('\n') + '\n';
 }

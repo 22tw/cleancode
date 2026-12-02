@@ -478,14 +478,15 @@ static class Program
             int lo = g.Speed.Min, hi = g.Speed.Max > lo ? g.Speed.Max : 100, step = g.Speed.Step > 0 ? g.Speed.Step : 1;
             int speed = (int)Math.Round(Math.Max(lo, Math.Min(hi, pct)) / step) * step;
             speed = Math.Max(lo, Math.Min(hi, speed));
-            // 0% pedido (na velocidade fixa ou num ponto da curva) quer dizer Zero RPM, do mesmo jeito que no modo automático:
-            // a curva original da placa volta e o Zero RPM fica ligado. Assim o driver para a ventoinha enquanto a placa está
-            // fria e só volta a girar quando ela esquenta. (Com a curva toda no mínimo, o driver ligava a ventoinha com a placa
-            // ainda morna.) Acima de 0%, o Zero RPM fica desligado, para a ventoinha girar na velocidade pedida.
+            // 0% pedido (na velocidade fixa ou num ponto da curva) quer dizer Zero RPM: o Zero RPM do driver fica ligado e todos
+            // os pontos da curva ficam na velocidade mínima da placa. O driver para a ventoinha abaixo do limite de temperatura
+            // que a própria placa define, e o CleanCode não consegue mudar esse limite. Acima dele, a ventoinha gira na
+            // velocidade mínima. Antes, o 0% devolvia a curva que estava no AMD Software, e acima do limite a ventoinha girava
+            // na velocidade dessa curva (por exemplo, 35%), mesmo com a curva do CleanCode pedindo 0%.
+            // Acima de 0%, o Zero RPM fica desligado, para a ventoinha girar na velocidade pedida.
             if (pct < 0.5f && g.HasZeroRpm)
             {
-                var orig = g.Original;
-                var err0 = WriteStates(g.Fan, (i, s) => i < orig.Count ? orig[i] : s);
+                var err0 = WriteStates(g.Fan, (i, s) => new[] { lo, s[1] });
                 Fn<FnSetBool>(g.Fan, Fan_SetZeroRPM)(g.Fan, 1);
                 return err0;
             }

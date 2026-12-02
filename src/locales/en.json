@@ -4346,5 +4346,18 @@
  "Liga o visor da bomba. A imagem acende aos poucos.": "Turns on the pump display. The image fades in slowly.",
  "O envio para a bomba está desligado. Para ver o efeito, clique em Enviar para a bomba.": "Sending to the pump is off. To see the effect, click Send to the pump.",
  "A bomba está recusando as imagens. O motivo informado foi: {0}. Clique em Reiniciar a tela para tentar de novo.": "The pump is refusing the images. The reported reason was: {0}. Click Restart the screen to try again.",
- "Outra cópia do CleanCode está usando a tela da bomba, por exemplo a versão de teste. Feche essa cópia, e esta volta a enviar sozinha em alguns segundos.": "Another copy of CleanCode is using the pump screen, for example the test version. Close that copy, and this one starts sending again on its own in a few seconds."
+ "Outra cópia do CleanCode está usando a tela da bomba, por exemplo a versão de teste. Feche essa cópia, e esta volta a enviar sozinha em alguns segundos.": "Another copy of CleanCode is using the pump screen, for example the test version. Close that copy, and this one starts sending again on its own in a few seconds.",
+ "Em 0%, o CleanCode liga o Zero RPM do driver da AMD. A fan para enquanto a placa está abaixo do limite de temperatura que a própria placa define. Acima desse limite, a fan gira na velocidade mínima, e o CleanCode não consegue mudar esse limite.": "At 0%, CleanCode turns on the AMD driver's Zero RPM. The fan stops while the card is below the temperature limit that the card itself sets. Above that limit, the fan spins at its minimum speed, and CleanCode cannot change that limit.",
+ "Ajuste fino dos pontos": "Fine-tune the points",
+ "Com o Zero RPM ligado, a fan fica parada abaixo da barreira do gráfico. Arraste a barreira para escolher a temperatura.": "With Zero RPM on, the fan stays stopped below the line on the chart. Drag the line to choose the temperature.",
+ "Zero RPM até {0} °C": "Zero RPM up to {0} °C",
+ "Zero RPM desligado": "Zero RPM off",
+ "Zero RPM": "Zero RPM",
+ "Velocidade (%)": "Speed (%)",
+ "Temperatura (°C)": "Temperature (°C)",
+ "A curva das fans ganhou o Zero RPM e o ajuste fino dos pontos": "The fan curve now has Zero RPM and point fine-tuning",
+ "A curva das fans ganhou o Zero RPM. Ligado, ele mostra uma barreira no gráfico, e abaixo da temperatura dela a fan fica parada. Para escolher a temperatura, arraste a barreira.": "The fan curve now has Zero RPM. When it is on, it shows a line on the chart, and below that line's temperature the fan stays stopped. To choose the temperature, drag the line.",
+ "Abaixo do gráfico da curva, o Ajuste fino dos pontos mostra a velocidade e a temperatura de cada ponto em números. Para abrir ou fechar esse ajuste, clique no título dele.": "Below the curve chart, the point fine-tuning shows the speed and the temperature of each point as numbers. To open or close it, click its title.",
+ "Na placa de vídeo AMD, o 0% agora deixa a fan na velocidade mínima. Antes, acima do limite de temperatura da placa, a fan girava na velocidade da curva do AMD Software, mesmo com o CleanCode pedindo 0%.": "On AMD graphics cards, 0% now keeps the fan at its minimum speed. Before, above the card's temperature limit, the fan spun at the speed of the AMD Software curve, even with CleanCode asking for 0%.",
+ "A prévia com fans simuladas agora deixa controlar a fan da placa de vídeo, como no app de verdade.": "The preview with simulated fans now lets you control the graphics card fan, like the real app."
 }

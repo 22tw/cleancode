@@ -84,6 +84,31 @@ O app funciona em português do Brasil, inglês e espanhol.
 - As notas de versão (`release-notes/<versão>.md`) seguem o mesmo estilo. Explique primeiro o que
   mudou para quem usa o app. Depois, se for útil, explique como a mudança funciona por dentro.
 
+### 4.1. Uma versão para cada sistema
+
+Cada versão sai só para os sistemas que mudaram. A numeração é uma só e sempre sobe. Por isso, o
+sistema que não recebe uma versão pula aquele número. Por exemplo: a 1.4.2 sai só para o Windows, a
+1.4.3 sai só para o Mac, e a 1.4.4 sai para os dois. Nesse caso, o Windows passa da 1.4.2 direto para
+a 1.4.4, e o atualizador aceita esse salto porque só confere se existe uma versão maior.
+
+1. **Escolha os sistemas pelos arquivos mudados.** Mudanças em `electron/platform/win32`,
+   `native/windows` e na tela da bomba (`src/lcd`, `electron/lcd.ts` e `src/pages/PumpScreen.tsx`)
+   são só do Windows. Mudanças em `electron/platform/darwin`, `native/macos` e nos scripts de
+   assinatura do Mac são só do Mac. Num arquivo comum aos dois, leia a mudança: se ela cair só num
+   trecho de um sistema (por exemplo, dentro de `isMac`), a versão sai só para esse sistema. Na
+   dúvida, publique para os dois.
+2. **Marque a versão nas notas.** A primeira linha de `release-notes/<versão>.md` diz os sistemas:
+   `<!-- plataformas: windows -->`, `<!-- plataformas: mac -->` ou `<!-- plataformas: windows, mac -->`.
+   Sem essa linha, a versão sai para os dois. O fluxo `.github/workflows/release.yml` lê essa linha,
+   gera só os sistemas pedidos e deixa o atualizador do outro sistema na versão anterior.
+3. **Marque a versão no changelog.** Numa versão de um sistema só, coloque `platforms: ['win']` ou
+   `platforms: ['mac']` no item de `src/lib/changelog.ts`. Assim, a versão não aparece na janela de
+   novidades nem no popup de atualização do outro sistema.
+4. **Diga onde baixar o outro sistema.** Os botões de download do README levam ao Release mais
+   recente. Por isso, as notas de uma versão de um sistema só dizem qual é a versão mais recente do
+   outro sistema e trazem o link do Release dela.
+5. **Avise na conversa** para quais sistemas a versão saiu.
+
 ## 5. Respostas na conversa
 
 Estas regras valem para as respostas que o agente dá na conversa com o dono do projeto.

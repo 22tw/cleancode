@@ -528,6 +528,12 @@ function Editor({ fan, cfg, temps, onChange, live }: { fan: FanControlInfo; cfg?
   const source = cfg?.source && temps.some((t) => t.id === cfg.source) ? cfg.source : defaultSource(fan, temps);
   const points: Points = (cfg?.points?.length ? cfg.points : PRESETS[1].points).map(([t, p]) => [t, Math.max(floor, p)]) as Points;
   const temp = temps.find((t) => t.id === source)?.value;
+  // Zero RPM da curva: abaixo da barreira, a fan fica parada
+  const zeroOn = !!cfg?.zeroRpm && !pump;
+  const zeroAt = Math.round(cfg?.zeroUntil ?? 45);
+  const want = (t: number) => (zeroOn && t <= zeroAt ? 0 : Math.max(floor, interp(points, t)));
+  const [fine, setFine] = useState(() => localStorage.getItem('cc.fans.fine') === '1');
+  const toggleFine = () => setFine((v) => { localStorage.setItem('cc.fans.fine', v ? '0' : '1'); return !v; });
   const s = fanStatus(fan, mode);
   const value = Math.max(floor, cfg?.value ?? Math.round(fan.pct ?? 50));
   const gpuCard = useGpuCard(fan.kind === 'gpu' ? fan.hw : undefined);
@@ -620,7 +626,7 @@ function Editor({ fan, cfg, temps, onChange, live }: { fan: FanControlInfo; cfg?
         {!locked && (fan.status?.error === 'norpm' || fan.status?.error === 'refused') && <div className="mt-2"><FanHelp compact /></div>}
         {pump && <div className="mt-1 text-[12px] text-muted">{tr("Como bomba do water cooler, esta saída nunca fica abaixo de {0}%.", PUMP_MIN)}</div>}
         {/* placa AMD: o 0% liga o Zero RPM do driver */}
-        {fan.id.startsWith("/gpu-amd/") && mode !== "auto" && <div className="mt-1 text-[12px] text-muted">{tr("Em 0%, a fan para enquanto a placa está fria e volta a girar quando ela esquenta (Zero RPM).")}</div>}
+        {fan.id.startsWith("/gpu-amd/") && mode !== "auto" && <div className="mt-1 text-[12px] text-muted">{tr("Em 0%, o CleanCode liga o Zero RPM do driver da AMD. A fan para enquanto a placa está abaixo do limite de temperatura que a própria placa define. Acima desse limite, a fan gira na velocidade mínima, e o CleanCode não consegue mudar esse limite.")}</div>}
 
         {mode === 'fixed' && (
           <div className="mt-4">
@@ -640,15 +646,33 @@ function Editor({ fan, cfg, temps, onChange, live }: { fan: FanControlInfo; cfg?
               <span className="text-[12.5px] text-muted">{tr("Temperatura que guia a curva")}</span>
               <Select className="min-w-[260px] flex-1" value={source || ''} onChange={(v) => onChange({ source: v })} options={temps.map((t) => ({ value: t.id, label: `${t.name}, ${t.hw}: ${fmt(t.value)} °C` }))} />
             </div>
-            <CurveEditor points={points} temp={temp} floor={floor} onChange={(pts) => onChange({ points: pts, source })} />
+            <CurveEditor points={points} temp={temp} floor={floor} onChange={(pts) => onChange({ points: pts, source })}
+              zero={zeroOn ? zeroAt : null} onZero={(t) => onChange({ zeroUntil: t })} />
+            {/* ajuste fino: cada ponto da curva com a velocidade e a temperatura em números, como no AMD Software */}
+            <div className="rounded-xl border border-[var(--line)]">
+              <button type="button" onClick={toggleFine} className="flex w-full items-center justify-center gap-1.5 py-2 text-[12px] font-medium text-muted hover:text-[var(--fg)]">
+                <ChevronDown size={14} className={cx('transition-transform', fine && 'rotate-180')} />{tr("Ajuste fino dos pontos")}
+              </button>
+              {fine && <FineTune points={points} floor={floor} onChange={(pts) => onChange({ points: pts, source })} />}
+            </div>
             {/* embaixo do gráfico: os modelos, a leitura de agora e a dica */}
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="mr-1 text-[12px] text-muted">{tr("Começar de um modelo")}</span>
                 {PRESETS.map((p) => <button key={p.id} onClick={() => onChange({ points: p.points.map(([t, v]) => [t, Math.max(floor, v)]) as Points, source })} className="rounded-lg border border-[var(--line)] px-2.5 py-1.5 text-[12px] font-medium hover:border-[var(--accent)] hover:text-[var(--accent)]">{p.label}</button>)}
               </div>
+              {!pump && (
+                <button type="button" role="switch" aria-checked={zeroOn} onClick={() => onChange(zeroOn ? { zeroRpm: false } : { zeroRpm: true, zeroUntil: zeroAt })}
+                  title={tr("Com o Zero RPM ligado, a fan fica parada abaixo da barreira do gráfico. Arraste a barreira para escolher a temperatura.")}
+                  className="flex items-center gap-2 rounded-lg border border-[var(--line)] px-2.5 py-1.5 text-[12px] font-medium hover:border-[var(--accent)]">
+                  <span className={cx('relative h-4 w-7 rounded-full transition', zeroOn ? 'bg-[var(--accent)]' : 'bg-[var(--surface-2)] ring-1 ring-[var(--line)]')}>
+                    <span className={cx('absolute top-0.5 h-3 w-3 rounded-full bg-white shadow transition-all', zeroOn ? 'left-[14px]' : 'left-0.5')} />
+                  </span>
+                  {zeroOn ? tr("Zero RPM até {0} °C", zeroAt) : tr("Zero RPM desligado")}
+                </button>
+              )}
               <div className="rounded-lg bg-[var(--surface-2)] px-2.5 py-1.5 text-[12px] text-muted">
-                {temp !== undefined ? tr("Agora: {0} °C. A curva pede {1}%.", fmt(temp), fmt(Math.max(floor, interp(points, temp)))) : tr("A temperatura escolhida está sem leitura agora.")}
+                {temp !== undefined ? tr("Agora: {0} °C. A curva pede {1}%.", fmt(temp), fmt(want(temp))) : tr("A temperatura escolhida está sem leitura agora.")}
               </div>
             </div>
             <div className="text-[11.5px] text-muted">{tr("Arraste os pontos. Clique duas vezes para criar um ponto e use o botão direito para apagar.")}</div>
@@ -706,7 +730,7 @@ function GradientSlider({ value, min, onChange }: { value: number; min: number; 
 // O gráfico mede o espaço disponível e se desenha nesse tamanho, em pixels de verdade. Assim, ele ocupa o bloco inteiro,
 // ao lado da coluna dos ajustes finos, e os pontos e os textos ficam sempre no mesmo tamanho, sem esticar.
 const PL = 36, PR = 20, PT = 18, PB = 26;
-function CurveEditor({ points, temp, floor, onChange }: { points: Points; temp?: number; floor: number; onChange: (p: Points) => void }) {
+function CurveEditor({ points, temp, floor, onChange, zero = null, onZero }: { points: Points; temp?: number; floor: number; onChange: (p: Points) => void; zero?: number | null; onZero?: (t: number) => void }) {
   const gid = useId().replace(/:/g, '');
   const svg = useRef<SVGSVGElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -725,6 +749,10 @@ function CurveEditor({ points, temp, floor, onChange }: { points: Points; temp?:
   const setLocal = (f: (p: Points) => Points) => { localRef.current = f(localRef.current); setLocalState(localRef.current); };
   const drag = useRef<number | null>(null);
   const [hover, setHover] = useState<number | null>(null);
+  // barreira do Zero RPM: arrastada para os lados, de 1 em 1 grau
+  const zdrag = useRef(false);
+  const [zLocal, setZLocal] = useState<number | null>(zero);
+  useEffect(() => { if (!zdrag.current) setZLocal(zero); }, [zero]);
   useEffect(() => { if (drag.current === null) { localRef.current = points; setLocalState(points); } }, [points]);
   const toData = (e: { clientX: number; clientY: number }) => {
     const r = svg.current!.getBoundingClientRect();
@@ -732,13 +760,17 @@ function CurveEditor({ points, temp, floor, onChange }: { points: Points; temp?:
     return [T_MIN + ((x - PL) / (W - PL - PR)) * (T_MAX - T_MIN), (1 - (y - PT) / (H - PT - PB)) * 100];
   };
   const move = (e: React.PointerEvent) => {
+    if (zdrag.current && svg.current) { const [tx] = toData(e); setZLocal(Math.round(Math.max(T_MIN + 1, Math.min(85, tx)))); return; }
     const i = drag.current; if (i === null || !svg.current) return;
     const [tx, py] = toData(e); const cur = localRef.current;
     const lo = i > 0 ? cur[i - 1][0] + 1 : T_MIN, hi = i < cur.length - 1 ? cur[i + 1][0] - 1 : T_MAX;
     const t = Math.round(Math.max(lo, Math.min(hi, tx))), p = Math.round(Math.max(floor, Math.min(100, py)));
     setLocal((pts) => pts.map((q, k) => (k === i ? [t, p] : q)) as Points);
   };
-  const end = () => { if (drag.current !== null) { drag.current = null; onChange(localRef.current); } };
+  const end = () => {
+    if (zdrag.current) { zdrag.current = false; if (zLocal !== null) onZero?.(zLocal); }
+    if (drag.current !== null) { drag.current = null; onChange(localRef.current); }
+  };
   const add = (e: React.MouseEvent) => {
     if (!svg.current || localRef.current.length >= 8) return;
     const [tx, py] = toData(e); const t = Math.round(Math.max(T_MIN, Math.min(T_MAX, tx)));
@@ -775,10 +807,24 @@ function CurveEditor({ points, temp, floor, onChange }: { points: Points; temp?:
         {[20, 30, 40, 50, 60, 70, 80, 90, 100].map((t) => <text key={t} x={sx(t)} y={H - 8} textAnchor="middle" fontSize="10" fill="var(--faint)">{t}°</text>)}
         <path d={area} fill={`url(#${gid}-area)`} />
         <path d={line} fill="none" stroke={`url(#${gid}-line)`} strokeWidth={2.6} strokeLinejoin="round" />
+        {/* Zero RPM: à esquerda da barreira a fan fica parada. A faixa cobre a curva, e a linha cinza mostra o 0% */}
+        {zLocal !== null && (
+          <g>
+            <rect x={PL} y={PT} width={Math.max(0, sx(zLocal) - PL)} height={H - PT - PB} fill="var(--surface)" opacity=".78" />
+            <line x1={PL} x2={sx(zLocal)} y1={sy(0)} y2={sy(0)} stroke="var(--faint)" strokeWidth={2.6} />
+            <text x={(PL + sx(zLocal)) / 2} y={sy(50)} textAnchor="middle" fontSize="13" fontWeight={600} fill="var(--muted)">{tr("Zero RPM")}</text>
+            <line x1={sx(zLocal)} x2={sx(zLocal)} y1={PT} y2={H - PB} stroke="var(--muted)" strokeWidth={1.5} strokeDasharray="5 4" />
+            <g className="cursor-ew-resize" onPointerDown={(e) => { zdrag.current = true; try { (e.target as Element).setPointerCapture?.(e.pointerId); } catch { /* sem captura */ } }}>
+              <rect x={sx(zLocal) - 10} y={PT} width={20} height={H - PT - PB} fill="transparent" />
+              <rect x={sx(zLocal) - 17} y={PT - 2} width={34} height={17} rx={8.5} fill="var(--surface-2)" stroke="var(--line)" />
+              <text x={sx(zLocal)} y={PT + 10} textAnchor="middle" fontSize="10" fontWeight={600} fill="var(--fg)">{zLocal}°</text>
+            </g>
+          </g>
+        )}
         {now !== undefined && (
           <g>
             <line x1={sx(now)} x2={sx(now)} y1={PT} y2={H - PB} stroke="var(--fg)" strokeOpacity={0.45} strokeDasharray="3 3" />
-            <circle cx={sx(now)} cy={sy(Math.max(floor, interp(local, now)))} r={5} fill="var(--fg)" stroke="var(--surface)" strokeWidth={2} />
+            <circle cx={sx(now)} cy={sy(zLocal !== null && now <= zLocal ? 0 : Math.max(floor, interp(local, now)))} r={5} fill="var(--fg)" stroke="var(--surface)" strokeWidth={2} />
           </g>
         )}
         {local.map(([t, p], i) => (
@@ -803,6 +849,51 @@ function CurveEditor({ points, temp, floor, onChange }: { points: Points; temp?:
           localRef.current = next; setLocalState(next); onChange(next);
         }}>{tr("Adicionar ponto")}</Button>
         <Button size="sm" variant="ghost" icon={<Minus size={13} />} disabled={local.length <= 2} onClick={() => remove(hover ?? local.length - 2)}>{tr("Remover ponto")}</Button>
+      </div>
+    </div>
+  );
+}
+
+/** Um mostrador pequeno: um arco que enche conforme o valor (0 a 1), como os botões giratórios do AMD Software. */
+function Dial({ k }: { k: number }) {
+  const r = 13, c = 2 * Math.PI * r, a = 0.75;
+  return (
+    <svg width={34} height={34} viewBox="0 0 34 34" className="shrink-0">
+      <circle cx={17} cy={17} r={r} fill="none" stroke="var(--line)" strokeWidth={3} strokeDasharray={`${c * a} ${c}`} transform="rotate(135 17 17)" strokeLinecap="round" />
+      <circle cx={17} cy={17} r={r} fill="none" stroke="var(--accent)" strokeWidth={3} strokeDasharray={`${c * a * Math.max(0, Math.min(1, k))} ${c}`} transform="rotate(135 17 17)" strokeLinecap="round" />
+    </svg>
+  );
+}
+/** Ajuste fino: a velocidade e a temperatura de cada ponto da curva em números. Cada temperatura fica entre as dos
+ *  pontos vizinhos, para a curva continuar em ordem. */
+function FineTune({ points, floor, onChange }: { points: Points; floor: number; onChange: (p: Points) => void }) {
+  const set = (i: number, k: 0 | 1, v: number) => {
+    if (!isFinite(v)) return;
+    const lo = k === 1 ? (i > 0 ? points[i - 1][0] + 1 : T_MIN) : floor, hi = k === 1 ? (i < points.length - 1 ? points[i + 1][0] - 1 : T_MAX) : 100;
+    const next = points.map((p, j) => (j === i ? (k === 0 ? [p[0], Math.round(Math.max(lo, Math.min(hi, v)))] : [Math.round(Math.max(lo, Math.min(hi, v))), p[1]]) : p)) as Points;
+    onChange(next);
+  };
+  const field = 'h-7 w-full max-w-[96px] rounded-md border border-[var(--line)] bg-[var(--surface-2)] text-center text-[12px] tabular-nums outline-none focus:border-[var(--accent)]';
+  return (
+    <div className="overflow-x-auto border-t border-[var(--line)] px-3 py-3">
+      {/* as colunas dos pontos dividem a largura inteira; com mais pontos, cada coluna fica mais estreita */}
+      <div className="grid w-full min-w-[420px] items-center gap-x-3 gap-y-2" style={{ gridTemplateColumns: `auto repeat(${points.length}, minmax(0, 1fr))` }}>
+        <span />
+        {points.map((_, i) => <span key={i} className="text-center text-[11px] font-semibold text-muted">P{i + 1}</span>)}
+        <span className="text-[12px] text-muted">{tr("Velocidade (%)")}</span>
+        {points.map(([, p], i) => (
+          <div key={i} className="flex flex-col items-center gap-1">
+            <Dial k={p / 100} />
+            <input type="number" min={floor} max={100} value={p} onChange={(e) => set(i, 0, +e.target.value)} className={field} />
+          </div>
+        ))}
+        <span className="text-[12px] text-muted">{tr("Temperatura (°C)")}</span>
+        {points.map(([t], i) => (
+          <div key={i} className="flex flex-col items-center gap-1">
+            <Dial k={(t - T_MIN) / (T_MAX - T_MIN)} />
+            <input type="number" min={T_MIN} max={T_MAX} value={t} onChange={(e) => set(i, 1, +e.target.value)} className={field} />
+          </div>
+        ))}
       </div>
     </div>
   );

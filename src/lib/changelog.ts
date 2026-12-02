@@ -9,6 +9,17 @@ export const releasedFor = (r: Release, platform: string) => !r.platforms || r.p
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.4.61', date: '2026-12-02', headline: 'A curva das fans ganhou o Zero RPM e o ajuste fino dos pontos', platforms: ['win'],
+    groups: [
+      { title: 'Airflow Control', icon: 'chip', items: [
+        'A curva das fans ganhou o Zero RPM. Ligado, ele mostra uma barreira no gráfico, e abaixo da temperatura dela a fan fica parada. Para escolher a temperatura, arraste a barreira.',
+        'Abaixo do gráfico da curva, o Ajuste fino dos pontos mostra a velocidade e a temperatura de cada ponto em números. Para abrir ou fechar esse ajuste, clique no título dele.',
+        'Na placa de vídeo AMD, o 0% agora deixa a fan na velocidade mínima. Antes, acima do limite de temperatura da placa, a fan girava na velocidade da curva do AMD Software, mesmo com o CleanCode pedindo 0%.',
+        'A prévia com fans simuladas agora deixa controlar a fan da placa de vídeo, como no app de verdade.',
+      ] },
+    ],
+  },
+  {
     version: '1.4.60', date: '2026-12-02', headline: 'Otimizações internas', platforms: ['win'],
     groups: [
       { title: 'Otimizações internas', icon: 'wrench', items: [
