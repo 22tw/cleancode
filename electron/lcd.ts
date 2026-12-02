@@ -8,8 +8,12 @@
 //   anterior, então a tela nunca acumula atraso.
 // - A biblioteca da ASUS exige permissão de administrador. Se o app já roda como administrador, ele abre o helper direto.
 //   Senão, o app cria uma vez a tarefa agendada "CleanCodeLcd" (com a sua permissão) e depois só pede para o Windows
-//   rodar essa tarefa, sem perguntar de novo.
-import { app, BrowserWindow, ipcMain, shell, dialog } from 'electron';
+//   rodar essa tarefa, sem perguntar de novo. Mesmo com o app como administrador, o CleanCode prefere a tarefa: ela roda fora
+//   do app, então o programa da tela continua vivo quando o app fecha ou cai e consegue apagar a bomba aos poucos.
+// - A tela sempre acende e apaga aos poucos: ao ligar o envio, ao abrir o app, ao desligar o envio, ao reiniciar a tela, ao
+//   fechar o app e antes de instalar uma atualização. Ao fechar e ao atualizar, um aviso "Desligando o display da bomba"
+//   aparece enquanto a tela apaga.
+import { app, BrowserWindow, ipcMain, shell, dialog, screen, nativeTheme } from 'electron';
 import { execFile, execFileSync, spawn, ChildProcess } from 'child_process';
 import crypto from 'crypto';
 import fs from 'fs';
@@ -52,7 +56,8 @@ export function lcdAllowed(): boolean {
 const TASK = 'CleanCodeLcd';
 // fora da pasta do app, pelo mesmo motivo da cópia do leitor de sensores (a atualização apaga a pasta de instalação)
 const LCD_DIR = path.join(process.env.ProgramW6432 || process.env.ProgramFiles || 'C:\\Program Files', 'CleanCode Helpers', 'Lcd');
-const PIPE = 'CleanCode-LCD-' + crypto.createHash('sha1').update(os.userInfo().username.toLowerCase()).digest('hex').slice(0, 8);
+// no desenvolvimento, CLEANCODE_LCD_PIPE troca o canal (para testar o app com um programa da tela de mentira, sem a bomba)
+const PIPE = (!app.isPackaged && process.env.CLEANCODE_LCD_PIPE) || 'CleanCode-LCD-' + crypto.createHash('sha1').update(os.userInfo().username.toLowerCase()).digest('hex').slice(0, 8);
 const MAX_MEDIA = 40 * 1024 * 1024;
 
 export interface LcdDevice { name: string; width: number; height: number; format: string; index: number }
@@ -149,34 +154,137 @@ let sent = 0, failed = 0, frameMs = 0, startedAt = 0, kickAt = 0;
 const recent: number[] = [];
 let lineBuf = '';
 
-/**
- * Apaga a tela da bomba: envia um quadro todo preto e espera a confirmação (no máximo 1,5 segundo). Usado ao fechar o
- * CleanCode e ao desligar o envio, para a bomba não ficar parada no último quadro. Funciona com qualquer versão do
- * programa da tela, porque é um quadro comum.
- */
-async function blankScreen(): Promise<void> {
-  if (!sock) return;
-  const d = probed?.device; const w = d?.width || 320, h = d?.height || 240;
-  pending = null;
-  // espera o quadro que estiver a caminho ser confirmado, para o preto não ficar na fila atrás dele
-  for (let i = 0; i < 15 && waitingAck; i++) await new Promise((r) => setTimeout(r, 100));
-  if (!sock) return;
-  const acked = new Promise<void>((resolve) => { blankDone = resolve; setTimeout(resolve, 1500); });
-  testUntil = Date.now() + 5000; // nenhum quadro do desenho entra na frente do preto
-  pending = { w, h, rgb: Buffer.alloc(w * h * 3) };
-  waitingAck = false;
-  sendNext();
-  await acked;
-  blankDone = null;
-}
-let blankDone: (() => void) | null = null;
+// ---------- acender e apagar aos poucos ----------
+// Os quadros passam pelo processo principal. Para acender, cada quadro sai mais escuro no começo e chega ao brilho normal
+// em FADE_IN_MS. Para apagar, o último quadro do desenho é repetido cada vez mais escuro durante FADE_OUT_MS, e a tela
+// termina preta. Como são quadros comuns, funciona com qualquer versão do programa da tela.
+const FADE_IN_MS = 2000, FADE_OUT_MS = 2400;
+/** Último quadro do desenho, com o brilho normal (na ordem de cores da bomba). */
+let lastRgb: Buffer | null = null, lastW = 320, lastH = 240;
+/** fadeArmed: o próximo quadro começa o acendimento; fadeInAt: quando o acendimento começou (0: sem acendimento). */
+let fadeArmed = true, fadeInAt = 0;
+/** dark: a tela foi apagada (ou está apagando) e não recebe quadros do desenho; offRun: o apagamento em andamento. */
+let dark = false, offRun: Promise<void> | null = null;
+/** O app está fechando ou instalando uma atualização: a tela não acende de novo. */
+let shuttingDown = false;
+/** offDone: o apagamento terminou; held: quem pediu o apagamento (a instalação da atualização) fecha o app depois. */
+let offDone = false, held = false;
 
+/** Brilho do acendimento agora (0 a 1), com uma curva suave. */
+function fadeLevel(): number {
+  if (!fadeInAt) return 1;
+  const e = (Date.now() - fadeInAt) / FADE_IN_MS;
+  if (e >= 1) { fadeInAt = 0; return 1; }
+  return e * e * (3 - 2 * e);
+}
+function scaled(src: Buffer, k: number, dst = Buffer.allocUnsafe(src.length)): Buffer {
+  const m = Math.max(0, Math.min(256, Math.round(k * 256)));
+  for (let i = 0; i < src.length; i++) dst[i] = (src[i] * m) >> 8;
+  return dst;
+}
+/** O quadro tem alguma parte acesa? (um quadro todo preto não precisa de apagamento) */
+function lit(b: Buffer) { for (let i = 0; i < b.length; i += 7) if (b[i] > 6) return true; return false; }
+/** Arma o acendimento para o próximo quadro (quando um programa da tela conecta). */
+function powerOn() {
+  if (shuttingDown) return;
+  // um quadro guardado de antes da conexão sairia com o brilho errado: o acendimento começa do zero
+  dark = false; offRun = null; offDone = false; fadeArmed = true; fadeInAt = 0; pending = null;
+}
+
+/** Espera o quadro que está a caminho ser confirmado (no máximo ms). */
+async function waitIdle(ms: number) {
+  const until = Date.now() + ms;
+  while (sock && waitingAck && Date.now() < until) await new Promise((r) => setTimeout(r, 30));
+}
+let ackCb: ((ok: boolean) => void) | null = null;
+/** Envia um quadro e espera a confirmação dele (false: sem confirmação a tempo ou sem programa da tela). */
+function sendWait(w: number, h: number, rgb: Buffer, timeout = 1500): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (!sock) { resolve(false); return; }
+    let done = false;
+    const fin = (ok: boolean) => { if (done) return; done = true; clearTimeout(tm); if (ackCb === fin) ackCb = null; resolve(ok); };
+    const tm = setTimeout(() => fin(false), timeout);
+    ackCb = fin;
+    pending = { w, h, rgb };
+    sendNext();
+  });
+}
+
+/**
+ * Apaga a tela da bomba aos poucos e deixa a tela preta. Enquanto isso, nenhum quadro do desenho entra. Chamar de novo
+ * durante o apagamento devolve o mesmo apagamento. Ao fechar e ao atualizar, o aviso "Desligando o display da bomba" aparece.
+ */
+function powerOff(reason: 'quit' | 'update' | 'disable' | 'restart', ms = FADE_OUT_MS): Promise<void> {
+  if (offRun) return offRun;
+  // brilho de partida: o da tela agora (se ela ainda não começou a acender, ela está preta e só recebe o preto)
+  const startLevel = fadeArmed ? 0 : fadeLevel();
+  dark = true; fadeInAt = 0; pending = null;
+  offRun = (async () => {
+    let notice: { close: () => void } | null = null;
+    try {
+      if (!sock) return;
+      if (reason === 'quit' || reason === 'update') notice = await showNotice(reason, ms);
+      await waitIdle(1500);
+      const base = lastRgb, w = lastW, h = lastH;
+      if (base && lit(base) && startLevel > 0.02 && sock) {
+        const t0 = Date.now(), buf = Buffer.allocUnsafe(base.length);
+        while (sock) {
+          const e = (Date.now() - t0) / ms;
+          if (e >= 1) break;
+          // a luz cai mais devagar no fim, como o fade de um vídeo
+          if (!(await sendWait(w, h, scaled(base, startLevel * (1 - e) * (1 - e), buf)))) break;
+        }
+      }
+      if (sock) { await waitIdle(1000); await sendWait(w, h, Buffer.alloc(w * h * 3)); }
+    } finally { notice?.close(); offDone = true; }
+  })().catch(() => {});
+  return offRun;
+}
+
+// ---------- aviso "Desligando o display da bomba" ----------
+let look: () => { dark: boolean; accent: string } = () => ({ dark: nativeTheme.shouldUseDarkColors, accent: '#38bdf8' });
+const esc = (x: string) => x.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+/** Mostra um aviso pequeno no canto da tela, acima do relógio, com uma barra que acompanha o apagamento. */
+async function showNotice(reason: 'quit' | 'update', ms: number): Promise<{ close: () => void } | null> {
+  try {
+    const { dark: dk, accent } = look();
+    const W = 360, H = 96, M = 10, area = screen.getPrimaryDisplay().workArea;
+    const win = new BrowserWindow({
+      width: W, height: H, x: area.x + area.width - W - M, y: area.y + area.height - H - M,
+      frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false,
+      skipTaskbar: true, alwaysOnTop: true, focusable: false, show: false, hasShadow: false,
+      webPreferences: { sandbox: true, contextIsolation: true },
+    });
+    win.setAlwaysOnTop(true, 'screen-saver');
+    const fg = dk ? '#ededed' : '#1c1c1e', sub = dk ? '#a1a1aa' : '#52525b', bg = dk ? 'rgba(24,24,27,0.96)' : 'rgba(255,255,255,0.97)', line = dk ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)';
+    const title = t("Desligando o display da bomba");
+    const text = reason === 'update' ? t("A imagem da bomba apaga aos poucos. Depois, o CleanCode instala a atualização.") : t("A imagem da bomba apaga aos poucos. Depois, o CleanCode fecha.");
+    const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;height:100%;background:transparent;font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;overflow:hidden}
+.card{box-sizing:border-box;margin:6px;height:calc(100% - 12px);border-radius:14px;background:${bg};border:1px solid ${line};box-shadow:0 8px 24px rgba(0,0,0,.35);padding:14px 16px;display:flex;gap:14px;align-items:center;animation:in .35s ease-out}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.ic{width:38px;height:38px;border-radius:10px;flex:none;background:${accent}22;display:grid;place-items:center}
+.scr{width:22px;height:16px;border-radius:3px;border:2px solid ${accent};box-sizing:border-box;background:${accent};animation:dim ${ms}ms ease-in forwards}
+@keyframes dim{from{background:${accent}}to{background:transparent}}
+.tx{flex:1;min-width:0}.t{color:${fg};font-size:13.5px;font-weight:600;line-height:1.25}.s{color:${sub};font-size:12px;line-height:1.35;margin-top:3px}
+.bar{height:3px;border-radius:2px;background:${line};margin-top:9px;overflow:hidden}.fill{height:100%;width:100%;background:${accent};transform-origin:left;animation:go ${ms}ms linear forwards}
+@keyframes go{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+</style></head><body><div class="card"><div class="ic"><div class="scr"></div></div><div class="tx"><div class="t">${esc(title)}</div><div class="s">${esc(text)}</div><div class="bar"><div class="fill"></div></div></div></div></body></html>`;
+    await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+    win.showInactive();
+    // o aviso aparece primeiro; o apagamento começa logo depois
+    await new Promise((r) => setTimeout(r, 350));
+    return { close: () => { try { if (!win.isDestroyed()) win.destroy(); } catch { /* */ } } };
+  } catch { return null; }
+}
+
+let sentAt = 0;
 function sendNext() {
   if (!sock || waitingAck || !pending) return;
   const f = pending; pending = null;
   const head = Buffer.alloc(12);
   head.write('CCLF', 0, 'ascii'); head.writeUInt16LE(f.w, 4); head.writeUInt16LE(f.h, 6); head.writeUInt32LE(f.rgb.length, 8);
-  waitingAck = true;
+  waitingAck = true; sentAt = Date.now();
   sock.write(Buffer.concat([head, f.rgb]));
 }
 function onLine(line: string) {
@@ -190,12 +298,15 @@ function onLine(line: string) {
     applyStatusLine(j);
     link = j.ready ? 'live' : 'error';
     waitingAck = false;
+    // programa da tela novo (ao abrir o app, ao ligar o envio ou depois de reiniciar): a tela acende aos poucos
+    taskMisses = 0;
+    if (enabled) powerOn();
     sendNext();
     return;
   }
   if ('ack' in j) {
     waitingAck = false;
-    if (blankDone) { blankDone(); }
+    const cb = ackCb; ackCb = null; cb?.(!!j.ok);
     frameMs = +j.ms || 0;
     if (j.ok) { sent++; link = 'live'; recent.push(Date.now()); while (recent.length && Date.now() - recent[0] > 3000) recent.shift(); }
     else { failed++; link = 'busy'; }
@@ -213,14 +324,33 @@ function startServer() {
     const gone = () => {
       if (sock !== s) return;
       sock = null; waitingAck = false;
-      if (enabled) { link = 'starting'; if (restarting) { restarting = false; kickAt = 0; setTimeout(() => { kick().catch(() => {}); }, 1200); } }
+      const cb = ackCb; ackCb = null; cb?.(false);
+      // o programa da tela fechou (reinício, vigia de travamento ou erro): abre outro sozinho, mesmo com o editor fechado
+      if (enabled && !shuttingDown) { link = 'starting'; restarting = false; scheduleKick(1200); }
     };
     s.on('close', gone); s.on('error', gone);
   });
   server.on('error', () => { server = null; link = 'error'; });
   server.listen('\\\\.\\pipe\\' + PIPE);
 }
+let kickTimer: ReturnType<typeof setTimeout> | null = null;
+/** Quantas vezes seguidas a tarefa agendada rodou e o programa da tela não conectou. */
+let taskMisses = 0;
+/** Abre o programa da tela daqui a ms (sem esperar os 8 segundos entre tentativas). */
+function scheduleKick(ms: number) {
+  if (kickTimer) clearTimeout(kickTimer);
+  kickTimer = setTimeout(() => { kickTimer = null; if (enabled && !sock && !shuttingDown) { kickAt = 0; kick().catch(() => {}); } }, ms);
+}
+/** Encerra à força os programas da tela (um programa travado não responde ao pedido de reinício). */
+async function killHelpers() {
+  try { child?.kill(); } catch { /* */ }
+  child = null;
+  if (isAdmin()) await run('taskkill.exe', ['/F', '/IM', 'cc-lcd.exe'], 10000);
+  else await run('schtasks.exe', ['/End', '/TN', TASK], 10000);
+  sock?.destroy(); sock = null; waitingAck = false;
+}
 function stopServer() {
+  if (kickTimer) { clearTimeout(kickTimer); kickTimer = null; }
   sock?.destroy(); sock = null;
   server?.close(); server = null;
   child?.kill(); child = null;
@@ -243,14 +373,22 @@ function sendCommand(code: 'CCRS' | 'CCWH', flag = 0) {
 async function restartScreen(endAsus: boolean): Promise<{ ok: boolean; message: string }> {
   if (!enabled) return { ok: false, message: t("Ligue o envio para a bomba antes de reiniciar a tela.") };
   restartNote = '';
+  const wasConnected = !!sock;
+  // a tela apaga aos poucos antes de o programa da tela fechar, e acende aos poucos quando o programa novo conecta
+  if (sock) await powerOff('restart', 1500);
+  let answered = false;
   if (sendCommand('CCRS', endAsus ? 1 : 0)) {
     restarting = true;
-    for (let i = 0; i < 30 && !restartNote && restarting; i++) await new Promise((r) => setTimeout(r, 100));
-    return { ok: true, message: restartNote || t("O programa da tela foi reaberto. A bomba volta a mostrar o CleanCode em alguns segundos.") };
+    for (let i = 0; i < 30 && !restartNote && sock; i++) await new Promise((r) => setTimeout(r, 100));
+    answered = !!restartNote || !sock;
   }
-  kickAt = 0;
-  await kick();
-  return { ok: true, message: t("O CleanCode abriu o programa da tela de novo. A bomba volta a mostrar o CleanCode em alguns segundos.") };
+  // o programa da tela não respondeu (travado) ou nem estava conectado: encerra à força e abre outro
+  if (!answered) await killHelpers();
+  taskMisses = 0;
+  scheduleKick(1200);
+  if (!wasConnected) return { ok: true, message: t("O programa da tela não estava conectado. O CleanCode fechou as cópias antigas e abriu outro. A bomba volta a mostrar o CleanCode em alguns segundos.") };
+  if (!answered) return { ok: true, message: t("O programa da tela estava travado. O CleanCode encerrou esse programa e abriu outro. A bomba volta a mostrar o CleanCode em alguns segundos.") };
+  return { ok: true, message: restartNote || t("O programa da tela foi reaberto. A bomba volta a mostrar o CleanCode em alguns segundos.") };
 }
 
 async function taskExists(): Promise<boolean> {
@@ -266,6 +404,15 @@ async function kick() {
   if (Date.now() - kickAt < 8000) return;
   kickAt = Date.now();
   const exe = helperPath(); if (!exe) { link = 'error'; return; }
+  // a tarefa roda fora do app: se o app fechar ou cair, o programa da tela continua vivo e apaga a bomba aos poucos.
+  // Um programa aberto pelo app, ao contrário, é encerrado junto com ele, e a bomba ficava parada no último quadro.
+  // (no desenvolvimento, o programa da tela compilado na hora é aberto direto, porque a tarefa usa o do app instalado)
+  // Se a tarefa não conectar duas vezes seguidas, o app como administrador volta a abrir o programa direto.
+  if (app.isPackaged && (!isAdmin() || taskMisses < 2) && await taskExists()) {
+    await run('schtasks.exe', ['/Run', '/TN', TASK], 15000);
+    if (isAdmin()) setTimeout(() => { if (enabled && !sock) taskMisses++; }, 7000);
+    return;
+  }
   if (isAdmin()) {
     if (child) return;
     // já existe um programa da tela rodando (por exemplo, aberto pela tarefa): não abre outro
@@ -324,7 +471,7 @@ function openRenderer() {
 function closeRenderer() { if (renderWin && !renderWin.isDestroyed()) renderWin.destroy(); renderWin = null; }
 
 async function apply() {
-  if (process.platform === 'win32' && !enabled && sock) await blankScreen();
+  if (process.platform === 'win32' && !enabled && sock) await powerOff('disable');
   if (process.platform !== 'win32') return;
   if (enabled) {
     startServer();
@@ -333,6 +480,19 @@ async function apply() {
   } else {
     closeRenderer(); stopServer(); link = 'off'; startedAt = 0;
   }
+}
+
+/** Apaga a tela da bomba aos poucos antes de instalar uma atualização (o app chama antes de abrir o instalador). */
+export async function lcdShutdown(reason: 'update' | 'quit' = 'update'): Promise<void> {
+  if (process.platform !== 'win32' || !enabled || !sock) return;
+  shuttingDown = true; held = true;
+  await powerOff(reason);
+}
+/** A atualização não aconteceu: a tela volta a acender aos poucos. */
+export function lcdResume() {
+  if (!shuttingDown) return;
+  shuttingDown = false; held = false;
+  powerOn();
 }
 
 let selfUpdateAt = 0;
@@ -347,7 +507,10 @@ async function status(): Promise<LcdStatus> {
   // a cópia da tarefa se atualiza sozinha quando abre: pede para o programa da tela fechar, e o CleanCode abre de novo
   if (helperOutdated && enabled && Date.now() - selfUpdateAt > 60000) {
     selfUpdateAt = Date.now();
-    if (sock) sendCommand('CCRS'); else kick().catch(() => {});
+    // a tela apaga aos poucos antes de o programa fechar para se atualizar, e acende aos poucos quando ele volta.
+    // Se o programa não fechar em 4 segundos, a tela acende de novo, para não ficar apagada.
+    if (sock) powerOff('restart', 1500).then(() => { if (!sendCommand('CCRS')) return; setTimeout(() => { if (sock && dark && !shuttingDown) powerOn(); }, 4000); });
+    else kick().catch(() => {});
   }
   // a bomba recusa os quadros: pergunta ao programa da tela quem segura a tela (no máximo a cada 5 segundos)
   if (sock && link === 'busy' && Date.now() - holderAskedAt > 5000) { holderAskedAt = Date.now(); sendCommand('CCWH'); }
@@ -473,7 +636,7 @@ function startColorTest() {
   const d = probed?.device; const w = d?.width || 320, h = d?.height || 240;
   testUntil = Date.now() + 10000;
   const push = () => {
-    if (Date.now() > testUntil) { if (testTimer) clearInterval(testTimer); testTimer = null; return; }
+    if (Date.now() > testUntil || dark) { if (testTimer) clearInterval(testTimer); testTimer = null; return; }
     pending = { w, h, rgb: toDevice(testFrame(w, h)) }; sendNext();
   };
   if (testTimer) clearInterval(testTimer);
@@ -494,8 +657,9 @@ function setSensorRate(ms: number) {
   else { if (rateTimer) clearInterval(rateTimer); rateTimer = null; try { fs.unlinkSync(RATE_FILE); } catch { /* */ } }
 }
 
-export function setupLcd(opts: { url: (hash: string) => { url?: string; file?: string; hash?: string } }) {
+export function setupLcd(opts: { url: (hash: string) => { url?: string; file?: string; hash?: string }; look?: () => { dark: boolean; accent: string } }) {
   rendererUrl = opts.url;
+  if (opts.look) look = opts.look;
   try { const j = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); enabled = !!j.enabled; if (j.colorOrder === 'rgb') colorOrder = 'rgb'; if (typeof j.projFolder === 'string') projFolder = j.projFolder; } catch { /* primeira vez */ }
   ipcMain.handle('lcd:status', () => status());
   ipcMain.handle('lcd:setEnabled', async (_e, on: boolean) => {
@@ -564,20 +728,39 @@ export function setupLcd(opts: { url: (hash: string) => { url?: string; file?: s
   ipcMain.on('lcd:focus', (_e, id: string | null) => { const f = typeof id === 'string' ? id : null; if (f === focus) return; focus = f; renderWin?.webContents.send('lcd:focus', focus); });
   ipcMain.handle('lcd:getFocus', () => focus);
   ipcMain.on('lcd:frame', (_e, w: number, h: number, rgba: Uint8Array) => {
-    if (!enabled || !(rgba instanceof Uint8Array) || rgba.length !== w * h * 4 || w > 1024 || h > 1024) return;
+    if (!enabled || dark || !(rgba instanceof Uint8Array) || rgba.length !== w * h * 4 || w > 1024 || h > 1024) return;
     if (Date.now() < testUntil) return; // o teste de cores ocupa a tela
-    pending = { w, h, rgb: toDevice(rgba) };
+    const rgb = toDevice(rgba);
+    lastRgb = rgb; lastW = w; lastH = h;
+    // sem programa da tela conectado, o quadro não tem para onde ir (o acendimento começa quando ele conectar)
+    if (!sock) return;
+    // o primeiro quadro com imagem depois de conectar começa o acendimento (os quadros pretos do começo não contam)
+    if (fadeArmed && lit(rgb)) { fadeArmed = false; fadeInAt = Date.now(); }
+    const k = fadeArmed ? 0 : fadeLevel();
+    pending = { w, h, rgb: k < 1 ? scaled(rgb, k) : rgb };
     sendNext();
   });
-  let quitting = false;
+  let quitStarted = false, quitDone = false;
+  const finishQuit = () => { if (quitDone) return; quitDone = true; closeRenderer(); stopServer(); app.quit(); };
   app.on('before-quit', (ev) => {
-    if (quitting || !sock) { closeRenderer(); stopServer(); return; }
-    // segura o fechamento até a tela da bomba ficar preta (no máximo uns 3 segundos) e depois fecha de novo
+    // a instalação da atualização pediu o apagamento e fecha o app quando ele terminar: só espera
+    if (held && !quitDone) { if (offRun && !offDone) { ev.preventDefault(); return; } closeRenderer(); stopServer(); return; }
+    if (quitDone || !sock || !enabled) { closeRenderer(); stopServer(); return; }
+    // segura o fechamento até a tela da bomba apagar aos poucos (no máximo uns 7 segundos) e depois fecha de novo.
+    // A janela escondida só fecha depois: fechar antes podia fazer o Electron encerrar o app sem esperar o apagamento.
     ev.preventDefault();
-    quitting = true;
-    // a janela escondida só fecha depois: fechar antes podia fazer o Electron encerrar o app sem esperar o quadro preto
-    blankScreen().catch(() => {}).finally(() => { closeRenderer(); stopServer(); app.quit(); });
+    if (quitStarted) return;
+    quitStarted = true; shuttingDown = true;
+    powerOff('quit').finally(finishQuit);
+    setTimeout(finishQuit, 7000);
   });
   // ligado da última vez: volta a enviar quando o app abre
   if (enabled) setTimeout(() => { apply().catch(() => {}); }, 4000);
+  // a cada 8 segundos, mesmo com o editor fechado: sem programa da tela conectado, abre outro; com um quadro sem
+  // confirmação há mais de 9 segundos, o programa da tela travou, e o CleanCode encerra esse programa e abre outro
+  setInterval(() => {
+    if (process.platform !== 'win32' || !enabled || shuttingDown || !server) return;
+    if (sock && waitingAck && Date.now() - sentAt > 9000) { killHelpers().then(() => scheduleKick(1000)).catch(() => {}); return; }
+    if (!sock) kick().catch(() => {});
+  }, 8000);
 }

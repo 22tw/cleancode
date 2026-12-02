@@ -5,6 +5,14 @@ export interface Release { version: string; date: string; headline: string; grou
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.4.58', date: '2026-12-02', headline: 'Otimizações internas',
+    groups: [
+      { title: 'Otimizações internas', icon: 'wrench', items: [
+        'Esta versão traz otimizações internas. Nada muda no jeito de usar o CleanCode.',
+      ] },
+    ],
+  },
+  {
     version: '1.4.57', date: '2026-12-02', headline: 'O Explorador ganhou abas internas, e o aviso de disco abre cada pasta que cresceu numa delas',
     groups: [
       { title: 'Explorador', icon: 'panel', items: [

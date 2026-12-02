@@ -31,7 +31,7 @@ import { onlineDossier } from './dossierOnline';
 import { storageMap, storageMapStale } from './storageMap';
 import { foundGames, foundGamesCached, forgetFoundGame, onGamesFound, type FoundGame } from './gameFinder';
 import { t as tr, LOCALE } from './i18n';
-import { setupLcd, lcdAllowed } from './lcd';
+import { setupLcd, lcdAllowed, lcdShutdown, lcdResume } from './lcd';
 
 declare const __UPDATE_SOURCE__: string; // definidas no build (scripts/build-electron.mjs)
 declare const __FEED_ID__: string;
@@ -817,9 +817,13 @@ async function downloadReady(info: UpdateInfo) {
 function installReadyNow() {
   if (!readyFile) return false;
   pushUpdate({ status: 'installing' });
-  try { system.installUpdate(readyFile, quitApp, true); }
-  catch (err: any) { pushUpdate({ status: 'error', error: String(err?.message || err) }); return false; }
+  const file = readyFile;
   readyFile = null;
+  // antes do instalador, a tela da bomba apaga aos poucos (com o aviso "Desligando o display da bomba")
+  (lcdAllowed() ? lcdShutdown('update') : Promise.resolve()).catch(() => {}).finally(() => {
+    try { system.installUpdate(file, quitApp, true); }
+    catch (err: any) { readyFile = file; if (lcdAllowed()) lcdResume(); pushUpdate({ status: 'error', error: String(err?.message || err) }); }
+  });
   return true;
 }
 /** Instala na hora se o app estiver só na bandeja; com a janela aberta, avisa e instala ao fechar/sair. */
@@ -901,6 +905,8 @@ ipcMain.handle('update:start', async (e) => {
     const file = readyFile!;
     readyFile = null; // o arquivo agora é da instalação em andamento (não instalar de novo ao sair)
     const look = await popupLook(e.sender);
+    // antes de a janela de instalação aparecer, a tela da bomba apaga aos poucos (com o aviso "Desligando o display da bomba")
+    if (lcdAllowed()) await lcdShutdown('update');
     const r = await live.call(system, file, (i) => pushUpdate({ step: i }), { accent: accentHex(dark), dark, version: info.version, ...look });
     if (r === 'relaunch') {
       pushUpdate({ status: 'restarting', step: steps.length });
@@ -916,6 +922,7 @@ ipcMain.handle('update:start', async (e) => {
     }
     return true;
   } catch (err: any) {
+    if (lcdAllowed()) lcdResume();
     pushUpdate({ status: 'error', error: String(err?.message || err) });
     throw err;
   }
@@ -1100,15 +1107,25 @@ app.whenReady().then(() => {
 app.whenReady().then(() => { try { system.cleanupUpdate?.(); } catch { /* */ } });
 // tela da bomba do water cooler: a janela escondida que desenha os quadros usa a mesma página do app (#lcd-render)
 // só nos computadores liberados (ver lcdAllowed em electron/lcd.ts); nos outros, nada da tela da bomba é carregado
-if (lcdAllowed()) app.whenReady().then(() => setupLcd({ url: (hash) => (isDev ? { url: 'http://localhost:5173/#' + hash } : { file: path.join(__dirname, '..', 'dist', 'index.html'), hash }) }));
+if (lcdAllowed()) app.whenReady().then(() => setupLcd({ url: (hash) => (isDev ? { url: 'http://localhost:5173/#' + hash } : { file: path.join(__dirname, '..', 'dist', 'index.html'), hash }), look: () => ({ dark: isDarkTheme(), accent: accentHex() }) }));
 // varredura de hardware: se ela já foi feita e a atualização trouxe um programa dos sensores novo, refaz sozinha
 app.whenReady().then(() => { if (!PREVIEW_FANS) system.metrics.advancedAuto?.().catch(() => {}); });
 // ventoinhas: volta a aplicar as configurações salvas (velocidade fixa ou curva) quando o app abre
 app.whenReady().then(() => { try { if (!PREVIEW_FANS) system.metrics.fanApply?.(settings.fans); } catch { /* */ } });
-app.on('before-quit', () => {
+app.on('before-quit', (ev) => {
   isQuitting = true;
-  // saindo com uma atualização já baixada: instala em silêncio (sem reabrir o app depois)
-  if (readyFile && updateState.status === 'ready') { try { system.installUpdate(readyFile, () => {}, false); } catch { /* */ } readyFile = null; }
+  // saindo com uma atualização já baixada: instala em silêncio (sem reabrir o app depois). Com a tela da bomba ligada,
+  // o instalador só abre depois que a tela apaga aos poucos, para ele não encerrar o app no meio do apagamento.
+  if (readyFile && updateState.status === 'ready') {
+    const file = readyFile;
+    readyFile = null;
+    if (lcdAllowed()) {
+      ev.preventDefault();
+      lcdShutdown('update').catch(() => {}).finally(() => { try { system.installUpdate(file, () => {}, false); } catch { /* */ } app.quit(); });
+      return;
+    }
+    try { system.installUpdate(file, () => {}, false); } catch { /* */ }
+  }
 });
 app.on('window-all-closed', () => {
   if (settings.runInBackground && !isQuitting) return; // continua na bandeja

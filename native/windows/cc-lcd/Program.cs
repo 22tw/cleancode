@@ -16,6 +16,10 @@
 // Formato do canal (o CleanCode é o servidor, este programa é o cliente):
 //   app -> helper: "CCLF" (4 bytes), largura (uint16), altura (uint16), tamanho (uint32), pixels RGB888 (tamanho bytes)
 //   helper -> app: uma linha JSON por evento: {"ready":...} depois de abrir a tela e {"ack":n,"ok":true,"ms":170} por quadro
+//
+// Quando o CleanCode fecha, cai ou é encerrado à força, o canal fecha. Este programa então apaga a tela aos poucos, a
+// partir do último quadro recebido, e deixa a tela preta. Um vigia encerra o programa se um envio ficar preso por mais de
+// 6 segundos. Assim, o CleanCode consegue abrir outro programa da tela, em vez de a bomba ficar parada no último quadro.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -168,6 +172,64 @@ static class Program
         try { return Process.GetProcessesByName("CleanCode").Length > 0 || Process.GetProcessesByName("electron").Length > 0; } catch { return true; }
     }
 
+    /// Quando o envio do quadro atual começou (0: nenhum envio em andamento).
+    static long busySince;
+    /// Vigia: se um envio passar de 6 segundos, a conexão USB travou. O programa fecha, e o CleanCode abre outro.
+    static void StartWatchdog()
+    {
+        var t = new Thread(() =>
+        {
+            while (true)
+            {
+                Thread.Sleep(500);
+                long b = Interlocked.Read(ref busySince);
+                if (b != 0 && Stopwatch.GetTimestamp() - b > Stopwatch.Frequency * 6) Environment.Exit(10);
+            }
+        }) { IsBackground = true };
+        t.Start();
+    }
+
+    /// Envia um quadro pela via disponível (envio direto ou biblioteca da ASUS), com o vigia ligado.
+    static bool SendFrame(byte[] frame, int len, bool fast)
+    {
+        Interlocked.Exchange(ref busySince, Stopwatch.GetTimestamp());
+        try
+        {
+            if (fast) return Fast.Send(frame, len);
+            if (update == null) return false;
+            var h = GCHandle.Alloc(frame, GCHandleType.Pinned);
+            try { return update(0, h.AddrOfPinnedObject(), len); }
+            catch { return false; }
+            finally { h.Free(); }
+        }
+        finally { Interlocked.Exchange(ref busySince, 0); }
+    }
+
+    /// Apaga a tela aos poucos a partir do último quadro (uns 1,5 segundo) e termina com um quadro preto.
+    /// Se o último quadro já estava preto (o CleanCode apagou a tela antes de fechar), envia só o preto.
+    static void FadeOut(byte[] last, int len, bool fast)
+    {
+        if (len <= 0 || (!fast && update == null)) return;
+        bool lit = false;
+        for (int i = 0; i < len && !lit; i += 7) if (last[i] > 6) lit = true;
+        if (lit)
+        {
+            var buf = new byte[len];
+            var w = Stopwatch.StartNew();
+            const int Ms = 1500;
+            while (w.ElapsedMilliseconds < Ms)
+            {
+                double k = 1.0 - (double)w.ElapsedMilliseconds / Ms;
+                k = k * k; // a luz cai mais devagar no fim, como um fade de vídeo
+                int m = (int)(k * 256);
+                for (int i = 0; i < len; i++) buf[i] = (byte)((last[i] * m) >> 8);
+                if (!SendFrame(buf, len, fast)) break;
+                if (!fast) Thread.Sleep(10);
+            }
+        }
+        SendFrame(new byte[len], len, fast);
+    }
+
     static int Main(string[] args)
     {
         var stdout = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
@@ -182,6 +244,7 @@ static class Program
         if (Array.IndexOf(args, "--holder") >= 0) { stdout.WriteLine(Holder.Describe()); return 0; }
         int pi = Array.IndexOf(args, "--pipe");
         if (pi < 0 || pi + 1 >= args.Length) { stdout.WriteLine("{\"error\":\"uso: cc-lcd --probe | --pipe <nome> [--serve]\"}"); return 2; }
+        StartWatchdog();
         var name = args[pi + 1];
         // só letras, números e hífen no nome do canal
         foreach (var ch in name) if (!char.IsLetterOrDigit(ch) && ch != '-') return 2;
@@ -209,15 +272,6 @@ static class Program
         return Serve(name, 10000);
     }
 
-    /// Envia um quadro todo preto (a tela fica apagada). Usado quando o CleanCode deixa de mandar imagens.
-    static void Blank(int len)
-    {
-        if (update == null || len <= 0) return;
-        var black = new byte[len];
-        var h = GCHandle.Alloc(black, GCHandleType.Pinned);
-        try { update(0, h.AddrOfPinnedObject(), len); } catch { } finally { h.Free(); }
-    }
-
     static int Serve(string name, int connectTimeout)
     {
         using (var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut))
@@ -233,7 +287,6 @@ static class Program
 
             var head = new byte[12];
             var frame = new byte[320 * 240 * 3];
-            var handle = default(GCHandle);
             long n = 0;
             int fails = 0;
             try
@@ -271,20 +324,12 @@ static class Program
                     if (frame.Length != len) frame = new byte[len];
                     ReadExact(pipe, frame, len);
                     var sw = Stopwatch.StartNew();
-                    bool ok;
+                    bool ok = SendFrame(frame, len, fast);
                     if (fast)
                     {
-                        ok = Fast.Send(frame, len);
                         fastFails = ok ? 0 : fastFails + 1;
                         // o envio direto falhou várias vezes seguidas: volta para a biblioteca da ASUS, se ela existir
                         if (fastFails >= 10 && update != null) { fast = false; Fast.Close(); }
-                    }
-                    else
-                    {
-                        handle = GCHandle.Alloc(frame, GCHandleType.Pinned);
-                        try { ok = update(0, handle.AddrOfPinnedObject(), len); }
-                        catch { ok = false; }
-                        finally { handle.Free(); }
                     }
                     n++;
                     fails = ok ? 0 : fails + 1;
@@ -297,9 +342,10 @@ static class Program
                     if (fails >= 30) Environment.Exit(7);
                 }
             }
-            // o CleanCode fechou, desligou o envio ou caiu: apaga a tela (quadro preto) em vez de deixar a última imagem parada
-            catch (EndOfStreamException) { if (fast) Fast.Send(new byte[frame.Length], frame.Length); else Blank(frame.Length); Fast.Close(); return 0; }
-            catch (IOException) { if (fast) Fast.Send(new byte[frame.Length], frame.Length); else Blank(frame.Length); Fast.Close(); return 0; }
+            // o CleanCode fechou, desligou o envio, caiu ou foi encerrado: apaga a tela aos poucos, em vez de deixar a última
+            // imagem parada
+            catch (EndOfStreamException) { FadeOut(frame, frame.Length, fast); Fast.Close(); return 0; }
+            catch (IOException) { FadeOut(frame, frame.Length, fast); Fast.Close(); return 0; }
         }
     }
 }
@@ -479,6 +525,7 @@ static class Fast
     [DllImport("winusb.dll", SetLastError = true)] static extern bool WinUsb_Free(IntPtr w);
     [DllImport("winusb.dll", SetLastError = true)] static extern bool WinUsb_QueryPipe(IntPtr w, byte alt, byte idx, out Pipe p);
     [DllImport("winusb.dll", SetLastError = true)] static extern bool WinUsb_WritePipe(IntPtr w, byte pipe, byte[] buf, int len, out int sent, IntPtr ov);
+    [DllImport("winusb.dll", SetLastError = true)] static extern bool WinUsb_SetPipePolicy(IntPtr w, byte pipe, uint policy, uint len, ref uint value);
 
     static readonly Guid HidGuid = new Guid("4D1E55B2-F16F-11CF-88CB-001111000030");
     static readonly Guid UsbGuid = new Guid("7CE0CDDA-29CD-44BC-B15B-CA6EF95EFC09");
@@ -539,6 +586,9 @@ static class Fast
             outPipe = 0;
             for (byte i = 0; i < 8; i++) { Pipe p; if (!WinUsb_QueryPipe(usb, 0, i, out p)) break; if (p.type == 2 && (p.id & 0x80) == 0) { outPipe = p.id; break; } }
             if (outPipe == 0) { LastError = "o canal de imagens não tem saída"; Close(); return false; }
+            // sem tempo máximo, um envio que a bomba não aceitava esperava para sempre, e o programa travava com a tela parada
+            uint timeout = 1500;
+            WinUsb_SetPipePolicy(usb, outPipe, 0x03, 4, ref timeout); // 0x03: PIPE_TRANSFER_TIMEOUT, em milissegundos
             var stream = hid;
             reader = new Thread(() =>
             {

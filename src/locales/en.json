@@ -4332,5 +4332,11 @@
  "Este estilo mostra uma coluna para cada núcleo do processador, com a carga lida na hora. Ele não usa o sensor escolhido abaixo.": "This style shows one column for each processor core, with the load read live. It does not use the sensor chosen below.",
  "Quantidade de pontas": "Number of points",
  "Otimizações internas": "Internal optimizations",
- "Esta versão também traz otimizações internas. Elas não mudam o jeito de usar o CleanCode.": "This version also brings internal optimizations. They do not change the way you use CleanCode."
+ "Esta versão também traz otimizações internas. Elas não mudam o jeito de usar o CleanCode.": "This version also brings internal optimizations. They do not change the way you use CleanCode.",
+ "Desligando o display da bomba": "Turning off the pump display",
+ "A imagem da bomba apaga aos poucos. Depois, o CleanCode instala a atualização.": "The pump image fades out slowly. Then CleanCode installs the update.",
+ "A imagem da bomba apaga aos poucos. Depois, o CleanCode fecha.": "The pump image fades out slowly. Then CleanCode closes.",
+ "O programa da tela não estava conectado. O CleanCode fechou as cópias antigas e abriu outro. A bomba volta a mostrar o CleanCode em alguns segundos.": "The screen program was not connected. CleanCode closed the old copies and opened a new one. The pump shows CleanCode again in a few seconds.",
+ "O programa da tela estava travado. O CleanCode encerrou esse programa e abriu outro. A bomba volta a mostrar o CleanCode em alguns segundos.": "The screen program was stuck. CleanCode closed that program and opened a new one. The pump shows CleanCode again in a few seconds.",
+ "Esta versão traz otimizações internas. Nada muda no jeito de usar o CleanCode.": "This version brings internal optimizations. Nothing changes in the way you use CleanCode."
 }

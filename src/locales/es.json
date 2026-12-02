@@ -4186,5 +4186,11 @@
  "Este estilo mostra uma coluna para cada núcleo do processador, com a carga lida na hora. Ele não usa o sensor escolhido abaixo.": "Este estilo muestra una columna para cada núcleo del procesador, con la carga leída al momento. No usa el sensor elegido abajo.",
  "Quantidade de pontas": "Cantidad de puntas",
  "Otimizações internas": "Optimizaciones internas",
- "Esta versão também traz otimizações internas. Elas não mudam o jeito de usar o CleanCode.": "Esta versión también trae optimizaciones internas. No cambian la forma de usar CleanCode."
+ "Esta versão também traz otimizações internas. Elas não mudam o jeito de usar o CleanCode.": "Esta versión también trae optimizaciones internas. No cambian la forma de usar CleanCode.",
+ "Desligando o display da bomba": "Apagando la pantalla de la bomba",
+ "A imagem da bomba apaga aos poucos. Depois, o CleanCode instala a atualização.": "La imagen de la bomba se apaga poco a poco. Después, CleanCode instala la actualización.",
+ "A imagem da bomba apaga aos poucos. Depois, o CleanCode fecha.": "La imagen de la bomba se apaga poco a poco. Después, CleanCode se cierra.",
+ "O programa da tela não estava conectado. O CleanCode fechou as cópias antigas e abriu outro. A bomba volta a mostrar o CleanCode em alguns segundos.": "El programa de la pantalla no estaba conectado. CleanCode cerró las copias antiguas y abrió otro. La bomba vuelve a mostrar CleanCode en unos segundos.",
+ "O programa da tela estava travado. O CleanCode encerrou esse programa e abriu outro. A bomba volta a mostrar o CleanCode em alguns segundos.": "El programa de la pantalla estaba bloqueado. CleanCode cerró ese programa y abrió otro. La bomba vuelve a mostrar CleanCode en unos segundos.",
+ "Esta versão traz otimizações internas. Nada muda no jeito de usar o CleanCode.": "Esta versión trae optimizaciones internas. Nada cambia en la forma de usar CleanCode."
 }
