@@ -176,6 +176,27 @@ const NOT_TEMP = /warning|critical|limit|alarm|threshold|distance|tjmax/i;
 const KIND: Record<string, FanControlInfo['kind']> = { GpuAmd: 'gpu', GpuNvidia: 'gpu', GpuIntel: 'gpu', Motherboard: 'board', SuperIO: 'board', EmbeddedController: 'board', Cooler: 'cooler' };
 const TEMP_KIND: Record<string, string> = { Cpu: 'cpu', GpuAmd: 'gpu', GpuNvidia: 'gpu', GpuIntel: 'gpu', Motherboard: 'board', SuperIO: 'board', Storage: 'disk', Memory: 'ram' };
 
+// Lista estável: com o processador no máximo, as peças abrem em momentos diferentes e uma leitura pode vir sem uma
+// delas. Antes, as fans sumiam da lista e voltavam em outra ordem (a placa de vídeo ora em primeiro, ora em último).
+// Agora a ordem é fixa (placa de vídeo, water cooler, placa-mãe e outras; dentro de cada tipo, pelo número da saída),
+// e uma fan que some de uma leitura continua na lista, com os últimos valores, por até 2 minutos.
+const KIND_ORDER: Record<FanControlInfo['kind'], number> = { gpu: 0, cooler: 1, board: 2, other: 3 };
+const KEEP_MS = 120000;
+// a tarefa que controla as fans também não "some" por causa de uma leitura atrasada: o aviso de esperar a tarefa só
+// aparece quando ela fica 2 minutos sem confirmar o controle
+let readyAt = 0;
+const lastSeen = new Map<string, { info: FanControlInfo; at: number }>();
+function stableControls(controls: FanControlInfo[]): FanControlInfo[] {
+  const now = Date.now(), ids = new Set(controls.map((c) => c.id));
+  for (const c of controls) lastSeen.set(c.id, { info: c, at: now });
+  const out = [...controls];
+  for (const [id, k] of lastSeen) {
+    if (ids.has(id)) continue;
+    if (now - k.at < KEEP_MS) out.push(k.info); else lastSeen.delete(id);
+  }
+  return out.sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.id.localeCompare(b.id, undefined, { numeric: true }));
+}
+
 /** Ventoinhas que aceitam controle, temperaturas que podem guiar uma curva e o que a tarefa aplicou em cada uma. */
 export async function state(): Promise<FanState> {
   const s = await Lhm.snapshot().catch(() => null);
@@ -202,8 +223,9 @@ export async function state(): Promise<FanState> {
     (h.sub || []).forEach((c) => walk(c, top));
   };
   (s?.hardware || []).forEach((h) => walk(h, h));
+  if (s?.fanControl) readyAt = Date.now();
   return {
-    available: !!Lhm.helperPath(), active, helperReady: !!s?.fanControl, controls, temps, speeds,
+    available: !!Lhm.helperPath(), active, helperReady: !!s?.fanControl || Date.now() - readyAt < KEEP_MS, controls: stableControls(controls), temps, speeds,
     emergency: (s?.fans || []).some((f) => f.mode === 'emergency'),
     // outro programa só é apontado com prova: uma ventoinha que mudou sozinha ou não seguiu o pedido
     rivals: rivals({

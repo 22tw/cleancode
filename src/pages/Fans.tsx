@@ -168,7 +168,7 @@ export default function FansPage() {
             {state.preview && <Banner tone="warn" icon={<FlaskConical size={18} />} title={tr("Esta é uma prévia com fans simuladas")}
               text={tr("Nenhuma mudança chega às fans de verdade.")} />}
             {state.emergency && <Banner tone="danger" icon={<AlertTriangle size={18} />} title={tr("A proteção de temperatura está ativa")}
-              text={tr("Uma peça chegou a 90 °C, então as fans ficam em 100% até a temperatura cair para 85 °C.")} />}
+              text={tr("Uma peça chegou a 90 °C. Só as fans dessa peça ficam em 100%, até ela ficar abaixo de 85 °C por 10 segundos. O processador leva as fans da placa-mãe e do water cooler, e a placa de vídeo leva só as fans dela.")} />}
             {!!state.rivals?.length && <RivalStrip rivals={state.rivals} />}
 
             <FanWizard open={wizard} onClose={() => setWizard(false)} candidates={testable} live={ref} nameOf={(f) => fanName(f, draftRef.current[f.id])}
@@ -990,7 +990,7 @@ function HowItWorks() {
         <ul className="list-disc space-y-1 px-4 pb-3 pl-9 text-muted">
           <li>{tr("O CleanCode só muda as fans que saem do modo Automático.")}</li>
           <li>{tr("Se a placa não obedecer, a fan volta ao modo automático.")}</li>
-          <li>{tr("A 90 °C, o CleanCode coloca as fans em 100% até a temperatura cair para 85 °C.")}</li>
+          <li>{tr("Quando o processador ou a placa de vídeo chega a 90 °C, o CleanCode coloca só as fans dessa peça em 100%, até ela ficar abaixo de 85 °C por 10 segundos.")}</li>
           <li>{tr("Quando você fecha o CleanCode, as fans voltam ao modo automático.")}</li>
           <li>{tr("Se o programa dos sensores fechar de repente, uma fan pode ficar na última velocidade até você reiniciar o Windows.")}</li>
           <li>{tr("Para desfazer uma mudança, escolha Automático na fan.")}</li>

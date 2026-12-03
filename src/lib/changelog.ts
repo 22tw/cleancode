@@ -9,6 +9,19 @@ export const releasedFor = (r: Release, platform: string) => !r.platforms || r.p
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.4.65', date: '2026-12-03', headline: 'As fans ficam estáveis com o PC no máximo, e a proteção vale só para a peça quente', platforms: ['win'],
+    groups: [
+      { title: 'Airflow Control', icon: 'chip', items: [
+        'A proteção de temperatura agora vale só para a peça quente. O processador a 90 °C leva só as fans da placa-mãe e do water cooler a 100%, e a placa de vídeo a 90 °C leva só as fans dela.',
+        'A proteção não liga e desliga mais a cada poucos segundos. Ela liga depois de duas leituras seguidas a 90 °C e desliga depois de 10 segundos seguidos abaixo de 85 °C.',
+        'Com o processador no máximo, as fans não somem mais da lista e não trocam de lugar. A ordem agora é sempre a mesma: placa de vídeo, water cooler, placa-mãe e outras.',
+      ] },
+      { title: 'Monitor de hardware', icon: 'chip', items: [
+        'O CleanCode não deixa mais o processador, a memória e a placa-mãe de fora do monitor de hardware depois de uma leitura lenta. Antes, isso podia durar um dia inteiro.',
+      ] },
+    ],
+  },
+  {
     version: '1.4.64', date: '2026-12-02', headline: 'As fans respondem mais rápido, e o Zero RPM respeita o limite da placa AMD', platforms: ['win'],
     groups: [
       { title: 'Airflow Control', icon: 'chip', items: [

@@ -638,12 +638,33 @@ static class Program
         static int tickN;
         // hora da última leitura: um intervalo grande entre duas leituras quer dizer que o PC suspendeu ou hibernou
         static DateTime lastTickAt = DateTime.MinValue;
+        static Mark lastTickMark;
         // conferência pelo RPM: algumas ventoinhas aceitam o comando no registro, mas não mudam de velocidade (por exemplo, uma
         // ventoinha controlada por outro aparelho, que só manda o RPM para a placa). Quando o pedido fica 25 pontos ou mais longe
         // do valor de antes, a tarefa espera 8 segundos e confere se o RPM subiu (ou desceu) pelo menos 10%.
         class RpmCheck { public float Pct; public float Rpm; public int Since; public bool Verified; }
         static readonly Dictionary<string, RpmCheck> RpmRef = new Dictionary<string, RpmCheck>();
-        static bool emergency, lastValid;
+        static bool lastValid;
+        // Proteção de temperatura, separada por peça: o processador quente leva só as fans da placa-mãe e do water cooler a
+        // 100%, e a placa de vídeo quente leva só as fans dela. Antes, qualquer peça a 90 °C levava todas as fans a 100%, e a
+        // fan de uma placa de vídeo a 40 °C girava no máximo junto com um processador quente.
+        // A proteção liga depois de 2 leituras seguidas a 90 °C ou mais (um pico de uma leitura só não liga) e desliga depois
+        // de 10 segundos seguidos abaixo de 85 °C. Sem esse tempo, a proteção ligava e desligava a cada poucos segundos,
+        // porque a temperatura do processador sobe e desce muito rápido com a carga.
+        class Guard { public string Name; public bool On; public int HotReads; public DateTime CoolSince = DateTime.MinValue; }
+        static readonly Guard CpuGuard = new Guard { Name = "processador" }, GpuGuard = new Guard { Name = "placa de vídeo" };
+        static void UpdateGuard(Guard g, float t, bool any)
+        {
+            var now = DateTime.UtcNow;
+            if (t >= HotOn) { g.HotReads++; g.CoolSince = DateTime.MinValue; } else g.HotReads = 0;
+            if (!g.On && g.HotReads >= 2 && any) { g.On = true; Log("proteção do " + g.Name + ": a temperatura chegou a " + t.ToString("0", CultureInfo.InvariantCulture) + " °C; as fans dele vão para 100%"); }
+            if (g.On && t < HotOff)
+            {
+                if (g.CoolSince == DateTime.MinValue) g.CoolSince = now;
+                if ((now - g.CoolSince).TotalSeconds >= 10) { g.On = false; g.CoolSince = DateTime.MinValue; Log("proteção do " + g.Name + ": a temperatura ficou abaixo de 85 °C por 10 segundos (" + t.ToString("0", CultureInfo.InvariantCulture) + " °C); as fans dele voltam à configuração escolhida"); }
+            }
+            else if (t >= HotOff) g.CoolSince = DateTime.MinValue;
+        }
         const float HotOn = 90f, HotOff = 85f;
 
         static string ConfigPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CleanCode", "fans.txt");
@@ -709,7 +730,7 @@ static class Program
             return pts[pts.Count - 1].Value;
         }
 
-        static void Walk(IHardware h, Dictionary<string, IControl> controls, Dictionary<string, ISensor> sensors, Dictionary<string, ISensor> fanOf, ref float hot)
+        static void Walk(IHardware h, Dictionary<string, IControl> controls, Dictionary<string, ISensor> sensors, Dictionary<string, ISensor> fanOf, ref float hotCpu, ref float hotGpu)
         {
             foreach (var s in h.Sensors)
             {
@@ -727,10 +748,11 @@ static class Program
                     var t = h.HardwareType;
                     bool cpu = t == HardwareType.Cpu && (s.Name == "CPU Package" || s.Name == "Core Max" || s.Name.Contains("Tctl"));
                     bool gpu = (t == HardwareType.GpuAmd || t == HardwareType.GpuNvidia || t == HardwareType.GpuIntel) && s.Name == "GPU Core";
-                    if ((cpu || gpu) && s.Value.Value > hot) hot = s.Value.Value;
+                    if (cpu && s.Value.Value > hotCpu) hotCpu = s.Value.Value;
+                    if (gpu && s.Value.Value > hotGpu) hotGpu = s.Value.Value;
                 }
             }
-            foreach (var sub in h.SubHardware) Walk(sub, controls, sensors, fanOf, ref hot);
+            foreach (var sub in h.SubHardware) Walk(sub, controls, sensors, fanOf, ref hotCpu, ref hotGpu);
         }
 
         internal static void Tick(IHardware[] list)
@@ -743,16 +765,21 @@ static class Program
                 var nowTick = DateTime.UtcNow;
                 if (lastTickAt != DateTime.MinValue && (nowTick - lastTickAt).TotalSeconds > 15)
                 {
-                    Log("o PC voltou da suspensão (" + ((int)(nowTick - lastTickAt).TotalSeconds) + " segundos sem leituras); o CleanCode aplica de novo todas as ventoinhas");
-                    Applied.Clear(); Mismatch.Clear(); Refused.Clear(); RefusedAt.Clear(); RpmRef.Clear(); Flag.Clear();
+                    double slept = SleptSince(lastTickMark);
+                    if (slept > 5)
+                    {
+                        Log("o PC voltou da suspensão (" + ((int)slept) + " segundos dormindo); o CleanCode aplica de novo todas as ventoinhas");
+                        Applied.Clear(); Mismatch.Clear(); Refused.Clear(); RefusedAt.Clear(); RpmRef.Clear(); Flag.Clear();
+                    }
+                    else Log("a leitura demorou " + ((int)(nowTick - lastTickAt).TotalSeconds) + " segundos (o PC não dormiu); as fans continuam como estavam");
                 }
-                lastTickAt = nowTick;
+                lastTickAt = nowTick; lastTickMark = Now();
                 tickN++;
                 var controls = new Dictionary<string, IControl>();
                 var sensors = new Dictionary<string, ISensor>();
                 var fanOf = new Dictionary<string, ISensor>();
-                float hot = 0;
-                foreach (var h in list) Walk(h, controls, sensors, fanOf, ref hot);
+                float hotCpu = 0, hotGpu = 0;
+                foreach (var h in list) Walk(h, controls, sensors, fanOf, ref hotCpu, ref hotGpu);
                 // 3 segundos depois de soltar uma ventoinha, o registro anota o que a placa informa (para conferir se ela voltou)
                 foreach (var id in Released.Keys.ToList())
                 {
@@ -771,8 +798,8 @@ static class Program
                 if (lastValid && !valid && Touched.Count > 0) Log("o CleanCode parou de confirmar o controle das ventoinhas; elas voltam ao modo automático");
                 lastValid = valid;
 
-                if (!emergency && hot >= HotOn && wants.Count > 0) { emergency = true; Log("proteção: a temperatura chegou a " + hot.ToString("0", CultureInfo.InvariantCulture) + " °C; as ventoinhas controladas vão para 100%"); }
-                else if (emergency && hot < HotOff) { emergency = false; Log("proteção: a temperatura caiu para " + hot.ToString("0", CultureInfo.InvariantCulture) + " °C; as ventoinhas voltam à configuração escolhida"); }
+                UpdateGuard(CpuGuard, hotCpu, wants.Any((x) => !x.Id.StartsWith("/gpu-")));
+                UpdateGuard(GpuGuard, hotGpu, wants.Any((x) => x.Id.StartsWith("/gpu-")));
 
                 var status = new List<State>();
                 var keep = new HashSet<string>();
@@ -821,7 +848,9 @@ static class Program
                         else if (HardwareStuck(w.Source)) { st.Error = "nosource"; continue; }
                         else if (sensors.TryGetValue(w.Source ?? "", out var src) && src.Value.HasValue && src.Value.Value > 0) pct = Interp(w.Points, src.Value.Value);
                         else { st.Error = "nosource"; continue; } // sem a temperatura: a ventoinha fica (ou volta) no modo automático
-                        if (emergency) { pct = 100; st.Mode = "emergency"; }
+                        // a proteção vale só para as fans da peça quente: as da placa de vídeo seguem a placa de vídeo, e as outras
+                        // (placa-mãe, water cooler e controladoras) seguem o processador
+                        if (w.Id.StartsWith("/gpu-") ? GpuGuard.On : CpuGuard.On) { pct = 100; st.Mode = "emergency"; }
                         // na curva, a velocidade sobe na hora e desce até 3 pontos por segundo, para a ventoinha não ficar oscilando
                         // quando a temperatura oscila. Numa troca de modo ou de curva, a velocidade nova entra na hora: sem isso,
                         // sair de 100% fixo para uma curva em 0% levava uns 33 segundos.
@@ -993,6 +1022,22 @@ static class Program
         catch (Exception e) { Log("não deu para vigiar o pedido das fans: " + e.Message); }
     }
 
+    // Suspensão de verdade ou leitura atrasada? Com o processador no máximo (por exemplo, uma IA rodando no PC), uma leitura
+    // podia levar de 18 a 36 segundos. O helper achava que o PC tinha voltado da suspensão, reabria a leitura do hardware
+    // inteira e aplicava todas as fans de novo. Nessa hora, fans e placas sumiam da lista do app e voltavam em outra ordem.
+    // O relógio "sem viés" do Windows (QueryUnbiasedInterruptTime) não conta o tempo em suspensão: se ele andou quase o
+    // mesmo que o relógio comum, o PC não dormiu, e a demora foi só uma leitura atrasada.
+    [DllImport("kernel32.dll")] static extern bool QueryUnbiasedInterruptTime(out ulong time);
+    internal struct Mark { public DateTime Wall; public ulong Awake; }
+    internal static Mark Now() { QueryUnbiasedInterruptTime(out var t); return new Mark { Wall = DateTime.UtcNow, Awake = t }; }
+    /// <summary>Segundos que o PC passou em suspensão desde a marca.</summary>
+    internal static double SleptSince(Mark m)
+    {
+        var n = Now();
+        double wall = (n.Wall - m.Wall).TotalSeconds, awake = (n.Awake - m.Awake) / 1e7;
+        return Math.Max(0, wall - awake);
+    }
+
     static bool AppRunning()
     {
         try { return Process.GetProcessesByName("CleanCode").Length > 0; } catch { return true; }
@@ -1039,6 +1084,11 @@ static class Program
         }
         // modo tarefa: se o CleanCode instalado trouxe uma versão nova deste programa, troca a cópia e abre de novo
         if (args.Contains("--loop") && SelfUpdate.Run(args, "cc-lhm", "cc-lhm.exe")) return 0;
+        // prioridade alta, antes de abrir as peças: a tarefa do Windows roda o helper abaixo do normal, e com o processador
+        // no máximo (por exemplo, uma IA rodando no PC) a abertura chegou a levar 9 minutos e cada leitura até 36 segundos.
+        // A leitura do processador passa por cada núcleo e esperava a vez nos núcleos ocupados. O helper usa pouco
+        // processador, então a prioridade alta não atrapalha os outros programas
+        if (args.Contains("--loop")) { try { Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.High; Thread.CurrentThread.Priority = ThreadPriority.AboveNormal; } catch { /* segue na prioridade normal */ } }
         bool once = args.Contains("--once");
         int oi = Array.IndexOf(args, "--out");
         string outFile = oi >= 0 && oi + 1 < args.Length ? args[oi + 1] : null;
@@ -1079,19 +1129,22 @@ static class Program
         var stdout = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
         // só a tarefa de administrador controla as ventoinhas. Antes de fechar, ela devolve cada ventoinha ao modo automático.
         bool fanControl = outFile != null && !once && IsAdmin();
+        // prioridade alta: com o processador no máximo, a leitura de uma prioridade normal esperava a vez nos núcleos ocupados
+        // (a leitura do processador passa por cada núcleo), e a proteção e as curvas ficavam sem temperatura nova por vários
+        // segundos. O helper usa pouco processador, então a prioridade alta não atrapalha os outros programas
         if (fanControl)
         {
             AppDomain.CurrentDomain.ProcessExit += (s, e) => Fans.RestoreAll("o helper está fechando");
             AppDomain.CurrentDomain.UnhandledException += (s, e) => Fans.RestoreAll("erro inesperado no helper");
             WatchFanRequests();
         }
-        var lastLoop = DateTime.UtcNow;
+        var lastLoop = DateTime.UtcNow; var lastLoopMark = Now();
         do
         {
             // o PC voltou da suspensão: como o Fan Control, a leitura do hardware é reaberta inteira (o chip das fans volta ao
             // modo da BIOS ao acordar, e algumas peças só respondem certo depois de reabertas). As fans são aplicadas de novo
             // logo depois, na leitura seguinte
-            if (fanControl && (DateTime.UtcNow - lastLoop).TotalSeconds > 30)
+            if (fanControl && (DateTime.UtcNow - lastLoop).TotalSeconds > 30 && SleptSince(lastLoopMark) > 5)
             {
                 Log("o PC voltou da suspensão (" + (int)(DateTime.UtcNow - lastLoop).TotalSeconds + " segundos sem leituras); a leitura do hardware é reaberta");
                 Thread.Sleep(3000);
@@ -1102,7 +1155,7 @@ static class Program
                 else Log("leitura do hardware reaberta");
                 Stuck.Clear();
             }
-            lastLoop = DateTime.UtcNow;
+            lastLoop = DateTime.UtcNow; lastLoopMark = Now();
             string json;
             try { json = Snapshot(c, pawnio, fanControl); } catch (Exception e) { json = "{\"error\":\"" + Esc(e.Message) + "\"}"; Log("erro na leitura: " + e); }
             reads++;
@@ -1134,7 +1187,11 @@ static class Program
                 if (missing >= 2) { Log("o CleanCode fechou; o helper também fecha"); break; }
             }
         } while (!once);
-        if (once && reads < 3) ClearMarkers();
+        // saída normal (o app fechou): as etapas que abriram não caíram, então os marcadores delas saem. Antes, um helper
+        // que fechava antes da terceira leitura (comum com o processador no máximo, quando a abertura demora minutos)
+        // deixava os marcadores, e a próxima execução contava uma queda. Com duas, a placa-mãe, o processador e a memória
+        // ficavam de fora por um dia, e as fans da placa-mãe sumiam da lista do app
+        if (reads < 3) ClearMarkers();
         if (fanControl) { Fans.RestoreAll("o helper está fechando"); Adlx.Shutdown(); }
         // uma etapa travada não pode impedir o processo de sair
         if (!risky.IsAlive) { try { c.Close(); } catch { /* */ } }
